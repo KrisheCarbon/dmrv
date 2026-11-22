@@ -162,7 +162,7 @@ export const DASHBOARD_SECTIONS = [
     key: "payments",
     title: "Payments",
     description:
-      "Rates by site and village, what each climapreneur and supervisor is owed, and the payments already made.",
+      "A live ledger of what each climapreneur and supervisor under a cluster has earned, been paid, and is still owed.",
     href: "/payments",
     links: [{ href: "/payments", label: "Open payments" }],
   },

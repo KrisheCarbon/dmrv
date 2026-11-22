@@ -11,6 +11,7 @@ import { fetchAllPages } from '../supabase/fetch-all-pages';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
 import { SUPABASE_CLIENT } from '../supabase/supabase.module';
 import {
+  buildClusterLedger,
   buildStatement,
   priceCountedWork,
   priceFarmRegistration,
@@ -287,27 +288,68 @@ export class PaymentsService {
     if (requestedPayee) this.assertUuid(requestedPayee);
     const payeeFilter = canManage ? requestedPayee : user.id;
 
-    const calculated = await this.calculate(payeeFilter);
-    const names = await this.loadPayees();
+    const [calculated, names, clusters, climapreneurLinks, supervisorLinks] = await Promise.all([
+      this.calculate(payeeFilter),
+      this.loadPayees(),
+      fetchAllPages<{ id: string; name: string | null }>((start, end) =>
+        this.supabase.from('clusters').select('id, name').range(start, end),
+      ),
+      fetchAllPages<{ cluster_id: string; climapreneur_id: string }>((start, end) =>
+        this.supabase
+          .from('cluster_climapreneurs')
+          .select('cluster_id, climapreneur_id')
+          .range(start, end),
+      ),
+      fetchAllPages<{ cluster_id: string; supervisor_id: string }>((start, end) =>
+        this.supabase
+          .from('cluster_supervisors')
+          .select('cluster_id, supervisor_id')
+          .range(start, end),
+      ),
+    ]);
     const signedUrls = await this.signProofs(calculated.disbursements);
+
+    const roster = names
+      .filter((person) => !payeeFilter || person.id === payeeFilter)
+      .map((person) => ({
+        id: person.id,
+        name: personName(person),
+        role: person.role,
+      }));
 
     const built = buildStatement({
       earnings: calculated.earnings,
       counts: calculated.counts,
       pending: calculated.pending,
       disbursements: calculated.disbursements,
-      people: names.map((person) => ({
-        id: person.id,
-        name: personName(person),
-        role: person.role,
-      })),
+      people: roster,
       from,
       to,
       signedUrls,
     });
 
+    const ledger = buildClusterLedger({
+      people: built.people,
+      roster,
+      clusters: clusters.map((cluster) => ({
+        id: cluster.id,
+        name: cluster.name?.trim() || 'Cluster',
+      })),
+      memberships: [
+        ...climapreneurLinks.map((link) => ({
+          cluster_id: link.cluster_id,
+          user_id: link.climapreneur_id,
+        })),
+        ...supervisorLinks.map((link) => ({
+          cluster_id: link.cluster_id,
+          user_id: link.supervisor_id,
+        })),
+      ].filter((link) => !payeeFilter || link.user_id === payeeFilter),
+    });
+
     return {
       ...built,
+      ledger,
       rates_active: calculated.ratesActive,
       viewer: {
         id: user.id,

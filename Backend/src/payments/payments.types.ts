@@ -150,6 +150,23 @@ export interface StatementPerson {
   recent: EarningLine[];
 }
 
+/** One climapreneur or supervisor on a cluster ledger. Amounts are that person's own account. */
+export interface LedgerMember {
+  id: string;
+  name: string;
+  role: string;
+  earned: number;
+  paid: number;
+  pending: number;
+}
+
+/** Field staff assigned to one cluster, each with their own earned, paid, and pending amounts. */
+export interface ClusterLedger {
+  id: string;
+  name: string;
+  members: LedgerMember[];
+}
+
 export interface StatementDisbursement {
   id: string;
   payee_id: string;
@@ -185,6 +202,8 @@ export interface PaymentStatement {
   rates_active: boolean;
   by_activity: ActivityTotal[];
   people: StatementPerson[];
+  /** People grouped by the cluster they are assigned to. Not a summed cluster total. */
+  ledger: ClusterLedger[];
   disbursements: StatementDisbursement[];
   pending_count: number;
 }

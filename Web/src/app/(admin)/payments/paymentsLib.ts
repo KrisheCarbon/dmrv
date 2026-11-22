@@ -80,6 +80,21 @@ export interface StatementPerson {
   recent: EarningLine[];
 }
 
+export interface LedgerMember {
+  id: string;
+  name: string;
+  role: string;
+  earned: number;
+  paid: number;
+  pending: number;
+}
+
+export interface ClusterLedger {
+  id: string;
+  name: string;
+  members: LedgerMember[];
+}
+
 export interface StatementDisbursement {
   id: string;
   payee_id: string;
@@ -113,6 +128,7 @@ export interface PaymentStatement {
   rates_active: boolean;
   by_activity: ActivityTotal[];
   people: StatementPerson[];
+  ledger?: ClusterLedger[];
   disbursements: StatementDisbursement[];
   pending_count: number;
 }

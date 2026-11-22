@@ -17,16 +17,39 @@ import {
   SCOPE_LABELS,
   formatDisplayDate,
   formatInr,
+  type LedgerMember,
   type PaymentOptions,
   type PaymentStatement,
   type RateCard,
   type StatementPerson,
 } from "./paymentsLib";
 
-type Tab = "payable" | "rates" | "history";
+type Tab = "ledger" | "payable" | "rates" | "history";
+
+function ledgerPerson(
+  statement: PaymentStatement | null,
+  selectedId: string | null,
+): StatementPerson | null {
+  if (!statement || !selectedId) return null;
+  const member = (statement.ledger ?? [])
+    .flatMap((cluster) => cluster.members)
+    .find((item) => item.id === selectedId);
+  if (!member) return null;
+  return {
+    id: member.id,
+    name: member.name,
+    role: member.role,
+    owed: member.earned,
+    paid: member.paid,
+    balance: member.pending,
+    by_activity: [],
+    pending: [],
+    recent: [],
+  };
+}
 
 export default function PaymentsPage() {
-  const [tab, setTab] = useState<Tab>("payable");
+  const [tab, setTab] = useState<Tab>("ledger");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [appliedFrom, setAppliedFrom] = useState("");
@@ -69,7 +92,9 @@ export default function PaymentsPage() {
     void load();
   }, [load]);
 
-  const selected = statement?.people.find((person) => person.id === selectedId) ?? null;
+  const selected =
+    statement?.people.find((person) => person.id === selectedId) ??
+    ledgerPerson(statement, selectedId);
   const canManage = statement?.viewer.can_manage ?? false;
 
   function openPayment(person?: StatementPerson) {
@@ -98,10 +123,10 @@ export default function PaymentsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Payments</h1>
-          <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            Set what a climapreneur or supervisor earns for each kind of entry, then record the
-            money paid to them with a proof file. The same rates can cover every site, selected
-            sites, or selected villages, and they can change by date.
+          <p className="mt-1 max-w-3xl text-sm text-text-secondary">
+            Each climapreneur and supervisor under a cluster has their own amount earned, amount
+            paid, and pending amount. Rate cards set what an entry is worth, and a recorded
+            payment needs a proof file.
           </p>
         </div>
         {canManage ? (
@@ -116,6 +141,9 @@ export default function PaymentsPage() {
       </div>
 
       <div className="flex flex-wrap gap-2.5">
+        <TabButton active={tab === "ledger"} onClick={() => setTab("ledger")}>
+          Live ledger
+        </TabButton>
         <TabButton active={tab === "payable"} onClick={() => setTab("payable")}>
           Payable
         </TabButton>
@@ -135,7 +163,23 @@ export default function PaymentsPage() {
         </div>
       ) : null}
 
-      {tab === "payable" ? (
+      {tab === "ledger" ? (
+        <ClusterLedgerPanel
+          loading={loading}
+          statement={statement}
+          from={from}
+          to={to}
+          selected={selected}
+          onFrom={setFrom}
+          onTo={setTo}
+          onApply={() => {
+            setAppliedFrom(from);
+            setAppliedTo(to);
+          }}
+          onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
+          onPay={canManage ? openPayment : undefined}
+        />
+      ) : tab === "payable" ? (
         <StatementPanel
           loading={loading}
           statement={statement}
@@ -241,6 +285,209 @@ function TabButton({
     >
       {children}
     </button>
+  );
+}
+
+function ClusterLedgerPanel({
+  loading,
+  statement,
+  from,
+  to,
+  selected,
+  onFrom,
+  onTo,
+  onApply,
+  onSelect,
+  onPay,
+}: {
+  loading: boolean;
+  statement: PaymentStatement | null;
+  from: string;
+  to: string;
+  selected: StatementPerson | null;
+  onFrom: (value: string) => void;
+  onTo: (value: string) => void;
+  onApply: () => void;
+  onSelect: (id: string) => void;
+  onPay?: (person: StatementPerson) => void;
+}) {
+  const ledger =
+    statement?.ledger ??
+    (statement
+      ? [
+          {
+            id: "staff",
+            name: "Field staff",
+            members: statement.people.map((person) => ({
+              id: person.id,
+              name: person.name,
+              role: person.role,
+              earned: person.owed,
+              paid: person.paid,
+              pending: person.balance,
+            })),
+          },
+        ]
+      : []);
+  const [clusterId, setClusterId] = useState("all");
+  const visible =
+    clusterId === "all" ? ledger : ledger.filter((cluster) => cluster.id === clusterId);
+  const peopleById = new Map((statement?.people ?? []).map((person) => [person.id, person]));
+
+  return (
+    <div className="space-y-4">
+      <DateFilter from={from} to={to} onFrom={onFrom} onTo={onTo} onApply={onApply} />
+
+      {ledger.length > 1 ? (
+        <label className="block max-w-xs space-y-1">
+          <span className="text-xs font-medium text-text-secondary">Cluster</span>
+          <select
+            value={clusterId}
+            onChange={(event) => setClusterId(event.target.value)}
+            className="min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-neutral-950"
+          >
+            <option value="all">All clusters</option>
+            {ledger.map((cluster) => (
+              <option key={cluster.id} value={cluster.id}>
+                {cluster.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      {loading && ledger.length === 0 ? (
+        <p className="text-sm text-text-secondary">Loading the ledger…</p>
+      ) : null}
+
+      {!loading && ledger.length === 0 ? (
+        <p className="rounded-2xl border border-border bg-white px-4 py-4 text-sm text-text-secondary">
+          No climapreneur or supervisor is assigned to a cluster yet.
+        </p>
+      ) : null}
+
+      {visible.map((cluster) => (
+        <section key={cluster.id} className="space-y-3">
+          <div>
+            <h2 className="text-lg font-medium text-neutral-950">{cluster.name}</h2>
+            <p className="text-sm text-text-secondary">
+              {cluster.members.length} {cluster.members.length === 1 ? "person" : "people"}. Each
+              card is that person’s amount earned, amount paid, and pending amount.
+            </p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {cluster.members.map((member) => (
+              <LedgerCard
+                key={member.id}
+                member={member}
+                alsoOn={ledger
+                  .filter(
+                    (other) =>
+                      other.id !== cluster.id &&
+                      other.members.some((item) => item.id === member.id),
+                  )
+                  .map((other) => other.name)}
+                selected={selected?.id === member.id}
+                onSelect={() => onSelect(member.id)}
+                onPay={
+                  onPay && peopleById.has(member.id)
+                    ? () => {
+                        const person = peopleById.get(member.id);
+                        if (person) onPay(person);
+                      }
+                    : onPay
+                      ? () =>
+                          onPay({
+                            id: member.id,
+                            name: member.name,
+                            role: member.role,
+                            owed: member.earned,
+                            paid: member.paid,
+                            balance: member.pending,
+                            by_activity: [],
+                            pending: [],
+                            recent: [],
+                          })
+                      : undefined
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {selected ? (
+        <PersonDetail person={selected} />
+      ) : ledger.length > 0 ? (
+        <p className="text-sm text-text-secondary">
+          Open a person’s card to see the entries that make up the amount earned.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function LedgerCard({
+  member,
+  alsoOn,
+  selected,
+  onSelect,
+  onPay,
+}: {
+  member: LedgerMember;
+  alsoOn: string[];
+  selected: boolean;
+  onSelect: () => void;
+  onPay?: () => void;
+}) {
+  return (
+    <article
+      className={`rounded-2xl border bg-white p-4 ${
+        selected ? "border-brand-dark" : "border-border"
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-medium text-brand-dark">{member.name}</h3>
+          <p className="mt-1 text-xs font-medium text-text-secondary">
+            {formatRoleLabel(member.role)}
+            {alsoOn.length > 0 ? ` · also assigned to ${alsoOn.join(", ")}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={onSelect}
+            className="min-h-12 rounded-xl border border-border px-3 text-sm font-medium text-neutral-950"
+          >
+            {selected ? "Hide entries" : "Show entries"}
+          </button>
+          {onPay ? (
+            <button
+              type="button"
+              onClick={onPay}
+              className="min-h-14 rounded-xl bg-brand-dark px-3 text-sm font-medium text-white"
+            >
+              Record payment
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <dl className="mt-4 grid gap-2.5 sm:grid-cols-3">
+        <div className="rounded-xl bg-brand-surface px-3 py-3">
+          <dt className="text-xs font-medium text-text-secondary">Amount earned</dt>
+          <dd className="mt-1 text-lg font-medium text-neutral-950">{formatInr(member.earned)}</dd>
+        </div>
+        <div className="rounded-xl bg-status-success-bg px-3 py-3">
+          <dt className="text-xs font-medium text-status-success">Amount paid</dt>
+          <dd className="mt-1 text-lg font-medium text-neutral-950">{formatInr(member.paid)}</dd>
+        </div>
+        <div className="rounded-xl bg-status-warning-bg px-3 py-3">
+          <dt className="text-xs font-medium text-status-warning">Pending amount</dt>
+          <dd className="mt-1 text-lg font-medium text-neutral-950">{formatInr(member.pending)}</dd>
+        </div>
+      </dl>
+    </article>
   );
 }
 

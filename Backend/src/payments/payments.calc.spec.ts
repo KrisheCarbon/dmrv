@@ -1,4 +1,10 @@
-import { priceCountedWork, priceFarmRegistration, matchRate, buildStatement } from './payments.calc';
+import {
+  priceCountedWork,
+  priceFarmRegistration,
+  matchRate,
+  buildStatement,
+  buildClusterLedger,
+} from './payments.calc';
 import type { FarmerWork, RateCardRecord, WorkLocation } from './payments.types';
 
 const sagar: WorkLocation = { producer_ids: ['sagar'], village_id: 'village-a' };
@@ -320,5 +326,67 @@ describe('buildStatement', () => {
       '2 plots are on file',
     );
     expect(person.recent).toHaveLength(2);
+  });
+});
+
+describe('buildClusterLedger', () => {
+  const anita = {
+    id: 'climapreneur-1',
+    name: 'Anita',
+    role: 'climapreneur',
+    owed: 25,
+    paid: 10,
+    balance: 15,
+  };
+  const ravi = {
+    id: 'supervisor-1',
+    name: 'Ravi',
+    role: 'supervisor',
+    owed: 40,
+    paid: 40,
+    balance: 0,
+  };
+
+  it('lists every assigned person under the cluster with their own amounts', () => {
+    const ledger = buildClusterLedger({
+      people: [anita],
+      roster: [
+        { id: anita.id, name: anita.name, role: anita.role },
+        { id: 'climapreneur-2', name: 'Sagar Field', role: 'climapreneur' },
+        { id: ravi.id, name: ravi.name, role: ravi.role },
+      ],
+      clusters: [{ id: 'cluster-sagar', name: 'Sagar' }],
+      memberships: [
+        { cluster_id: 'cluster-sagar', user_id: anita.id },
+        { cluster_id: 'cluster-sagar', user_id: 'climapreneur-2' },
+        { cluster_id: 'cluster-sagar', user_id: ravi.id },
+      ],
+    });
+
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0].name).toBe('Sagar');
+    expect(ledger[0].members.map((member) => member.name)).toEqual([
+      'Anita',
+      'Sagar Field',
+      'Ravi',
+    ]);
+    expect(ledger[0].members[0]).toMatchObject({ earned: 25, paid: 10, pending: 15 });
+    expect(ledger[0].members[1]).toMatchObject({ earned: 0, paid: 0, pending: 0 });
+    expect(ledger[0].members.reduce((sum, member) => sum + member.earned, 0)).toBe(25);
+  });
+
+  it('keeps a person who is not on a cluster visible when they have a balance', () => {
+    const ledger = buildClusterLedger({
+      people: [ravi],
+      roster: [
+        { id: anita.id, name: anita.name, role: anita.role },
+        { id: ravi.id, name: ravi.name, role: ravi.role },
+      ],
+      clusters: [{ id: 'cluster-sagar', name: 'Sagar' }],
+      memberships: [{ cluster_id: 'cluster-sagar', user_id: anita.id }],
+    });
+
+    expect(ledger.map((cluster) => cluster.name)).toEqual(['Sagar', 'Not assigned to a cluster']);
+    expect(ledger[1].members[0]).toMatchObject({ name: 'Ravi', pending: 0, earned: 40 });
   });
 });

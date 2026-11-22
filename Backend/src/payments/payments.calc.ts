@@ -8,6 +8,8 @@ import {
   type FarmBasis,
   type FarmerWork,
   type PaymentActivity,
+  type ClusterLedger,
+  type LedgerMember,
   type PaymentStatement,
   type PendingLine,
   type RateCardRecord,
@@ -330,7 +332,7 @@ export function buildStatement(args: {
   /** Entered records. When set, these are the counts, and earnings only add rupees. */
   counts?: WorkCount[];
   signedUrls?: Record<string, string | null>;
-}): Omit<PaymentStatement, 'viewer' | 'totals' | 'rates_active'> & {
+}): Omit<PaymentStatement, 'viewer' | 'totals' | 'rates_active' | 'ledger'> & {
   totals: Omit<PaymentStatement['totals'], 'unattributed'>;
 } {
   const earnings = args.earnings.filter((line) =>
@@ -463,4 +465,81 @@ export function buildStatement(args: {
     disbursements,
     pending_count: args.pending.length,
   };
+}
+
+const UNASSIGNED_CLUSTER_ID = 'unassigned';
+
+function rosterOrder(role: string): number {
+  if (role === 'climapreneur') return 0;
+  if (role === 'supervisor') return 1;
+  return 2;
+}
+
+/**
+ * One card's worth of figures for every climapreneur and supervisor assigned to a cluster.
+ * Amounts stay on the person. Clusters are not summed into a single total.
+ */
+export function buildClusterLedger(args: {
+  people: Pick<StatementPerson, 'id' | 'name' | 'role' | 'owed' | 'paid' | 'balance'>[];
+  roster: PersonRef[];
+  clusters: { id: string; name: string }[];
+  memberships: { cluster_id: string; user_id: string }[];
+}): ClusterLedger[] {
+  const amounts = new Map(args.people.map((person) => [person.id, person]));
+  const roster = new Map(args.roster.map((person) => [person.id, person]));
+
+  const membersOf = (userIds: string[]): LedgerMember[] => {
+    const seen = new Set<string>();
+    const members: LedgerMember[] = [];
+    for (const userId of userIds) {
+      if (seen.has(userId)) continue;
+      const person = roster.get(userId);
+      if (!person) continue;
+      seen.add(userId);
+      const figures = amounts.get(userId);
+      members.push({
+        id: person.id,
+        name: figures?.name || person.name,
+        role: figures?.role || person.role,
+        earned: money(figures?.owed ?? 0),
+        paid: money(figures?.paid ?? 0),
+        pending: money(figures?.balance ?? 0),
+      });
+    }
+    return members.sort(
+      (a, b) => rosterOrder(a.role) - rosterOrder(b.role) || a.name.localeCompare(b.name),
+    );
+  };
+
+  const byCluster = new Map<string, string[]>();
+  const assigned = new Set<string>();
+  for (const link of args.memberships) {
+    if (!roster.has(link.user_id)) continue;
+    const list = byCluster.get(link.cluster_id) ?? [];
+    list.push(link.user_id);
+    byCluster.set(link.cluster_id, list);
+    assigned.add(link.user_id);
+  }
+
+  const ledgers: ClusterLedger[] = args.clusters
+    .map((cluster) => ({
+      id: cluster.id,
+      name: cluster.name.trim() || 'Cluster',
+      members: membersOf(byCluster.get(cluster.id) ?? []),
+    }))
+    .filter((cluster) => cluster.members.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const unassignedWithFigures = [...roster.keys()].filter(
+    (id) => !assigned.has(id) && amounts.has(id),
+  );
+  if (unassignedWithFigures.length > 0) {
+    ledgers.push({
+      id: UNASSIGNED_CLUSTER_ID,
+      name: 'Not assigned to a cluster',
+      members: membersOf(unassignedWithFigures),
+    });
+  }
+
+  return ledgers;
 }
