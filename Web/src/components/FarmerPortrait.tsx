@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createSignedStorageUrl } from "@/lib/privateStorage";
+import { storedImageHref } from "@/lib/privateStorage";
 import { FARMER_NETWORK_PHOTOS_BUCKET } from "@krishecarbon/shared";
 
 export default function FarmerPortrait({
@@ -13,32 +12,9 @@ export default function FarmerPortrait({
   alt: string;
   className?: string;
 }) {
-  const [href, setHref] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!src?.trim()) {
-      setHref(null);
-      return;
-    }
-
-    if (
-      src.startsWith("blob:") ||
-      src.startsWith("data:") ||
-      src.startsWith("http://") ||
-      src.startsWith("https://")
-    ) {
-      setHref(src);
-      return;
-    }
-
-    let cancelled = false;
-    createSignedStorageUrl(FARMER_NETWORK_PHOTOS_BUCKET, src).then((signed) => {
-      if (!cancelled) setHref(signed);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [src]);
+  const href = src?.trim()
+    ? storedImageHref(FARMER_NETWORK_PHOTOS_BUCKET, src)
+    : null;
 
   if (!href) return null;
 

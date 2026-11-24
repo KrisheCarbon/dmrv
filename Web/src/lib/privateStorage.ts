@@ -2,7 +2,6 @@ import { storageRefFromValue, storedObjectUrl } from "@krishecarbon/shared";
 import { readCognitoIdToken } from "@/lib/cognitoSession";
 import { getBackendUrl } from "@/lib/env";
 import { signStorageUrl } from "@/lib/signStorageUrl";
-import { supabase } from "@/lib/supabase";
 
 export const BIOCHAR_PRODUCER_DOCS_BUCKET = "biochar-producers";
 export const PARTNER_DOCS_BUCKET = "partners";
@@ -28,11 +27,7 @@ export function storagePathFromValue(
 }
 
 async function storageApi<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const cognito = readCognitoIdToken();
-  const supabaseToken = cognito
-    ? null
-    : (await supabase.auth.getSession()).data.session?.access_token;
-  const token = cognito ?? supabaseToken;
+  const token = readCognitoIdToken();
   if (!token) {
     throw new Error("You must be signed in.");
   }
@@ -76,20 +71,57 @@ export function publicObjectUrl(bucket: string, path: string): string {
   return storedObjectUrl(bucket, path);
 }
 
+/**
+ * A link the browser can open as-is. Stored-file references, including the
+ * storage.krishecarbon.com form and older Supabase links, are private and
+ * still have to be signed.
+ */
+function openableFileUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  if (trimmed.includes("/storage/v1/object/")) return null;
+  if (trimmed.includes("://storage.krishecarbon.com/")) return null;
+  return trimmed;
+}
+
+function storedFileRef(bucket: string, pathOrValue: string) {
+  try {
+    return storagePathFromValue(pathOrValue, bucket);
+  } catch (error) {
+    console.error("Failed to read stored file:", error);
+    return null;
+  }
+}
+
+/** Same-origin image address. The server signs the private file and redirects. */
+export function storedImageHref(bucket: string, pathOrValue: string): string | null {
+  const trimmed = pathOrValue.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("blob:") || trimmed.startsWith("data:")) return trimmed;
+
+  const ref = storedFileRef(bucket, trimmed);
+  if (!ref) return openableFileUrl(trimmed);
+
+  const params = new URLSearchParams({ bucket: ref.bucket, value: trimmed });
+  return `/api/stored-image?${params.toString()}`;
+}
+
 export async function createSignedStorageUrl(
   bucket: string,
   pathOrValue: string,
   expiresInSeconds = 300,
 ): Promise<string | null> {
-  const ref = storagePathFromValue(pathOrValue, bucket);
-  if (!ref) return null;
-
-  try {
-    return await signStorageUrl(ref.bucket, ref.path, expiresInSeconds);
-  } catch (error) {
-    console.error("Failed to create signed URL:", error);
-    return null;
+  const ref = storedFileRef(bucket, pathOrValue);
+  if (ref) {
+    try {
+      return await signStorageUrl(ref.bucket, ref.path, expiresInSeconds);
+    } catch (error) {
+      console.error("Failed to create signed URL:", error);
+      return null;
+    }
   }
+
+  return openableFileUrl(pathOrValue);
 }
 
 export async function deleteStorageObject(

@@ -49,7 +49,7 @@ import {
   fieldSeasonLabel,
 } from "@krishecarbon/shared";
 import { unwrapQuery } from "@/lib/queryResult";
-import { createSignedStorageUrl } from "@/lib/privateStorage";
+import { storedImageHref } from "@/lib/privateStorage";
 import CircularLoader from "@/components/CircularLoader";
 
 const TABS = [
@@ -141,17 +141,7 @@ function GpsLink({
 }
 
 function PhotoThumb({ path, alt }: { path: string; alt: string }) {
-  const [href, setHref] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    createSignedStorageUrl(FARMER_NETWORK_PHOTOS_BUCKET, path).then((signed) => {
-      if (!cancelled) setHref(signed);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [path]);
+  const href = storedImageHref(FARMER_NETWORK_PHOTOS_BUCKET, path);
 
   if (!href) {
     return <span className="inline-block h-20 w-20 rounded-lg bg-neutral-100" />;
