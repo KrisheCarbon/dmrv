@@ -5,6 +5,7 @@ import { clearBackendUrlCache } from "../services/backendApi";
 import { stopSyncListener, startSyncListener } from "../services/syncService";
 
 const PYRO_PHOTO_DIR = `${FileSystem.documentDirectory}pyrolysis-photos/`;
+const SITE_SAMPLE_PHOTO_DIR = `${FileSystem.documentDirectory}site-composite-samples/`;
 
 const ALL_TABLES = [
   "farmers",
@@ -26,6 +27,7 @@ const ALL_TABLES = [
   "application_pyrolysis_links",
   "biomass_collections",
   "encrypted_batches",
+  "site_composite_samples",
 ];
 
 export async function clearPyrolysisPhotos(): Promise<void> {
@@ -51,14 +53,14 @@ export async function resetOfflineAppData(): Promise<void> {
 
   try {
     await clearPyrolysisPhotos();
+    await FileSystem.deleteAsync(SITE_SAMPLE_PHOTO_DIR, { idempotent: true }).catch(() => undefined);
     await resetLocalDatabase();
 
     const keys = await AsyncStorage.getAllKeys();
     const offlineKeys = keys.filter(
       (key) =>
         key.startsWith("dmrv_") &&
-        !key.includes("auth") &&
-        !key.includes("supabase"),
+        !key.includes("auth"),
     );
     if (offlineKeys.length > 0) {
       await AsyncStorage.multiRemove(offlineKeys);

@@ -28,6 +28,8 @@ interface FarmFormProps {
   data?: FarmDetail | null;
   onCancel: () => void;
   onSuccess?: (id: string) => void;
+  /** Farmer registration does not collect crop dates. Farm registration does. */
+  collectCropDates?: boolean;
 }
 
 interface FarmerFormState {
@@ -133,6 +135,7 @@ export default function FarmForm({
   data = null,
   onCancel,
   onSuccess,
+  collectCropDates = true,
 }: FarmFormProps) {
   const router = useRouter();
   const isEdit = mode === "edit";
@@ -254,8 +257,7 @@ export default function FarmForm({
       !cropArea ||
       Number.isNaN(areaNum) ||
       areaNum <= 0 ||
-      !sowingDate ||
-      !harvestDate ||
+      (collectCropDates && (!sowingDate || !harvestDate)) ||
       !biomassRate ||
       Number.isNaN(biomassRate) ||
       biomassRate <= 0
@@ -280,7 +282,10 @@ export default function FarmForm({
       return;
     }
 
-    if (!isHarvestAfterSowing(sowingDate, harvestDate)) {
+    if (
+      collectCropDates &&
+      !isHarvestAfterSowing(sowingDate, harvestDate)
+    ) {
       setError("Harvest date must be after the sowing date.");
       return;
     }
@@ -294,8 +299,8 @@ export default function FarmForm({
         {
           crop: cropName,
           acreage: Number(cropArea),
-          sowing_date: sowingDate,
-          estimated_harvest_date: harvestDate,
+          sowing_date: collectCropDates ? sowingDate : "",
+          estimated_harvest_date: collectCropDates ? harvestDate : "",
           biomass_rate: biomassRate,
         },
       ],
@@ -711,26 +716,28 @@ export default function FarmForm({
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className={labelClass}>Estimated sowing date</label>
-              <input
-                type="date"
-                className={inputClass}
-                value={sowingDate}
-                onChange={(e) => setSowingDate(e.target.value)}
-              />
+          {collectCropDates ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className={labelClass}>Estimated sowing date</label>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={sowingDate}
+                  onChange={(e) => setSowingDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className={labelClass}>Estimated harvest date</label>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={harvestDate}
+                  onChange={(e) => setHarvestDate(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <label className={labelClass}>Estimated harvest date</label>
-              <input
-                type="date"
-                className={inputClass}
-                value={harvestDate}
-                onChange={(e) => setHarvestDate(e.target.value)}
-              />
-            </div>
-          </div>
+          ) : null}
 
           <button
             type="button"
@@ -755,8 +762,10 @@ export default function FarmForm({
                 <div>
                   <p className="font-medium text-neutral-900">{crop.crop}</p>
                   <p className="text-sm text-neutral-500">
-                    {crop.acreage} acres · {crop.biomass_rate} tonnes/acre · Sowing:{" "}
-                    {crop.sowing_date} · Harvest: {crop.estimated_harvest_date}
+                    {crop.acreage} acres · {crop.biomass_rate} tonnes/acre
+                    {collectCropDates && crop.sowing_date
+                      ? ` · Sowing: ${crop.sowing_date} · Harvest: ${crop.estimated_harvest_date}`
+                      : ""}
                   </p>
                 </div>
                 <button

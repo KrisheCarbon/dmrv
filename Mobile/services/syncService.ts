@@ -19,6 +19,7 @@ import { getMixingEntry, syncMixingEntry } from "./mixingService";
 import { getApplicationEntry, syncApplicationEntry } from "./applicationService";
 import { getBiomassCollection, syncBiomassCollection } from "./biomassCollectionService";
 import { syncEncryptedKilnBatches } from "./kiln/kilnSyncService";
+import { syncPendingSiteCompositeSamples } from "./siteCompositeSampleService";
 import { getStoredAuthUser } from "./auth";
 import { getUserProfile } from "./userProfile";
 import {
@@ -339,6 +340,15 @@ async function runSyncQueue() {
     await syncEncryptedKilnBatches().catch((err) => {
       console.warn("[sync] kiln batch sync failed:", syncErrorMessage(err));
     });
+
+    const sampleSync = await syncPendingSiteCompositeSamples().catch((err) => {
+      console.warn("[sync] site composite sample sync failed:", syncErrorMessage(err));
+      return { synced: 0, failed: 1 };
+    });
+    result = {
+      synced: result.synced + sampleSync.synced,
+      failed: result.failed + sampleSync.failed,
+    };
 
     return result;
   } finally {

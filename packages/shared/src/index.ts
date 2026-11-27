@@ -66,6 +66,9 @@ export {
   assertCanEditUser,
   canOperateKontikkis,
   isClimapreneurSupervisorSwap,
+  SITE_COMPOSITE_COLLECT_ROLES,
+  canCollectSiteCompositeSample,
+  canViewSiteCompositeSample,
 } from "./roles";
 export type { UserRole } from "./roles";
 
@@ -181,7 +184,7 @@ export interface LocationValue {
 export type DbRow = Record<string, unknown>;
 
 export interface Farmer extends DbRow {
-  /** Row in the Supabase `farms` table (farmer/farm registration). */
+  /** Row in the `farms` table (farmer/farm registration). */
   id: string;
   farmer_name?: string;
   farmer_code?: string | null;
@@ -371,12 +374,6 @@ export function validateFarmerForm(form: FarmerForm): string[] {
       if (!crop.crop_area || isNaN(area) || area <= 0) {
         errors.push(`${label}: crop area is required.`);
       }
-      if (!crop.sowing_date) {
-        errors.push(`${label}: estimated sowing date is required.`);
-      }
-      if (!crop.harvest_date) {
-        errors.push(`${label}: estimated harvest date is required.`);
-      }
       const isKnownCrop = crop.crop_name in CROP_BIOMASS_RATES;
       const rate = Number(crop.biomass_rate);
       if (!isKnownCrop && (!crop.biomass_rate || isNaN(rate) || rate <= 0)) {
@@ -506,6 +503,24 @@ export type {
   RainbowYearFactors,
   RainbowCreditLine,
 } from "./rainbowCredits";
+export {
+  SITE_COMPOSITE_SAMPLE_BUCKET,
+  SITE_COMPOSITE_SAMPLE_PHOTO_TYPES,
+  SITE_COMPOSITE_SAMPLE_STEPS,
+  isSiteCompositeSampleStep,
+  siteCompositeSampleStepCopy,
+  productionBatchCloseReason,
+  readSiteCompositeSamplePhotos,
+} from "./siteCompositeSample";
+export type {
+  SiteCompositeSampleStep,
+  SiteCompositeSampleCloseReason,
+  SiteCompositeSamplePhotoInput,
+  SiteCompositeSamplePhotoRecord,
+  SiteCompositeSampleRecord,
+  SiteCompositeBatchCard,
+  ReadResult,
+} from "./siteCompositeSample";
 export type {
   RainbowKontikkiWorkflowSection,
   RainbowBiomassLoad,
@@ -678,6 +693,7 @@ export {
   parseSoilSampleSites,
   completedSoilSampleSites,
   soilSampleSitesForApi,
+  evidenceSha256,
   soilSampleStage,
   soilSampleStepsDone,
   SOIL_SAMPLE_TRACK_STEPS,

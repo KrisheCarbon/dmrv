@@ -1,0 +1,278 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import PageHeader from "@/components/PageHeader";
+import { fetchOwnProfile } from "@/lib/awsDataBrowser";
+import {
+  SITE_COMPOSITE_SAMPLE_BUCKET,
+  SITE_COMPOSITE_SAMPLE_PHOTO_TYPES,
+  SITE_COMPOSITE_SAMPLE_STEPS,
+  canCollectSiteCompositeSample,
+  canViewSiteCompositeSample,
+  type SiteCompositeBatchCard,
+  type SiteCompositeSampleStep,
+  type UserRole,
+} from "@krishecarbon/shared";
+import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
+import { createSiteCompositeSample, listSiteCompositeSamples } from "./actions";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDay(value: string): string {
+  const [year, month, day] = value.slice(0, 10).split("-");
+  const index = Number(month) - 1;
+  if (!year || !day || index < 0 || index > 11) return value;
+  return `${Number(day)} ${MONTHS[index]} ${year}`;
+}
+
+function formatTonnes(value: number): string {
+  return `${value.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t`;
+}
+
+export default function SiteCompositeSamplePage() {
+  const [role, setRole] = useState<UserRole | null>(null);
+  const [rows, setRows] = useState<SiteCompositeBatchCard[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await listSiteCompositeSamples());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load closed batches.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void (async () => {
+      const profile = await fetchOwnProfile<{ role?: UserRole }>();
+      if (profile?.role) setRole(profile.role);
+      await load();
+    })();
+  }, []);
+
+  const canView = role ? canViewSiteCompositeSample(role) : false;
+  const canCollect = role ? canCollectSiteCompositeSample(role) : false;
+  const selected = rows.find((row) => row.production_batch_id === selectedId) ?? null;
+  const waiting = rows.filter((row) => !row.sample).length;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Site composite sample"
+        description="One sample for each closed production batch. A batch closes at 200 tonnes of dry biochar or at 6 months. The kiln runs stay on their own records."
+      />
+      {!canView && role ? (
+        <p className="text-sm text-status-error">You cannot view site composite samples.</p>
+      ) : null}
+      {error ? <p className="text-sm text-status-error">{error}</p> : null}
+      {loading ? <p className="text-sm text-text-secondary">Loading closed batches…</p> : null}
+
+      {selected ? (
+        <BatchDetail
+          card={selected}
+          canCollect={canCollect}
+          onBack={() => setSelectedId(null)}
+          onSaved={() => {
+            setSelectedId(null);
+            void load();
+          }}
+        />
+      ) : (
+        <div className="space-y-3">
+          {!loading && waiting > 0 ? (
+            <p className="text-sm font-medium text-status-warning">
+              {waiting === 1 ? "1 batch needs a sample" : `${waiting} batches need a sample`}
+            </p>
+          ) : null}
+          {!loading && rows.length === 0 ? (
+            <p className="text-sm text-text-secondary">No production batch has closed yet.</p>
+          ) : null}
+          {rows.map((row) => (
+            <button
+              key={row.production_batch_id}
+              type="button"
+              onClick={() => setSelectedId(row.production_batch_id)}
+              className="flex min-h-12 w-full flex-col items-start gap-1 rounded-2xl border border-border bg-white px-4 py-3 text-left"
+            >
+              <span className="text-base font-medium text-brand-dark">{row.site_name}</span>
+              <span className="text-sm text-text-secondary">
+                {row.feedstock_name} · {formatTonnes(row.dry_biochar_tonnes)} ·{" "}
+                {row.run_count.toLocaleString("en-IN")} kiln runs · closed on {row.close_reason}
+              </span>
+              <span className="text-sm text-text-secondary">
+                {formatDay(row.started_on)} – {formatDay(row.ended_on)}
+              </span>
+              <span className="text-xs font-medium text-brand-dark">
+                {row.sample ? "Synced" : "Sample not taken"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BatchDetail({
+  card,
+  canCollect,
+  onBack,
+  onSaved,
+}: {
+  card: SiteCompositeBatchCard;
+  canCollect: boolean;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const [files, setFiles] = useState<Partial<Record<SiteCompositeSampleStep, File>>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (SITE_COMPOSITE_SAMPLE_STEPS.some((step) => !files[step.key])) {
+      setError("Add a photo for each step.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const position = await readPosition();
+      const capturedAt = new Date().toISOString();
+      const photos = [];
+      for (const step of SITE_COMPOSITE_SAMPLE_STEPS) {
+        const file = files[step.key];
+        if (!file) continue;
+        const uploaded = await uploadOpsFiles(
+          SITE_COMPOSITE_SAMPLE_BUCKET,
+          step.key,
+          [file],
+          SITE_COMPOSITE_SAMPLE_PHOTO_TYPES,
+        );
+        const stored = uploaded[0];
+        if (!stored) throw new Error(`The ${step.label} photo did not upload.`);
+        photos.push({
+          step: step.key,
+          path: stored.path,
+          file_name: stored.file_name,
+          content_type: stored.content_type,
+          captured_at: capturedAt,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        });
+      }
+      await createSiteCompositeSample({
+        production_batch_id: card.production_batch_id,
+        collected_at: capturedAt,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        photos,
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The sample could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-brand-dark">
+        All batches
+      </button>
+      <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
+        <h2 className="text-lg font-medium text-brand-dark">{card.batch_code}</h2>
+        <p className="text-sm text-text-secondary">
+          {card.site_name} · {card.feedstock_name} · {card.producer_name}
+        </p>
+        <p className="text-sm text-text-secondary">
+          {formatTonnes(card.dry_biochar_tonnes)} from {card.run_count.toLocaleString("en-IN")} kiln runs.
+          Closed on {card.close_reason}, {formatDay(card.ended_on)}.
+        </p>
+      </section>
+
+      {card.sample ? (
+        <div className="space-y-4">
+          <p className="text-sm font-medium text-brand-dark">Synced · {card.sample.collector_name}</p>
+          {card.sample.photos.map((photo) => (
+            <figure key={photo.step} className="space-y-2">
+              <figcaption className="text-sm font-medium text-brand-dark">{photo.label}</figcaption>
+              <p className="text-sm text-text-secondary">{photo.detail}</p>
+              {photo.signed_url ? (
+                <a
+                  href={photo.signed_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-12 items-center text-sm font-medium text-brand-dark"
+                >
+                  Open {photo.label} photo
+                </a>
+              ) : (
+                <p className="text-sm text-text-secondary">Photo unavailable.</p>
+              )}
+            </figure>
+          ))}
+        </div>
+      ) : canCollect ? (
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <p className="text-sm text-text-secondary">
+            Photograph each mixing step. On a phone, each photo keeps its own GPS and time. Here, the browser location is stored with the photos.
+          </p>
+          {SITE_COMPOSITE_SAMPLE_STEPS.map((step) => (
+            <label key={step.key} className="block space-y-1">
+              <span className="text-sm font-medium text-brand-dark">{step.label}</span>
+              <span className="block text-sm text-text-secondary">{step.detail}</span>
+              <input
+                type="file"
+                accept={SITE_COMPOSITE_SAMPLE_PHOTO_TYPES.join(",")}
+                required
+                className="block min-h-12 w-full text-sm"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  setFiles((current) => ({ ...current, [step.key]: file }));
+                }}
+              />
+            </label>
+          ))}
+          {error ? <p className="text-sm text-status-error">{error}</p> : null}
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save sample"}
+          </button>
+        </form>
+      ) : (
+        <p className="text-sm text-text-secondary">This batch is waiting for a kiln supervisor to take the sample.</p>
+      )}
+    </div>
+  );
+}
+
+function readPosition(): Promise<{ latitude: number; longitude: number }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This browser has no location. Take the sample on the phone."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+      () => reject(new Error("Allow location, or take the sample on the phone.")),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  });
+}

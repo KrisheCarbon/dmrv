@@ -112,6 +112,14 @@ const BASE_MODULES = [
     active: true,
     screen: "Inspections",
     roles: ["admin", "manager"]
+  },
+  {
+    id: "site-composite",
+    title: "Site composite sample",
+    desc: "One sample after a production batch closes",
+    active: true,
+    screen: "SiteCompositeSample",
+    roles: ["admin", "manager", "supervisor"]
   }
 ];
 

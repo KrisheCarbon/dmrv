@@ -26,6 +26,8 @@ import {
   getUserManagementHint,
   canOperateKontikkis,
   isClimapreneurSupervisorSwap,
+  canCollectSiteCompositeSample,
+  canViewSiteCompositeSample,
   type UserRole,
 } from "@krishecarbon/shared";
 
@@ -57,5 +59,7 @@ export {
   getUserManagementHint,
   canOperateKontikkis,
   isClimapreneurSupervisorSwap,
+  canCollectSiteCompositeSample,
+  canViewSiteCompositeSample,
   type UserRole,
 };

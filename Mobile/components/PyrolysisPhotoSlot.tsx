@@ -22,6 +22,7 @@ type PyrolysisPhotoSlotProps = {
   capturing?: boolean;
   onCapture: () => void;
   onRemove?: () => void;
+  readOnly?: boolean;
 };
 
 export default function PyrolysisPhotoSlot({
@@ -33,6 +34,7 @@ export default function PyrolysisPhotoSlot({
   capturing = false,
   onCapture,
   onRemove,
+  readOnly = false,
 }: PyrolysisPhotoSlotProps) {
   const previewUri = normalizeImageUri(localUri || remoteUrl || null);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -70,18 +72,20 @@ export default function PyrolysisPhotoSlot({
             </Text>
           ) : null}
 
-          <TouchableOpacity
-            style={[styles.button, capturing && styles.buttonDisabled]}
-            onPress={onCapture}
-            disabled={capturing}
-            activeOpacity={0.85}
-          >
-            {capturing ? (
-              <ActivityIndicator color={colors.brunswick} size="small" />
-            ) : (
-              <Text style={styles.buttonText}>{hasPhoto ? "Retake photo" : "Take photo"}</Text>
-            )}
-          </TouchableOpacity>
+          {readOnly ? null : (
+            <TouchableOpacity
+              style={[styles.button, capturing && styles.buttonDisabled]}
+              onPress={onCapture}
+              disabled={capturing}
+              activeOpacity={0.85}
+            >
+              {capturing ? (
+                <ActivityIndicator color={colors.brunswick} size="small" />
+              ) : (
+                <Text style={styles.buttonText}>{hasPhoto ? "Retake photo" : "Take photo"}</Text>
+              )}
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 

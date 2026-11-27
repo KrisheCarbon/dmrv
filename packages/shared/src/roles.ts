@@ -277,6 +277,22 @@ export function canOperateKontikkis(role: string): boolean {
   return role === "climapreneur" || role === "supervisor";
 }
 
+/** Who may take the Site Composite Sample: the kiln supervisor, and portal admins. */
+export const SITE_COMPOSITE_COLLECT_ROLES: readonly UserRole[] = [
+  "admin",
+  "manager",
+  "supervisor",
+];
+
+export function canCollectSiteCompositeSample(role: string): boolean {
+  return isUserRole(role) && SITE_COMPOSITE_COLLECT_ROLES.includes(role);
+}
+
+/** Collectors, plus a dMRV viewer who may only look. */
+export function canViewSiteCompositeSample(role: string): boolean {
+  return canCollectSiteCompositeSample(role) || isDmrvViewer(role);
+}
+
 /** Role swaps that have producer, operator, and soil-sample side effects. */
 export function isClimapreneurSupervisorSwap(
   fromRole: string,

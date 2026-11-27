@@ -67,6 +67,7 @@ export default function FarmerEditPage() {
       <FarmForm
         mode="edit"
         data={data}
+        collectCropDates={false}
         onSuccess={() => router.push(`/network/farmers/${data.id}`)}
         onCancel={() => router.push(`/network/farmers/${data.id}`)}
       />

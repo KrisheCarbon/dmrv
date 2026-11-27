@@ -6,10 +6,8 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Alert,
-  Platform
+  Alert
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 
 import FormInput from "./FormInput";
 import FormPicker from "./FormPicker";
@@ -27,7 +25,6 @@ import FarmerPhotoField from "./FarmerPhotoField";
 import VillagePicker from "./VillagePicker";
 import { loadClusterVillages } from "../services/clusterVillageService";
 import {
-  isHarvestAfterSowing,
   matchClusterVillage,
   type ClusterVillageRecord,
 } from "@krishecarbon/shared";
@@ -58,12 +55,6 @@ const EMPTY_FORM = {
   prior_biochar_exp: false,
   prior_biochar_acreage: ""
 };
-
-function formatDate(date) {
-  if (!date) return "";
-  const d = new Date(date);
-  return d.toISOString().split("T")[0];
-}
 
 const CROP_PICKER_OPTIONS = CROP_OPTIONS.map((crop) => ({
   value: crop,
@@ -136,10 +127,6 @@ export default function FarmerForm({
   const [cropOtherName, setCropOtherName] = useState("");
   const [cropOtherRate, setCropOtherRate] = useState("");
   const [cropArea, setCropArea] = useState("");
-  const [sowingDate, setSowingDate] = useState(new Date());
-  const [harvestDate, setHarvestDate] = useState(new Date());
-  const [showSowingPicker, setShowSowingPicker] = useState(false);
-  const [showHarvestPicker, setShowHarvestPicker] = useState(false);
   const pressedStyle = useChalkHighlight
     ? styles.surfacePressed
     : styles.surfacePressedNeutral;
@@ -235,8 +222,6 @@ export default function FarmerForm({
     setCropOtherRate("");
     setCropArea("");
     setCropPicker(CROP_OPTIONS[0]);
-    setSowingDate(new Date());
-    setHarvestDate(new Date());
   }
 
   function addCrop() {
@@ -278,11 +263,6 @@ export default function FarmerForm({
       return;
     }
 
-    if (!isHarvestAfterSowing(formatDate(sowingDate), formatDate(harvestDate))) {
-      Alert.alert("Crop dates", "Harvest date must be after the sowing date.");
-      return;
-    }
-
     setForm((prev) => ({
       ...prev,
       crops: [
@@ -290,8 +270,8 @@ export default function FarmerForm({
         {
           crop_name: cropName,
           crop_area: Number(cropArea),
-          sowing_date: formatDate(sowingDate),
-          harvest_date: formatDate(harvestDate),
+          sowing_date: "",
+          harvest_date: "",
           biomass_rate: biomassRate
         }
       ]
@@ -552,59 +532,6 @@ export default function FarmerForm({
           keyboardType="numeric"
         />
 
-        <Text style={styles.label}>Estimated Sowing Date</Text>
-        <Pressable
-          style={({ pressed }) => [
-            styles.dateButton,
-            pressed && pressedStyle
-          ]}
-          onPress={() => setShowSowingPicker(true)}
-        >
-          <Text style={styles.dateText}>{formatDate(sowingDate)}</Text>
-        </Pressable>
-        {showSowingPicker && (
-          <DateTimePicker
-            value={sowingDate}
-            mode="date"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
-            onChange={(_, date) => {
-              setShowSowingPicker(Platform.OS === "ios");
-              if (date) setSowingDate(date);
-            }}
-          />
-        )}
-
-        <Text style={styles.label}>Estimated Harvest Date</Text>
-        <Pressable
-          style={({ pressed }) => [
-            styles.dateButton,
-            pressed && pressedStyle
-          ]}
-          onPress={() => setShowHarvestPicker(true)}
-        >
-          <Text style={styles.dateText}>{formatDate(harvestDate)}</Text>
-        </Pressable>
-        {showHarvestPicker && (
-          <DateTimePicker
-            value={harvestDate}
-            mode="date"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
-            onChange={(_, date) => {
-              setShowHarvestPicker(Platform.OS === "ios");
-              if (date) setHarvestDate(date);
-            }}
-            minimumDate={
-              sowingDate
-                ? new Date(
-                    sowingDate.getFullYear(),
-                    sowingDate.getMonth(),
-                    sowingDate.getDate() + 1,
-                  )
-                : undefined
-            }
-          />
-        )}
-
         <PrimaryButton
           title="Add This Crop to the List"
           onPress={addCrop}
@@ -639,9 +566,6 @@ export default function FarmerForm({
             </View>
             <Text style={styles.cropMeta}>
               {crop.crop_area} Acres · {crop.biomass_rate} tonnes/acre
-            </Text>
-            <Text style={styles.cropMeta}>
-              Sowing: {crop.sowing_date} · Harvest: {crop.harvest_date}
             </Text>
           </View>
         ))

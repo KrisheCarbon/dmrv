@@ -60,6 +60,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/biochar", label: "Overview", exact: true },
       { href: "/biochar/biomass-collection", label: "Biomass collection" },
       { href: "/biochar/production", label: "Production" },
+      { href: "/biochar/site-composite-sample", label: "Site composite sample" },
       { href: "/biochar/mixing", label: "Mixing" },
       { href: "/biochar/application", label: "Application" },
       { href: "/biochar/fuel", label: "Fuel" },
@@ -156,7 +157,10 @@ export const DASHBOARD_SECTIONS = [
     title: "Verification Reports",
     description: "CSI C-Sink download and the Rainbow credit package.",
     href: "/verification-reports",
-    links: [{ href: "/verification-reports", label: "Download" }],
+    links: [
+      { href: "/verification-reports", label: "Download" },
+      { href: "/verification-reports/rainbow", label: "Rainbow estimate" },
+    ],
   },
   {
     key: "payments",

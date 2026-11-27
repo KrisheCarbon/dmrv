@@ -579,4 +579,14 @@ export const SCHEMA_STATEMENTS: string[] = [
     updated_at INTEGER NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_rainbow_pyrolysis_biomass_loads_batch_id ON rainbow_pyrolysis_biomass_loads(batch_id);`,
+
+  `CREATE TABLE IF NOT EXISTS site_composite_samples (
+    id TEXT PRIMARY KEY NOT NULL,
+    production_batch_id TEXT NOT NULL UNIQUE,
+    payload_json TEXT NOT NULL,
+    sync_status TEXT NOT NULL,
+    sync_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
 ];

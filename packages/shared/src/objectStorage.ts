@@ -9,6 +9,7 @@ export const OBJECT_STORAGE_BUCKETS = [
   "soil-reports",
   "training-sessions",
   "inspections",
+  "site-composite-samples",
   "payment-proofs",
   "biochar-producers",
   "partners",
@@ -34,7 +35,7 @@ export function storedObjectUrl(bucket: string, path: string): string {
   return `https://storage.krishecarbon.com/storage/v1/object/public/${bucket}/${path.replace(/^\/+/, "")}`;
 }
 
-/** Bucket and path from a stored path or an older Supabase file link. */
+/** Bucket and path from a stored path or an older file link. */
 export function storageRefFromValue(
   value: string,
   defaultBucket?: string,

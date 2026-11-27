@@ -27,6 +27,7 @@ export default function NewFarmerPage() {
 
       <FarmForm
         mode="create"
+        collectCropDates={false}
         onSuccess={(id) => router.push(`/network/farmers/${id}`)}
         onCancel={() => router.push("/network/farmers")}
       />
