@@ -693,7 +693,6 @@ export {
   parseSoilSampleSites,
   completedSoilSampleSites,
   soilSampleSitesForApi,
-  evidenceSha256,
   soilSampleStage,
   soilSampleStepsDone,
   SOIL_SAMPLE_TRACK_STEPS,
