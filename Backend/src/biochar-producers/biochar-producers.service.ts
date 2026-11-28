@@ -85,6 +85,7 @@ export interface CreateProducerPayload {
   contact_name?: string | null;
   email?: string | null;
   mobile_number?: string | null;
+  production_started_on?: string | null;
   operation_model: ProducerSiteModel;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
@@ -368,6 +369,7 @@ export class BiocharProducersService {
         contact_name: payload.contact_name?.trim() || null,
         email: payload.email?.trim() || null,
         mobile_number: payload.mobile_number?.trim() || null,
+        production_started_on: payload.production_started_on || null,
         operation_model: payload.operation_model,
         contract_url: payload.contract_url ?? null,
         training_cert_url: payload.training_cert_url ?? null,
@@ -450,6 +452,9 @@ export class BiocharProducersService {
     }
     if (payload.mobile_number !== undefined) {
       updates.mobile_number = payload.mobile_number?.trim() || null;
+    }
+    if (payload.production_started_on !== undefined) {
+      updates.production_started_on = payload.production_started_on || null;
     }
     if (payload.operation_model !== undefined) {
       updates.operation_model = payload.operation_model;

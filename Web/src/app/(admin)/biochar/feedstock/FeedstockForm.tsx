@@ -560,6 +560,9 @@ export default function FeedstockForm({
               }
               placeholder="100–700"
             />
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Practical average bulk density. A production batch reaches 200 tonnes from kiln volume times this density.
+            </p>
           </div>
           {rainbowOnly ? null : (
             <>

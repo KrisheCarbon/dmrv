@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useFocusEffect } from "@react-navigation/native";
 import {
   SITE_COMPOSITE_SAMPLE_STEPS,
+  siteCompositeSupervisorNotice,
   type FieldPhotoMetadata,
   type SiteCompositeBatchCard,
   type SiteCompositeSampleStep,
@@ -53,6 +54,11 @@ function cardFromLocal(saved: LocalSiteCompositeSample): SiteCompositeBatchCard 
     dry_biochar_tonnes: saved.dryBiocharTonnes,
     run_count: saved.runCount,
     close_reason: saved.closeReason,
+    supervisor_notice: siteCompositeSupervisorNotice(
+      saved.closeReason,
+      saved.startedOn,
+      saved.dryBiocharTonnes,
+    ),
     sample: null,
   };
 }
@@ -118,7 +124,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
         ) : (
           <>
             <Text style={styles.body}>
-              One sample for each closed batch. A batch closes at 200 tonnes or at 6 months. The kiln runs stay on their own records.
+              Take one sample after a production batch reaches 200 tonnes, from the feedstock bulk density, or 6 months after it started.
             </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -153,6 +159,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
                   <Text style={styles.meta}>
                     {formatTonnes(row.dry_biochar_tonnes)} · {formatRuns(row.run_count)} kiln runs · closed on {row.close_reason}
                   </Text>
+                  {row.sample ? null : <Text style={styles.waiting}>{row.supervisor_notice}</Text>}
                   <Text style={styles.meta}>
                     {formatDay(row.started_on)} – {formatDay(row.ended_on)}
                   </Text>

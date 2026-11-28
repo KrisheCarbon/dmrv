@@ -58,7 +58,7 @@ const inputClass =
   "w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20";
 const labelClass = "text-sm font-medium text-neutral-800";
 const sectionEyebrowClass =
-  "text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-400";
+  "text-xs font-medium uppercase tracking-[0.18em] text-neutral-500";
 const operationModelOptions: Array<{
   value: ProducerSiteModel;
   title: string;
@@ -235,6 +235,9 @@ export default function BiocharProducerForm({
   const [contactName, setContactName] = useState(data?.contact_name ?? "");
   const [email, setEmail] = useState(data?.email ?? "");
   const [mobileNumber, setMobileNumber] = useState(data?.mobile_number ?? "");
+  const [productionStartedOn, setProductionStartedOn] = useState(
+    data?.production_started_on?.slice(0, 10) ?? "",
+  );
   const [affiliation, setAffiliation] = useState(
     data ? affiliationFromProducer(data) : EMPTY_AFFILIATION,
   );
@@ -340,6 +343,7 @@ export default function BiocharProducerForm({
       contactName,
       email,
       mobileNumber,
+      productionStartedOn,
       producerLocation,
       affiliation,
       operationModel,
@@ -373,6 +377,7 @@ export default function BiocharProducerForm({
         contactName,
         email,
         mobileNumber,
+        productionStartedOn,
         affiliation,
         operationModel,
         confirmedSites: sitesRequired ? confirmedSites : [],
@@ -538,6 +543,22 @@ export default function BiocharProducerForm({
           value={contactName}
           onChange={(e) => setContactName(e.target.value)}
         />
+        <div className="space-y-1.5">
+          <label className={labelClass} htmlFor="production-started-on">
+            Production start date
+            {registry === "rainbow" || registry === "both" ? " *" : ""}
+          </label>
+          <input
+            id="production-started-on"
+            type="date"
+            className={inputClass}
+            value={productionStartedOn}
+            onChange={(e) => setProductionStartedOn(e.target.value)}
+          />
+          <p className="text-xs text-neutral-500">
+            The site composite sample is due 6 months after a production batch starts, or at 200 tonnes from the feedstock bulk density.
+          </p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="email"

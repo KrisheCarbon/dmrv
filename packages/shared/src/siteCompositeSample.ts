@@ -88,6 +88,7 @@ export interface SiteCompositeBatchCard {
   dry_biochar_tonnes: number;
   run_count: number;
   close_reason: SiteCompositeSampleCloseReason;
+  supervisor_notice: string;
   sample: SiteCompositeSampleRecord | null;
 }
 
@@ -109,6 +110,22 @@ export function siteCompositeSampleStepCopy(step: SiteCompositeSampleStep): {
 export function productionBatchCloseReason(dryTonnes: number): SiteCompositeSampleCloseReason {
   if (Number.isFinite(dryTonnes) && dryTonnes >= RAINBOW_LAB_BATCH_TONNES) return "200 tonnes";
   return "6 months";
+}
+
+/** What the supervisor should do once a production batch is ready for the sample. */
+export function siteCompositeSupervisorNotice(
+  reason: SiteCompositeSampleCloseReason,
+  startedOn: string,
+  tonnes: number,
+): string {
+  if (reason === "200 tonnes") {
+    const shown = Number.isFinite(tonnes)
+      ? tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })
+      : "200";
+    return `This batch has reached ${shown} tonnes, using the feedstock bulk density. Take the site composite sample.`;
+  }
+  const started = startedOn.slice(0, 10);
+  return `Six months have passed since this production batch started on ${started}. Take the site composite sample.`;
 }
 
 export function readSiteCompositeSamplePhotos(value: unknown): ReadResult<SiteCompositeSamplePhotoInput[]> {

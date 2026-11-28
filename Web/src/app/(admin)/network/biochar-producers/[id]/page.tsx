@@ -252,6 +252,10 @@ export default function BiocharProducerViewPage() {
 
           <DetailRow label="Mobile number">{data.mobile_number ?? "—"}</DetailRow>
 
+          <DetailRow label="Production start date">
+            {data.production_started_on?.slice(0, 10) ?? "—"}
+          </DetailRow>
+
           <DetailRow label="Affiliation">
             {resolveAffiliationLabel({
               ...affiliationFromProducer(data),

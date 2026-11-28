@@ -381,6 +381,7 @@ export interface BiocharProducer extends DbRow {
   contact_name?: string;
   email?: string;
   mobile_number?: string;
+  production_started_on?: string | null;
   producer_location?: LocationValue | null;
   operation_model?: ProducerSiteModel | null;
   partner_organization_id?: string | null;

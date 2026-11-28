@@ -513,6 +513,7 @@ export {
   isSiteCompositeSampleStep,
   siteCompositeSampleStepCopy,
   productionBatchCloseReason,
+  siteCompositeSupervisorNotice,
   readSiteCompositeSamplePhotos,
 } from "./siteCompositeSample";
 export type {

@@ -13,6 +13,7 @@ import {
   canViewSiteCompositeSample,
   productionBatchCloseReason,
   readSiteCompositeSamplePhotos,
+  siteCompositeSupervisorNotice,
   type SiteCompositeBatchCard,
   type SiteCompositeSamplePhotoInput,
   type SiteCompositeSamplePhotoRecord,
@@ -53,6 +54,7 @@ export class SiteCompositeSamplesService {
 
   async list(user: AuthenticatedUser): Promise<SiteCompositeBatchCard[]> {
     this.assertView(user);
+    await this.refreshDueBatches();
     const batches = await this.closedBatches();
     const samples = await this.samplesFor(batches.map((batch) => batch.id));
     const cards = await Promise.all(
@@ -69,6 +71,7 @@ export class SiteCompositeSamplesService {
 
   async create(user: AuthenticatedUser, body: unknown): Promise<SiteCompositeBatchCard> {
     this.assertCollect(user);
+    await this.refreshDueBatches();
     const input = this.readCreate(body);
     for (const photo of input.photos) {
       if (!photo.path.startsWith(`${user.id}/`) || photo.path.includes('..')) {
@@ -85,7 +88,7 @@ export class SiteCompositeSamplesService {
     if (!batch) throw new BadRequestException('That production batch was not found.');
     if (!batch.ended_on) {
       throw new BadRequestException(
-        'The Site Composite Sample can be taken only after this batch has closed.',
+        'The site composite sample can be taken after 200 tonnes, from the feedstock bulk density, or 6 months after production started.',
       );
     }
 
@@ -117,6 +120,11 @@ export class SiteCompositeSamplesService {
       throw new NotFoundException('The sample was saved but could not be read back.');
     }
     return match;
+  }
+
+  private async refreshDueBatches(): Promise<void> {
+    const { error } = await this.db.rpc('refresh_due_rainbow_production_batches');
+    if (error) throw new BadRequestException(error.message);
   }
 
   private async closedBatches(): Promise<ClosedBatchRow[]> {
@@ -158,6 +166,11 @@ export class SiteCompositeSamplesService {
       dry_biochar_tonnes: Number.isFinite(tonnes) ? tonnes : 0,
       run_count: Number(batch.run_count) || 0,
       close_reason: productionBatchCloseReason(tonnes),
+      supervisor_notice: siteCompositeSupervisorNotice(
+        productionBatchCloseReason(tonnes),
+        String(batch.started_on).slice(0, 10),
+        tonnes,
+      ),
       sample: sample ? await this.shapeSample(sample) : null,
     };
   }

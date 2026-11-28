@@ -171,6 +171,7 @@ export function validateProducerCore(input: {
   contactName: string;
   email: string;
   mobileNumber: string;
+  productionStartedOn: string;
   producerLocation: LocationValue | null;
   affiliation: AffiliationFields;
   operationModel: ProducerSiteModel | "";
@@ -181,6 +182,12 @@ export function validateProducerCore(input: {
   if (!input.email.trim()) return "Email is required.";
   if (!input.mobileNumber.trim()) return "Mobile number is required.";
   if (!input.registry) return "Select a registry: CSI or Rainbow.";
+  if (
+    (input.registry === "rainbow" || input.registry === "both") &&
+    !input.productionStartedOn
+  ) {
+    return "Production start date is required for Rainbow.";
+  }
   if (!isLocationComplete(input.producerLocation)) {
     return "Producer location is required.";
   }
@@ -326,6 +333,7 @@ export interface ProducerSavePayload {
   contact_name?: string | null;
   email?: string | null;
   mobile_number?: string | null;
+  production_started_on?: string | null;
   operation_model: ProducerSiteModel;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
@@ -369,6 +377,7 @@ export function buildProducerSavePayload(input: {
   contactName: string;
   email: string;
   mobileNumber: string;
+  productionStartedOn: string;
   affiliation: AffiliationFields;
   operationModel: ProducerSiteModel;
   confirmedSites: ProducerSiteDraft[];
@@ -389,6 +398,7 @@ export function buildProducerSavePayload(input: {
     contact_name: input.contactName.trim(),
     email: input.email.trim(),
     mobile_number: input.mobileNumber.trim(),
+    production_started_on: input.productionStartedOn || null,
     operation_model: input.operationModel,
     supervisor_ids: input.supervisorIds,
     cluster_ids: input.clusterIds,

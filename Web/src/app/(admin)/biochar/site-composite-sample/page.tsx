@@ -66,7 +66,7 @@ export default function SiteCompositeSamplePage() {
     <div className="space-y-6">
       <PageHeader
         title="Site composite sample"
-        description="One sample for each closed production batch. A batch closes at 200 tonnes of dry biochar or at 6 months. The kiln runs stay on their own records."
+        description="Take one sample after a production batch reaches 200 tonnes, calculated from the feedstock bulk density, or 6 months after production started."
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view site composite samples.</p>
@@ -112,6 +112,9 @@ export default function SiteCompositeSamplePage() {
               <span className="text-xs font-medium text-brand-dark">
                 {row.sample ? "Synced" : "Sample not taken"}
               </span>
+              {row.sample ? null : (
+                <span className="text-sm text-brand-dark">{row.supervisor_notice}</span>
+              )}
             </button>
           ))}
         </div>
