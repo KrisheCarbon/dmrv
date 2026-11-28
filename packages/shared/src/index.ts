@@ -494,6 +494,7 @@ export {
   assessRainbowCredits,
   coverRunsWithFeedstockLab,
   feedstockLabNotice,
+  RAINBOW_NOT_CERTIFIED_NOTICE,
   RAINBOW_LAB_BATCH_TONNES,
   RAINBOW_LAB_BATCH_TOLERANCE_TONNES,
   RAINBOW_LAB_BATCH_MONTHS,
