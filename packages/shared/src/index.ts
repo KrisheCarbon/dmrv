@@ -594,12 +594,30 @@ export type {
   UpdatePyrolysisBatchYieldPayload,
 } from "./pyrolysisBatchStatus";
 export {
+  PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+  PYROLYSIS_TEMPERATURE_CREDIT_BLOCK,
+  temperatureCreditFlag,
+} from "./pyrolysisTemperature";
+export type { TemperatureCreditReading, TemperatureCreditFlag } from "./pyrolysisTemperature";
+export {
+  collectEvidenceSlots,
+  findPhotoDuplicates,
+} from "./photoFingerprint";
+export type {
+  EvidenceRegistry,
+  EvidencePhotoSlot,
+  EvidenceFingerprint,
+  PhotoDuplicateMatch,
+} from "./photoFingerprint";
+export {
   MIXING_MATERIAL_TYPES,
   MIXING_MATERIAL_LABELS,
   MIXING_ENTRY_SUBMISSION_STATUS,
   mixingMaterialLabel,
   biocharShareOfMix,
   isRainbowMixVolumeAllowed,
+  canonicalCode,
+  rainbowDeliveryProblems,
 } from "./mixing";
 export type {
   MixingMaterialType,
@@ -706,6 +724,7 @@ export {
   soilSampleVillagePart,
   formatSoilSampleCode,
   soilSampleCodeSerial,
+  evidenceSha256,
   FARMER_NETWORK_PHOTOS_BUCKET,
   SOIL_REPORTS_BUCKET,
 } from "./farmersNetwork";
