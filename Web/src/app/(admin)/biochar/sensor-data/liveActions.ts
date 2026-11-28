@@ -38,14 +38,16 @@ export interface SensorReadingDetail {
   readings: SensorReadingRow[];
 }
 
-export async function listLiveSensors(): Promise<
+export async function listLiveSensors(
+  apiUrl = getSensorApiUrl(),
+): Promise<
   { sensors: LiveSensor[]; live_within_seconds: number } & { error: string | null }
 > {
   try {
     const data = await backendFetch<{ sensors: LiveSensor[]; live_within_seconds: number }>(
       "/sensor-readings",
       {},
-      getSensorApiUrl(),
+      apiUrl,
     );
     return { ...data, error: null };
   } catch (err) {
@@ -186,6 +188,7 @@ async function loadWindowReadings(
   deviceId: string,
   from: string,
   to: string,
+  apiUrl = getSensorApiUrl(),
 ): Promise<SensorReadingDetail> {
   const seen = new Set<string>();
   const readings: SensorReadingRow[] = [];
@@ -202,7 +205,7 @@ async function loadWindowReadings(
     const batch = await backendFetch<SensorReadingDetail>(
       `/sensor-readings/${encodeURIComponent(deviceId)}?${params.toString()}`,
       {},
-      getSensorApiUrl(),
+      apiUrl,
     );
     resolvedId = batch.device_id || resolvedId;
     const rows = batch.readings ?? [];
@@ -247,9 +250,10 @@ async function loadRange(
   from: string,
   to: string,
   readingCount?: number,
+  apiUrl = getSensorApiUrl(),
 ): Promise<SensorReadingDetail> {
   const chunks = windowChunks(from, to, readingCount);
-  if (chunks.length === 1) return loadWindowReadings(deviceId, chunks[0][0], chunks[0][1]);
+  if (chunks.length === 1) return loadWindowReadings(deviceId, chunks[0][0], chunks[0][1], apiUrl);
 
   const seen = new Set<string>();
   const readings: SensorReadingRow[] = [];
@@ -262,7 +266,7 @@ async function loadRange(
       const index = next;
       next += 1;
       const [chunkFrom, chunkTo] = chunks[index];
-      pages[index] = await loadWindowReadings(deviceId, chunkFrom, chunkTo);
+      pages[index] = await loadWindowReadings(deviceId, chunkFrom, chunkTo, apiUrl);
     }
   }
 
@@ -285,8 +289,13 @@ async function loadRange(
   return { device_id: resolvedId, total: readings.length, readings };
 }
 
-async function loadDeviceReadings(deviceId: string, from: string, to: string): Promise<SensorReadingDetail> {
-  const direct = await loadWindowReadings(deviceId, from, to);
+async function loadDeviceReadings(
+  deviceId: string,
+  from: string,
+  to: string,
+  apiUrl = getSensorApiUrl(),
+): Promise<SensorReadingDetail> {
+  const direct = await loadWindowReadings(deviceId, from, to, apiUrl);
   if (direct.readings.length > 0) return direct;
   const start = Date.parse(from);
   const end = Date.parse(to);
@@ -295,17 +304,19 @@ async function loadDeviceReadings(deviceId: string, from: string, to: string): P
     deviceId,
     new Date(start + IST_STORED_AS_UTC_MS).toISOString(),
     new Date(end + IST_STORED_AS_UTC_MS).toISOString(),
+    apiUrl,
   );
 }
 
 export async function getLiveSensorReadings(
   deviceId: string,
   range?: { from: string; to: string; readingCount?: number },
+  apiUrl = getSensorApiUrl(),
 ): Promise<SensorReadingDetail & { error: string | null }> {
   try {
     const data = range?.from && range?.to
-      ? await loadRange(deviceId, range.from, range.to, range.readingCount)
-      : await loadWindowReadings(deviceId, new Date(0).toISOString(), new Date().toISOString());
+      ? await loadRange(deviceId, range.from, range.to, range.readingCount, apiUrl)
+      : await loadWindowReadings(deviceId, new Date(0).toISOString(), new Date().toISOString(), apiUrl);
     return { ...data, error: null };
   } catch (err) {
     return {
