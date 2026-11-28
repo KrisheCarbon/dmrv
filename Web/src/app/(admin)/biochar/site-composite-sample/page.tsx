@@ -39,13 +39,14 @@ export default function SiteCompositeSamplePage() {
   async function load() {
     setLoading(true);
     setError(null);
-    try {
-      setRows(await listSiteCompositeSamples());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load closed batches.");
-    } finally {
-      setLoading(false);
+    const result = await listSiteCompositeSamples();
+    if (result.error || !result.data) {
+      setError(result.error || "Could not load closed batches.");
+      setRows([]);
+    } else {
+      setRows(result.data);
     }
+    setLoading(false);
   }
 
   useEffect(() => {
@@ -166,13 +167,16 @@ function BatchDetail({
           longitude: position.longitude,
         });
       }
-      await createSiteCompositeSample({
+      const saved = await createSiteCompositeSample({
         production_batch_id: card.production_batch_id,
         collected_at: capturedAt,
         latitude: position.latitude,
         longitude: position.longitude,
         photos,
       });
+      if (saved.error || !saved.data) {
+        throw new Error(saved.error || "The sample could not be saved.");
+      }
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The sample could not be saved.");

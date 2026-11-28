@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { DatabaseClient } from '@krishecarbon/shared';
+import { SupabaseClient } from '@supabase/supabase-js';
 import {
   SITE_COMPOSITE_SAMPLE_BUCKET,
   SITE_COMPOSITE_SAMPLE_STEPS,
@@ -19,8 +19,8 @@ import {
   type SiteCompositeSampleRecord,
 } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { DATABASE_CLIENT } from '../database/database.module';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
+import { SUPABASE_CLIENT } from '../supabase/supabase.module';
 
 interface ClosedBatchRow {
   id: string;
@@ -47,7 +47,7 @@ interface SampleRow {
 @Injectable()
 export class SiteCompositeSamplesService {
   constructor(
-    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
+    @Inject(SUPABASE_CLIENT) private readonly db: SupabaseClient,
     private readonly files: ObjectStorageService,
   ) {}
 

@@ -1,10 +1,10 @@
 "use server";
 
-import { backendFetch } from "@/lib/backendApi";
+import { backendQuery } from "@/lib/backendApi";
 import type { SiteCompositeBatchCard, SiteCompositeSamplePhotoInput } from "@krishecarbon/shared";
 
 export async function listSiteCompositeSamples() {
-  return backendFetch<SiteCompositeBatchCard[]>("/site-composite-samples");
+  return backendQuery<SiteCompositeBatchCard[]>("/site-composite-samples");
 }
 
 export async function createSiteCompositeSample(payload: {
@@ -14,7 +14,7 @@ export async function createSiteCompositeSample(payload: {
   longitude: number;
   photos: SiteCompositeSamplePhotoInput[];
 }) {
-  return backendFetch<SiteCompositeBatchCard>("/site-composite-samples", {
+  return backendQuery<SiteCompositeBatchCard>("/site-composite-samples", {
     method: "POST",
     body: JSON.stringify(payload),
   });
