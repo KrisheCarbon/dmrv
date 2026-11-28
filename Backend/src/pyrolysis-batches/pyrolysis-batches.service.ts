@@ -17,7 +17,7 @@ import {
   rainbowRequiredMoistureCount,
   isPyrolysisBatchStatusPhotoKey,
   isPyrolysisBatchStatusSectionKey,
-  PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+  dippedAfterCreditCrossing,
   temperatureCreditFlag,
   type TemperatureCreditFlag,
   type MixingEntryReviewStatus,
@@ -1245,13 +1245,15 @@ export class PyrolysisBatchesService {
       };
     });
 
-    const core = mapped.length >= 20
-      ? mapped.slice(Math.floor(mapped.length * 0.1), Math.ceil(mapped.length * 0.9))
-      : mapped;
-    const zoneValues = core
-      .map((reading) => reading.middle_c ?? reading.temperature)
-      .filter((value) => Number.isFinite(value));
-    const lowest = zoneValues.length ? Math.min(...zoneValues) : null;
+    const traces = (["top_c", "middle_c", "bottom_c", "temperature"] as const).map((key) =>
+      dippedAfterCreditCrossing(mapped.map((reading) => reading[key])),
+    );
+    const crossed = traces.filter((trace) => trace.crossed);
+    const dips = crossed.filter((trace) => trace.dipped);
+    const pool = (dips.length > 0 ? dips : crossed)
+      .map((trace) => trace.lowest_c)
+      .filter((value): value is number => value != null);
+    const lowest = pool.length > 0 ? Math.min(...pool) : null;
 
     return {
       id: candidate.id as string,
@@ -1262,15 +1264,10 @@ export class PyrolysisBatchesService {
       clock: useSensorClock ? 'sensor' : 'phone',
       point_count: mapped.length,
       lowest_c: lowest,
-      ends_excluded: mapped.length >= 20,
-      stayed_at_or_above_350:
-        lowest == null ? null : lowest >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+      ends_excluded: false,
+      stayed_at_or_above_350: crossed.length === 0 ? null : dips.length === 0,
       credit_status:
-        lowest == null
-          ? 'unknown'
-          : lowest >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C
-            ? 'clear'
-            : 'flagged',
+        crossed.length === 0 ? 'unknown' : dips.length === 0 ? 'clear' : 'flagged',
       readings: mapped,
     };
   }

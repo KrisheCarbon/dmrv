@@ -6,7 +6,7 @@ import PageHeader from "@/components/PageHeader";
 import DataTable from "@/components/table/DataTable";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
 import { getKilnBatch, listKilnBatches } from "./actions";
-import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
+import { dippedAfterCreditCrossing, PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import LiveSensors from "./LiveSensors";
 import type { KilnBatchDetail, KilnBatchSummary, KilnBatchTableRow } from "@/types";
 import type { DataTableColumn } from "@/types";
@@ -270,7 +270,7 @@ function MetricCard({
       <p className="text-xs uppercase tracking-wide text-text-secondary">{label}</p>
       {flagged ? (
         <p className="mt-1 text-xs font-medium text-status-warning">
-          Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C
+          Dipped below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C
         </p>
       ) : null}
       <p className={`mt-1 text-sm font-medium ${flagged ? "text-status-warning" : "text-foreground"}`}>
@@ -278,16 +278,6 @@ function MetricCard({
       </p>
     </div>
   );
-}
-
-function temperatureFlagged(
-  open: boolean | null | undefined,
-  valid: boolean | null | undefined,
-  temp: number | null | undefined,
-) {
-  if (open || valid === false || temp == null || !Number.isFinite(temp)) return false;
-  if (temp < -40 || temp > 1300) return false;
-  return temp < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C;
 }
 
 function TelemetryDetails({ readings }: { readings: KilnBatchDetail["readings"] }) {
@@ -328,17 +318,17 @@ function TelemetryDetails({ readings }: { readings: KilnBatchDetail["readings"] 
         <MetricCard label="GNSS time" value={gnssTime} />
         <MetricCard
           label="Top"
-          flagged={temperatureFlagged(latest.top_open, latest.top_valid, latest.top_c)}
+          flagged={dippedAfterCreditCrossing(readings.map((reading) => reading.top_c)).dipped}
           value={probe("Top", latest.top_open, latest.top_valid, latest.top_c, latest.top_rate).replace(/^Top: /, "")}
         />
         <MetricCard
           label="Middle"
-          flagged={temperatureFlagged(latest.middle_open, latest.middle_valid, latest.middle_c)}
+          flagged={dippedAfterCreditCrossing(readings.map((reading) => reading.middle_c)).dipped}
           value={probe("Middle", latest.middle_open, latest.middle_valid, latest.middle_c, latest.middle_rate).replace(/^Middle: /, "")}
         />
         <MetricCard
           label="Bottom"
-          flagged={temperatureFlagged(latest.bottom_open, latest.bottom_valid, latest.bottom_c)}
+          flagged={dippedAfterCreditCrossing(readings.map((reading) => reading.bottom_c)).dipped}
           value={probe("Bottom", latest.bottom_open, latest.bottom_valid, latest.bottom_c, latest.bottom_rate).replace(/^Bottom: /, "")}
         />
         <MetricCard

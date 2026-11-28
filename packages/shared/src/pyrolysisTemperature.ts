@@ -15,7 +15,34 @@ export interface TemperatureCreditFlag {
   message: string | null;
 }
 
-/** A run is flagged when any matched sensor window fell below 350°C. */
+/**
+ * Heat-up under 350°C is not a dip. Once a probe reaches 350°C, a later
+ * reading under 350°C is.
+ */
+export function dippedAfterCreditCrossing(
+  values: Array<number | null | undefined>,
+): { crossed: boolean; dipped: boolean; lowest_c: number | null } {
+  let crossed = false;
+  let lowestAfter: number | null = null;
+  let dip: number | null = null;
+  for (const value of values) {
+    if (value == null || !Number.isFinite(value) || value < -40 || value > 1300) continue;
+    if (!crossed) {
+      if (value >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
+        crossed = true;
+        lowestAfter = value;
+      }
+      continue;
+    }
+    lowestAfter = lowestAfter == null ? value : Math.min(lowestAfter, value);
+    if (value < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
+      dip = dip == null ? value : Math.min(dip, value);
+    }
+  }
+  return { crossed, dipped: dip != null, lowest_c: dip ?? lowestAfter };
+}
+
+/** A run is flagged when a probe fell back under 350°C after reaching it. */
 export function temperatureCreditFlag(
   logs: TemperatureCreditReading[],
 ): TemperatureCreditFlag {

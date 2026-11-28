@@ -597,6 +597,7 @@ export type {
 export {
   PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
   PYROLYSIS_TEMPERATURE_CREDIT_BLOCK,
+  dippedAfterCreditCrossing,
   temperatureCreditFlag,
 } from "./pyrolysisTemperature";
 export type { TemperatureCreditReading, TemperatureCreditFlag } from "./pyrolysisTemperature";

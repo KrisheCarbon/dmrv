@@ -19,9 +19,9 @@ function heatLabel(log: PyrolysisSensorLog): string {
     ? "Leaving out the first and last tenth of this window"
     : "Across this window";
   if (log.stayed_at_or_above_350) {
-    return `${stretch}, the temperature stayed at or above 350°C. Lowest in that stretch: ${low}.`;
+    return `${stretch}, after reaching 350°C the temperature stayed at or above it. Lowest after that: ${low}.`;
   }
-  return `${stretch}, the temperature dropped below 350°C. Lowest in that stretch: ${low}.`;
+  return `${stretch}, after reaching 350°C the temperature dipped below it. Lowest dip: ${low}.`;
 }
 
 export default function PyrolysisSensorLogs({

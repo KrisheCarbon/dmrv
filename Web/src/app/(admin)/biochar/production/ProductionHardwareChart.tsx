@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
+import { dippedAfterCreditCrossing, PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import { getKontikki } from "../../network/kontikkis/actions";
 import { getProductionHardwareReadings, type SensorCoverage } from "../sensor-data/liveActions";
 import { analyseTemperatureTrace, type SensorAnalysis } from "./sensorAnalysis";
@@ -273,23 +273,20 @@ export default function ProductionHardwareChart({
   }
 
   const canChart = Boolean(hardwareId && sensorWindow && !error && model.points.length > 0 && model.series.length > 0);
-  let lowestBelowCredit: number | null = null;
-  let chartReachesKilnHeat = false;
-  for (const point of model.points) {
-    for (const series of model.series) {
-      const value = point[series.key];
-      if (typeof value !== "number" || value < -40 || value > 1300) continue;
-      if (value >= 250) chartReachesKilnHeat = true;
-      if (value < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
-        lowestBelowCredit = lowestBelowCredit == null ? value : Math.min(lowestBelowCredit, value);
-      }
-    }
-  }
+  const traces = model.series.map((series) =>
+    dippedAfterCreditCrossing(model.points.map((point) => point[series.key])),
+  );
+  const dips = traces.filter((trace) => trace.dipped);
+  const dipValues = dips
+    .map((trace) => trace.lowest_c)
+    .filter((value): value is number => value != null);
+  const lowestDip = dipValues.length > 0 ? Math.min(...dipValues) : null;
+  const chartReachesKilnHeat = traces.some((trace) => trace.crossed);
 
   return (
     <section
       className={`rounded-xl border px-4 py-3 ${
-        lowestBelowCredit != null
+        lowestDip != null
           ? "border-status-warning bg-status-warning-bg"
           : "border-neutral-200 bg-white"
       }`}
@@ -302,10 +299,10 @@ export default function ProductionHardwareChart({
             {imei ? `IMEI ${imei} · ` : ""}
             {note}
           </p>
-          {lowestBelowCredit != null ? (
+          {lowestDip != null ? (
             <p className="mt-2 text-sm font-medium text-status-warning">
-              Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C. Lowest in this window:{" "}
-              {lowestBelowCredit.toFixed(1)}°C.
+              After reaching {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C, the temperature dipped below it.
+              Lowest dip: {lowestDip.toFixed(1)}°C.
             </p>
           ) : null}
           {incomplete ? (

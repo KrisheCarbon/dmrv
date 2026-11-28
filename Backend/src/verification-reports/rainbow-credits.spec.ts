@@ -1,5 +1,6 @@
 import {
   assessRainbowCredits,
+  dippedAfterCreditCrossing,
   temperatureCreditFlag,
   type RainbowCreditDelivery,
   type RainbowCreditRun,
@@ -105,6 +106,17 @@ describe('assessRainbowCredits', () => {
     expect(line.issuableTco2e).toBeNull();
     expect(line.reasons.join(' ')).toContain('350');
     expect(line.reasons.join(' ')).toContain('cannot be submitted for credit');
+  });
+});
+
+describe('dippedAfterCreditCrossing', () => {
+  it('ignores the heat-up and flags a later dip under 350°C', () => {
+    const heatUp = dippedAfterCreditCrossing([80, 200, 340, 360]);
+    expect(heatUp.dipped).toBe(false);
+
+    const dip = dippedAfterCreditCrossing([80, 360, 410, 348, 390]);
+    expect(dip.dipped).toBe(true);
+    expect(dip.lowest_c).toBe(348);
   });
 });
 
