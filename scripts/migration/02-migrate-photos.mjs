@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * STEP 2 — copy Kobo attachments into Supabase storage.
+ * STEP 2 — copy Kobo attachments into S3.
  *
  * READ-ONLY against Kobo. Only ever issues GET. Nothing in Kobo is modified or
  * deleted — the Kobo submissions remain the source of truth.
@@ -11,7 +11,7 @@
  *
  * Which org this runs for is picked with --org=<name> (default "parkal").
  *
- * Output: data/<org>/photo-map.json  { "<kobo_url>": "<supabase public url>" }
+ * Output: data/<org>/photo-map.json  { "<kobo_url>": "<stored file url>" }
  *
  *   node scripts/migration/02-migrate-photos.mjs --org=akrsp   # dry run (counts only)
  *   node scripts/migration/02-migrate-photos.mjs --org=akrsp --apply
@@ -24,13 +24,13 @@ import {
   ARGS, APPLY, DRY_RUN, ENV, HERE, ORG,
   banner, log, warn, fail, vlog, tally, printTally,
   uploadObject, stableId, readJson, writeJson, readJsonIfExists,
-  requireSupabase, pool, sleep, loadConfig,
+  requireDatabase, pool, sleep, loadConfig,
 } from './lib/common.mjs';
 
 const CONFIG = await loadConfig();
 
-requireSupabase();
-banner(`STEP 2 [${ORG}] — Kobo attachments → Supabase storage`);
+requireDatabase();
+banner(`STEP 2 [${ORG}] — Kobo attachments → S3`);
 
 const DOWNLOAD_ONLY = ARGS.includes('--download-only');
 const TOKEN = ENV[CONFIG.kobo.tokenEnvVar];

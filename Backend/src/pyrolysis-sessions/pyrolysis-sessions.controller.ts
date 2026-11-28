@@ -14,14 +14,14 @@ import type {
 } from '@krishecarbon/shared';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   PyrolysisSessionsService,
   type UpdatePyrolysisBatchPayload,
 } from './pyrolysis-sessions.service';
 
 @Controller('pyrolysis-sessions')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class PyrolysisSessionsController {
   constructor(
     private readonly pyrolysisSessionsService: PyrolysisSessionsService,

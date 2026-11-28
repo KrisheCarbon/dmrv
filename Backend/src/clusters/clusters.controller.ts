@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   ClustersService,
   type ClusterUpsertPayload,
@@ -19,7 +19,7 @@ import {
 import type { ClusterVillageRecord } from '@krishecarbon/shared';
 
 @Controller('clusters')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class ClustersController {
   constructor(private readonly clustersService: ClustersService) {}
 

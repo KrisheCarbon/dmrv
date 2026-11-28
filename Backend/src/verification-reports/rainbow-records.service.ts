@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   assessRainbowCredits,
   coverRunsWithFeedstockLab,
@@ -16,12 +16,14 @@ import {
   isDmrvViewer,
   MIN_BIOMASS_SEQUESTRATION,
   RAINBOW_HCORG_MAX,
+  RAINBOW_NOT_CERTIFIED_NOTICE,
   type RainbowCreditDelivery,
   type RainbowYearFactors,
 } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
+import { PyrolysisBatchesService } from '../pyrolysis-batches/pyrolysis-batches.service';
 import { buildRainbowPackage, type RainbowPackage } from './rainbow-package';
 
 export interface LabPayload {
@@ -111,7 +113,10 @@ function nonNegative(value: unknown, label: string): number {
 
 @Injectable()
 export class RainbowRecordsService {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
+    private readonly pyrolysisBatches: PyrolysisBatchesService,
+  ) {}
 
   private assertAccess(user: AuthenticatedUser): void {
     if (!canAccessCarbon(user.role)) {
@@ -174,7 +179,7 @@ export class RainbowRecordsService {
       );
     }
 
-    const { data: batch, error: batchError } = await this.supabase
+    const { data: batch, error: batchError } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select('id, submission_status')
       .eq('id', pyrolysisBatchId)
@@ -194,7 +199,7 @@ export class RainbowRecordsService {
       report_url: optionalUrl(body.report_url),
       updated_at: new Date().toISOString(),
     };
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_batch_lab_samples')
       .upsert(row, { onConflict: 'pyrolysis_batch_id' });
     if (error) throw new BadRequestException(error.message);
@@ -220,7 +225,7 @@ export class RainbowRecordsService {
       report_url: optionalUrl(body.report_url),
       updated_at: new Date().toISOString(),
     };
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_pollutant_tests')
       .upsert(row, { onConflict: 'feedstock_id,test_year' });
     if (error) throw new BadRequestException(error.message);
@@ -231,7 +236,7 @@ export class RainbowRecordsService {
     this.assertAccess(user);
     const feedstockId = await this.requireFeedstock(body.feedstock_id);
     const kontikkiId = requiredText(body.kontikki_id, 'Kiln');
-    const { data: kiln, error: kilnError } = await this.supabase
+    const { data: kiln, error: kilnError } = await this.db
       .from('kontikkis')
       .select('id')
       .eq('id', kontikkiId)
@@ -253,14 +258,14 @@ export class RainbowRecordsService {
       provider_name: requiredText(body.provider_name, 'Measurement provider'),
       report_url: optionalUrl(body.report_url),
     };
-    const { error } = await this.supabase.from('rainbow_methane_measurements').insert(row);
+    const { error } = await this.db.from('rainbow_methane_measurements').insert(row);
     if (error) throw new BadRequestException(error.message);
     return row;
   }
 
   async deleteMethane(user: AuthenticatedUser, id: string) {
     this.assertAccess(user);
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_methane_measurements')
       .delete()
       .eq('id', id);
@@ -294,7 +299,7 @@ export class RainbowRecordsService {
       notes: optionalUrl(body.notes),
       updated_at: new Date().toISOString(),
     };
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_emission_inputs')
       .upsert(row, { onConflict: 'feedstock_id,period_year' });
     if (error) throw new BadRequestException(error.message);
@@ -308,7 +313,7 @@ export class RainbowRecordsService {
     if (!(soilTemp > -20 && soilTemp < 50)) {
       throw new BadRequestException('Soil temperature must be between -20 and 50 °C.');
     }
-    const { data: mixing, error: mixingError } = await this.supabase
+    const { data: mixing, error: mixingError } = await this.db
       .from('rainbow_mixing_entries')
       .select('id')
       .eq('id', mixingEntryId)
@@ -322,7 +327,7 @@ export class RainbowRecordsService {
       source_note: optionalUrl(body.source_note),
       updated_at: new Date().toISOString(),
     };
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_mixing_soil_temperature')
       .upsert(row, { onConflict: 'mixing_entry_id' });
     if (error) throw new BadRequestException(error.message);
@@ -431,12 +436,30 @@ export class RainbowRecordsService {
       analyzed_on: requiredText(body.analyzed_on, 'Analysis date'),
       report_url: optionalUrl(body.report_url),
     };
-    const { error } = await this.supabase.from('rainbow_feedstock_lab_samples').insert(row);
+    const { error } = await this.db.from('rainbow_feedstock_lab_samples').insert(row);
     if (error) throw new BadRequestException(error.message);
     return row;
   }
 
+  async assessment(user: AuthenticatedUser) {
+    const { lines, notes } = await this.creditLines(user);
+    const issuable = lines.filter((line) => line.status === 'issuable');
+    return {
+      disclaimer: RAINBOW_NOT_CERTIFIED_NOTICE,
+      notes,
+      lines,
+      issuableCount: issuable.length,
+      blockedCount: lines.length - issuable.length,
+      estimateTco2e: issuable.reduce((sum, line) => sum + (line.issuableTco2e ?? 0), 0),
+    };
+  }
+
   async buildPackage(user: AuthenticatedUser): Promise<RainbowPackage> {
+    const { lines, notes } = await this.creditLines(user);
+    return buildRainbowPackage({ lines, notes });
+  }
+
+  private async creditLines(user: AuthenticatedUser) {
     this.assertCanView(user);
     const snapshot = await this.inputs(user);
     const feedstockLabs = await this.loadTable('rainbow_feedstock_lab_samples', 'analyzed_on');
@@ -447,26 +470,7 @@ export class RainbowRecordsService {
       ]),
     );
 
-    const runs = coverRunsWithFeedstockLab(
-      (snapshot.batches as Record<string, unknown>[]).map((row) => ({
-        id: String(row.id),
-        feedstockId: (row.feedstock_id as string) ?? null,
-        feedstockName: (row.feedstock_name as string) || 'Feedstock',
-        batchNumber: (row.batch_number as string) || String(row.id),
-        feedstockKg: numberOrNull(row.feedstock_quantity),
-        yieldPercent: numberOrNull(row.yield_percent),
-        producedAt: (row.created_at as string) ?? null,
-        organicCarbonPercent: null,
-        hcorg: null,
-      })),
-      (feedstockLabs as Record<string, unknown>[]).map((row) => ({
-        feedstockId: String(row.feedstock_id),
-        analyzedOn: String(row.analyzed_on),
-        organicCarbonPercent: Number(row.organic_carbon_percent),
-        hcorg: Number(row.hcorg),
-      })),
-    );
-
+    const batchRows = snapshot.batches as Record<string, unknown>[];
     const links = await this.loadLinks();
     const linksByMixing = new Map<string, string[]>();
     for (const link of links) {
@@ -487,9 +491,53 @@ export class RainbowRecordsService {
       }))
       .filter((delivery) => delivery.runIds.length > 0);
 
+    const linkedIds = new Set(deliveries.flatMap((delivery) => delivery.runIds));
+    const temperatureFlags = new Map<string, boolean>();
+    const temperatureNotes: string[] = [];
+    const linkedRows = batchRows.filter((row) => linkedIds.has(String(row.id)));
+    for (let index = 0; index < linkedRows.length; index += 4) {
+      const slice = linkedRows.slice(index, index + 4);
+      await Promise.all(
+        slice.map(async (row) => {
+          const label = String(row.batch_number || row.id);
+          try {
+            const flag = await this.pyrolysisBatches.temperatureCreditForRow(row);
+            temperatureFlags.set(String(row.id), flag.flagged);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Temperature check failed.';
+            temperatureFlags.set(String(row.id), true);
+            temperatureNotes.push(
+              `${label} could not be checked against the 350°C rule (${message}). It cannot be submitted for credit.`,
+            );
+          }
+        }),
+      );
+    }
+
+    const runs = coverRunsWithFeedstockLab(
+      batchRows.map((row) => ({
+        id: String(row.id),
+        feedstockId: (row.feedstock_id as string) ?? null,
+        feedstockName: (row.feedstock_name as string) || 'Feedstock',
+        batchNumber: (row.batch_number as string) || String(row.id),
+        feedstockKg: numberOrNull(row.feedstock_quantity),
+        yieldPercent: numberOrNull(row.yield_percent),
+        producedAt: (row.created_at as string) ?? null,
+        organicCarbonPercent: null,
+        hcorg: null,
+        temperatureFlagged: temperatureFlags.get(String(row.id)) === true,
+      })),
+      (feedstockLabs as Record<string, unknown>[]).map((row) => ({
+        feedstockId: String(row.feedstock_id),
+        analyzedOn: String(row.analyzed_on),
+        organicCarbonPercent: Number(row.organic_carbon_percent),
+        hcorg: Number(row.hcorg),
+      })),
+    );
+
     const years = this.yearFactors(snapshot);
     const lines = assessRainbowCredits({ runs, deliveries, years });
-    const notes: string[] = [];
+    const notes: string[] = [...temperatureNotes];
     if (!deliveries.length) {
       notes.push('No Rainbow mixing entries are linked to a kiln run yet.');
     }
@@ -499,7 +547,7 @@ export class RainbowRecordsService {
         `${missingLab} kiln run(s) are outside a feedstock lab sample. One sample covers 200 tonnes or 6 months.`,
       );
     }
-    return buildRainbowPackage({ lines, notes });
+    return { lines, notes };
   }
 
   private yearFactors(snapshot: {
@@ -547,7 +595,7 @@ export class RainbowRecordsService {
 
   private async requireFeedstock(id: unknown): Promise<string> {
     const feedstockId = requiredText(id, 'Feedstock');
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .select('id')
       .eq('id', feedstockId)
@@ -559,7 +607,7 @@ export class RainbowRecordsService {
   }
 
   private async loadFeedstocks() {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .select('id, biomass_type, biochar_producer:biochar_producers(name)')
       .is('deleted_at', null)
@@ -570,10 +618,10 @@ export class RainbowRecordsService {
 
   private async loadBatches() {
     return fetchAllPages<Record<string, unknown>>((from, to) =>
-      this.supabase
+      this.db
         .from('rainbow_pyrolysis_batches')
         .select(
-          'id, batch_number, feedstock_id, feedstock_name, producer_name, feedstock_quantity, yield_percent, created_at, submission_status',
+          'id, batch_number, feedstock_id, feedstock_name, producer_name, feedstock_quantity, yield_percent, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
         )
         .eq('submission_status', 'submitted')
         .order('created_at', { ascending: false })
@@ -583,7 +631,7 @@ export class RainbowRecordsService {
 
   private async loadMixing() {
     return fetchAllPages<Record<string, unknown>>((from, to) =>
-      this.supabase
+      this.db
         .from('rainbow_mixing_entries')
         .select('id, farm_name, started_at, location_lat, location_lng, created_at')
         .order('started_at', { ascending: false })
@@ -592,7 +640,7 @@ export class RainbowRecordsService {
   }
 
   private async loadKontikkis() {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikkis')
       .select('id, kontikki_code')
       .order('kontikki_code');
@@ -602,7 +650,7 @@ export class RainbowRecordsService {
 
   private async loadLinks(): Promise<{ mixing_entry_id: string; pyrolysis_batch_id: string }[]> {
     return fetchAllPages((from, to) =>
-      this.supabase
+      this.db
         .from('rainbow_mixing_pyrolysis_links')
         .select('mixing_entry_id, pyrolysis_batch_id')
         .range(from, to),
@@ -610,7 +658,7 @@ export class RainbowRecordsService {
   }
 
   private async rowsFor(table: string, column: string, value: string, order: string) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from(table)
       .select('*')
       .eq(column, value)
@@ -620,7 +668,7 @@ export class RainbowRecordsService {
   }
 
   private async loadTable(table: string, order: string) {
-    const { data, error } = await this.supabase.from(table).select('*').order(order, { ascending: false });
+    const { data, error } = await this.db.from(table).select('*').order(order, { ascending: false });
     if (error) throw new BadRequestException(error.message);
     return data ?? [];
   }

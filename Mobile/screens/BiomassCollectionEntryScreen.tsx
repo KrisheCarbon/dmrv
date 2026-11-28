@@ -754,8 +754,8 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
               />
               <Text style={styles.metaLine}>
                 {siteOptions.length === 0
-                  ? "No production sites are linked to your cluster. Add the sites on that producer first."
-                  : "These are the production sites under the producer linked to your cluster."}
+                  ? "No production sites are on the producers assigned to you. Add the sites on that producer first."
+                  : "Every production site on the producers assigned to you is listed here."}
               </Text>
 
               <TractorNotice />

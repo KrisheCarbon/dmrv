@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessWebPortal,
@@ -14,6 +14,7 @@ import {
   hasMappedBoundary,
   isDmrvViewer,
   toDmrvViewerField,
+  evidenceSha256,
   parseSoilSampleSites,
   soilSampleCodeSerial,
   type ConsentPhotoCapture,
@@ -27,14 +28,14 @@ import {
   type SoilTestReportPayload,
   type SoilTestUpsertPayload,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import {
   assignedFieldClusterIds,
   farmVisibilityFilter,
   seesEveryFarm,
 } from '../farms/farm-visibility';
 import { historyForPatch, writeKeepingEnteredValues } from '../farms/edit-history';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 const FIELD_SELECT = `
@@ -155,7 +156,7 @@ const SOIL_TEST_SELECT = `
 @Injectable()
 export class FarmersNetworkService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertMobile(user: AuthenticatedUser) {
@@ -180,10 +181,10 @@ export class FarmersNetworkService {
 
     const visibility = farmVisibilityFilter(
       user.id,
-      await assignedFieldClusterIds(this.supabase, user),
+      await assignedFieldClusterIds(this.db, user),
     );
     const farms = await fetchAllPages<Farmer>((from, to) =>
-      this.supabase
+      this.db
         .from('farms')
         .select('id')
         .or(visibility)
@@ -194,7 +195,7 @@ export class FarmersNetworkService {
   }
 
   private async getFarm(user: AuthenticatedUser, farmId: string): Promise<Farmer> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farms')
       .select('*')
       .eq('id', farmId)
@@ -209,7 +210,7 @@ export class FarmersNetworkService {
 
     const clusterId = farm.cluster_id ?? null;
     if (clusterId) {
-      const clusters = await assignedFieldClusterIds(this.supabase, user);
+      const clusters = await assignedFieldClusterIds(this.db, user);
       if (clusters.includes(clusterId)) return farm;
     }
 
@@ -295,7 +296,7 @@ export class FarmersNetworkService {
       const longitude = typeof row.longitude === 'number' ? row.longitude : null;
       const capturedAt = typeof row.captured_at === 'string' ? row.captured_at : null;
       if (latitude == null && longitude == null && !capturedAt) return [];
-      return [{ latitude, longitude, captured_at: capturedAt }];
+      return [{ latitude, longitude, captured_at: capturedAt, sha256: evidenceSha256(row.sha256) }];
     });
   }
 
@@ -368,7 +369,7 @@ export class FarmersNetworkService {
     if (farmIds && farmIds.length === 0) return [];
 
     const rows = await this.fetchByFarmIds<Record<string, unknown>>(farmIds, (ids, from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farm_fields')
         .select(FIELD_SELECT)
         .order('created_at', { ascending: false })
@@ -383,7 +384,7 @@ export class FarmersNetworkService {
 
   async getField(user: AuthenticatedUser, id: string): Promise<FarmFieldRecord> {
     this.assertAccess(user);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farm_fields')
       .select(FIELD_SELECT)
       .eq('id', id)
@@ -408,7 +409,7 @@ export class FarmersNetworkService {
       );
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farm_fields')
       .select('id, calculated_area, status')
       .eq('farm_id', farm.id)
@@ -484,7 +485,7 @@ export class FarmersNetworkService {
       created_by: user.id,
     };
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farm_fields')
       .insert(insert)
       .select(FIELD_SELECT)
@@ -537,7 +538,7 @@ export class FarmersNetworkService {
       if (payload[key] !== undefined) patch[key] = payload[key];
     }
 
-    const { data: current, error: readError } = await this.supabase
+    const { data: current, error: readError } = await this.db
       .from('farm_fields')
       .select('*')
       .eq('id', id)
@@ -551,7 +552,7 @@ export class FarmersNetworkService {
     if (history) patch.edit_history = history;
 
     const { data, error } = await writeKeepingEnteredValues(patch, (body) =>
-      this.supabase
+      this.db
         .from('farm_fields')
         .update(body)
         .eq('id', id)
@@ -579,7 +580,7 @@ export class FarmersNetworkService {
     if (farmIds && farmIds.length === 0) return [];
 
     const rows = await this.fetchByFarmIds<Record<string, unknown>>(farmIds, (ids, from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farmer_consents')
         .select(CONSENT_SELECT)
         .order('consent_date', { ascending: false })
@@ -616,7 +617,7 @@ export class FarmersNetworkService {
       created_by: user.id,
     };
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farmer_consents')
       .insert(insert)
       .select(CONSENT_SELECT)
@@ -641,7 +642,7 @@ export class FarmersNetworkService {
       farmer_name: string | null;
       village: string | null;
     }>(farmIds, (ids, from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farms')
         .select('id, farmer_name, village')
         .order('farmer_name', { ascending: true })
@@ -666,7 +667,7 @@ export class FarmersNetworkService {
     user: AuthenticatedUser,
   ): Promise<Array<{ id: string; full_name: string }>> {
     if (user.role === 'supervisor') {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('users')
         .select('id, full_name')
         .eq('id', user.id)
@@ -679,7 +680,7 @@ export class FarmersNetworkService {
 
     if (this.canViewAll(user) || user.role === 'admin' || user.role === 'manager') {
       const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-        this.supabase
+        this.db
           .from('users')
           .select('id, full_name')
           .eq('role', 'supervisor')
@@ -692,7 +693,7 @@ export class FarmersNetworkService {
       }));
     }
 
-    const { data: kontikkiLinks, error: kontikkiError } = await this.supabase
+    const { data: kontikkiLinks, error: kontikkiError } = await this.db
       .from('kontikki_operators')
       .select('kontikki_id')
       .eq('operator_id', user.id);
@@ -701,7 +702,7 @@ export class FarmersNetworkService {
     const kontikkiIds = (kontikkiLinks ?? []).map((row) => row.kontikki_id as string);
     if (kontikkiIds.length === 0) return [];
 
-    const { data: kontikkis, error: kError } = await this.supabase
+    const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
       .select('biochar_producer_id')
       .in('id', kontikkiIds);
@@ -716,7 +717,7 @@ export class FarmersNetworkService {
     ];
     if (producerIds.length === 0) return [];
 
-    const { data: supervisorLinks, error: sError } = await this.supabase
+    const { data: supervisorLinks, error: sError } = await this.db
       .from('biochar_producer_supervisors')
       .select('supervisor_id')
       .in('biochar_producer_id', producerIds);
@@ -727,7 +728,7 @@ export class FarmersNetworkService {
     ];
     if (supervisorIds.length === 0) return [];
 
-    const { data: users, error: uError } = await this.supabase
+    const { data: users, error: uError } = await this.db
       .from('users')
       .select('id, full_name')
       .in('id', supervisorIds)
@@ -756,7 +757,7 @@ export class FarmersNetworkService {
     if (options?.farmId) {
       const farmId = options.farmId;
       const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-        this.supabase
+        this.db
           .from('soil_tests')
           .select(SOIL_TEST_SELECT)
           .eq('farm_id', farmId)
@@ -772,7 +773,7 @@ export class FarmersNetworkService {
 
     const load = (chunk: string[] | null) =>
       fetchAllPages<Record<string, unknown>>((from, to) => {
-        let query = this.supabase
+        let query = this.db
           .from('soil_tests')
           .select(SOIL_TEST_SELECT)
           .order('sample_date', { ascending: false })
@@ -830,7 +831,7 @@ export class FarmersNetworkService {
     if (isDmrvViewer(user.role)) {
       throw new ForbiddenException('dMRV viewers cannot open soil samples.');
     }
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('soil_tests')
       .select(SOIL_TEST_SELECT)
       .eq('id', id)
@@ -847,7 +848,7 @@ export class FarmersNetworkService {
 
   /** Climapreneurs on kontikkis of producers this supervisor oversees. */
   private async supervisedCollectorIds(supervisorId: string): Promise<string[]> {
-    const { data: producerLinks, error: pError } = await this.supabase
+    const { data: producerLinks, error: pError } = await this.db
       .from('biochar_producer_supervisors')
       .select('biochar_producer_id')
       .eq('supervisor_id', supervisorId);
@@ -857,7 +858,7 @@ export class FarmersNetworkService {
     );
     if (producerIds.length === 0) return [];
 
-    const { data: kontikkis, error: kError } = await this.supabase
+    const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
       .select('id')
       .in('biochar_producer_id', producerIds);
@@ -865,7 +866,7 @@ export class FarmersNetworkService {
     const kontikkiIds = (kontikkis ?? []).map((row) => row.id as string);
     if (kontikkiIds.length === 0) return [];
 
-    const { data: operators, error: oError } = await this.supabase
+    const { data: operators, error: oError } = await this.db
       .from('kontikki_operators')
       .select('operator_id')
       .in('kontikki_id', kontikkiIds);
@@ -895,7 +896,7 @@ export class FarmersNetworkService {
    * and the info sheet may be taken outside the farm; their GPS is still required.
    */
   private async assertSampleInsideFarms(payload: SoilTestUpsertPayload) {
-    const { data: fields, error } = await this.supabase
+    const { data: fields, error } = await this.db
       .from('farm_fields')
       .select('id, farm_id, field_code, status, boundary_geojson')
       .in('id', payload.field_ids);
@@ -946,11 +947,11 @@ export class FarmersNetworkService {
     sampleDate: string,
   ): Promise<string> {
     const [{ data: profile }, { data: farm }] = await Promise.all([
-      this.supabase.from('users').select('collector_code').eq('id', user.id).maybeSingle(),
-      this.supabase.from('farms').select('village').eq('id', farmId).maybeSingle(),
+      this.db.from('users').select('collector_code').eq('id', user.id).maybeSingle(),
+      this.db.from('farms').select('village').eq('id', farmId).maybeSingle(),
     ]);
     const collectorCode = (profile?.collector_code as string | null) || 'C0';
-    const { data: existing, error } = await this.supabase
+    const { data: existing, error } = await this.db
       .from('soil_tests')
       .select('sample_code')
       .eq('collected_by', user.id)
@@ -983,7 +984,7 @@ export class FarmersNetworkService {
 
     const sampleCode = payload.sample_code?.trim().toUpperCase() || null;
     if (sampleCode) {
-      const { data: duplicate } = await this.supabase
+      const { data: duplicate } = await this.db
         .from('soil_tests')
         .select('id, created_by')
         .eq('sample_code', sampleCode)
@@ -1047,7 +1048,7 @@ export class FarmersNetworkService {
       created_by: user.id,
     };
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('soil_tests')
       .insert(insert)
       .select('id')
@@ -1059,7 +1060,7 @@ export class FarmersNetworkService {
       soil_test_id: data.id,
       farm_field_id: fieldId,
     }));
-    const { error: linkError } = await this.supabase
+    const { error: linkError } = await this.db
       .from('soil_test_fields')
       .insert(links);
     if (linkError) throw new BadRequestException(linkError.message);
@@ -1099,7 +1100,7 @@ export class FarmersNetworkService {
 
     let extraPrevious: Record<string, unknown> | undefined;
     if (payload.field_ids) {
-      const { data: links, error: linkReadError } = await this.supabase
+      const { data: links, error: linkReadError } = await this.db
         .from('soil_test_fields')
         .select('farm_field_id')
         .eq('soil_test_id', id);
@@ -1119,13 +1120,13 @@ export class FarmersNetworkService {
     }
 
     if (extraPrevious && payload.field_ids) {
-      const { error: deleteError } = await this.supabase
+      const { error: deleteError } = await this.db
         .from('soil_test_fields')
         .delete()
         .eq('soil_test_id', id);
       if (deleteError) throw new BadRequestException(deleteError.message);
       if (payload.field_ids.length > 0) {
-        const { error: insertError } = await this.supabase.from('soil_test_fields').insert(
+        const { error: insertError } = await this.db.from('soil_test_fields').insert(
           payload.field_ids.map((fieldId) => ({
             soil_test_id: id,
             farm_field_id: fieldId,
@@ -1246,7 +1247,7 @@ export class FarmersNetworkService {
 
     const test = await this.getSoilTest(user, id);
 
-    const { error: reportError } = await this.supabase.from('soil_reports').insert({
+    const { error: reportError } = await this.db.from('soil_reports').insert({
       farm_id: test.farm_id,
       soil_test_id: test.id,
       report_date: payload.report_date || new Date().toISOString().slice(0, 10),
@@ -1276,7 +1277,7 @@ export class FarmersNetworkService {
     userId: string,
     extraPrevious?: Record<string, unknown>,
   ) {
-    const { data: current, error: readError } = await this.supabase
+    const { data: current, error: readError } = await this.db
       .from('soil_tests')
       .select('*')
       .eq('id', id)
@@ -1291,7 +1292,7 @@ export class FarmersNetworkService {
     );
     if (history) next.edit_history = history;
     const { error } = await writeKeepingEnteredValues(next, (body) =>
-      this.supabase.from('soil_tests').update(body).eq('id', id),
+      this.db.from('soil_tests').update(body).eq('id', id),
     );
     if (error) throw new BadRequestException(error.message);
   }

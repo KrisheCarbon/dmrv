@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 /**
- * Apply farmers-network migration to Supabase Postgres.
+ * Apply the farmers-network migration to the AWS Postgres database.
  *
- * Option A — Supabase Dashboard:
- *   Paste Backend/supabase/migrations/021_farmers_network.sql and Run.
- *
- * Option B — CLI:
- *   DATABASE_URL=... node scripts/apply-farmers-network-migration.mjs
+ *   DATABASE_URL=postgresql://... node scripts/apply-farmers-network-migration.mjs
  */
 
 import { readFileSync } from 'node:fs';
@@ -17,7 +13,7 @@ import pg from 'pg';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIGRATION = resolve(
   ROOT,
-  'Backend/supabase/migrations/021_farmers_network.sql',
+  'Backend/db/migrations/021_farmers_network.sql',
 );
 
 function loadEnv(path) {
@@ -42,7 +38,7 @@ const env = {
 const databaseUrl = env.DATABASE_URL;
 if (!databaseUrl) {
   console.error(
-    'Missing DATABASE_URL. Either add it to Backend/.env or run the SQL manually in Supabase Dashboard.',
+    'Missing DATABASE_URL. Add it to Backend/.env, then run this script.',
   );
   console.error(`Migration file: ${MIGRATION}`);
   process.exit(1);

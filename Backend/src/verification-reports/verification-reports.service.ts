@@ -4,11 +4,11 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canViewVerificationReports } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import {
   buildCsiPackage,
   DEFAULT_CARBON_FRACTION,
@@ -121,7 +121,7 @@ function registryConfig(): CsiRegistryConfig {
 
 @Injectable()
 export class VerificationReportsService {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
   async buildCsiZip(user: AuthenticatedUser): Promise<CsiPackage> {
     if (!canViewVerificationReports(user.role)) {
@@ -129,7 +129,7 @@ export class VerificationReportsService {
     }
 
     const applications = await fetchAllPages<ApplicationRow>((from, to) =>
-      this.supabase
+      this.db
         .from('application_entries')
         .select(
           'id, applied_at, farm_id, farm_name, location_lat, location_lng, farms(farmer_code, farmer_name, latitude, longitude)',
@@ -255,7 +255,7 @@ export class VerificationReportsService {
   private async loadLinks(entryIds: string[]): Promise<LinkRow[]> {
     const rows: LinkRow[] = [];
     for (const group of chunks(entryIds, 150)) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('application_pyrolysis_links')
         .select('application_entry_id, pyrolysis_batch_id')
         .in('application_entry_id', group);
@@ -269,7 +269,7 @@ export class VerificationReportsService {
     const map = new Map<string, BatchRow>();
     const unique = [...new Set(batchIds)];
     for (const group of chunks(unique, 150)) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('csi_pyrolysis_batches')
         .select(
           'id, feedstock_quantity, yield_percent, feedstock_id, created_at, stage_final_captured_at, pyrolysis_saved_at, location_lat, location_lng',
@@ -287,7 +287,7 @@ export class VerificationReportsService {
     const map = new Map<string, FeedstockRow>();
     const unique = [...new Set(feedstockIds)];
     for (const group of chunks(unique, 150)) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('feedstocks')
         .select('id, carbon_content_percent, hc_ratio, methane_compensation_strategy')
         .in('id', group);

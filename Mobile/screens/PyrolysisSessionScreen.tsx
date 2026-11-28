@@ -12,7 +12,6 @@ import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import PrimaryButton from "../components/PrimaryButton";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
 import {
-  deleteSessionKontikkiLocal,
   getPyrolysisSession,
   getSessionKontikkis,
   isKontikkiReadyToSubmit,
@@ -26,40 +25,24 @@ import {
 } from "@krishecarbon/shared";
 import type { PyrolysisSession } from "../database/types";
 import type { SessionKontikkiView } from "../services/pyrolysisService";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
 function KontikkiCard({
   row,
-  selected,
   onPress,
-  onToggleSelect,
-  onDelete,
 }: {
   row: SessionKontikkiView;
-  selected: boolean;
   onPress: () => void;
-  onToggleSelect?: () => void;
-  onDelete?: () => void;
 }) {
   const progress = kontikkiSectionProgress(row);
   const isComplete = isKontikkiReadyToSubmit(row);
   const allDone = isComplete;
   const savedStages = normalizeStageSavedAt(row.payload?.stage_saved_at);
   const isDraft = row.submissionStatus !== "submitted";
-  const canSelect = isDraft && isComplete && Boolean(onToggleSelect);
 
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
-        {canSelect ? (
-          <TouchableOpacity
-            style={[styles.checkbox, selected && styles.checkboxSelected]}
-            onPress={onToggleSelect}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            {selected ? <Text style={styles.checkboxMark}>✓</Text> : null}
-          </TouchableOpacity>
-        ) : null}
         <Text style={styles.cardTitle}>{row.kontikkiCode}</Text>
         <Text style={[styles.badge, allDone && styles.badgeDone]}>
           {!isDraft ? "Submitted" : allDone ? "Done" : `${progress}%`}
@@ -67,9 +50,7 @@ function KontikkiCard({
       </View>
 
       {isDraft && !isComplete ? (
-        <Text style={styles.incompleteHint}>
-          Complete every section for this kontikki to be able to submit it.
-        </Text>
+        <Text style={styles.incompleteHint}>Not fully completed.</Text>
       ) : null}
 
       <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
@@ -129,16 +110,6 @@ function KontikkiCard({
           </Text>
         ) : null}
       </TouchableOpacity>
-
-      {isDraft && onDelete ? (
-        <TouchableOpacity
-          style={styles.deleteBtn}
-          onPress={onDelete}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.deleteBtnText}>Delete this entry</Text>
-        </TouchableOpacity>
-      ) : null}
     </View>
   );
 }
@@ -149,7 +120,6 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
   const [kontikkis, setKontikkis] = useState<SessionKontikkiView[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const loadLocal = useCallback(async () => {
     if (!sessionId) {
@@ -208,16 +178,15 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
     () => kontikkis.filter((row) => row.submissionStatus === "submitted"),
     [kontikkis],
   );
-  const submittableRows = useMemo(
-    () =>
-      draftRows.filter((row) => isKontikkiReadyToSubmit(row)),
-    [draftRows],
-  );
 
-  React.useEffect(() => {
-    const submittableIds = new Set(submittableRows.map((row) => row.id));
-    setSelectedIds((prev) => prev.filter((id) => submittableIds.has(id)));
-  }, [submittableRows]);
+  const startedCount = kontikkis.length;
+  const completedCount = useMemo(
+    () =>
+      kontikkis.filter(
+        (row) => row.submissionStatus === "submitted" || isKontikkiReadyToSubmit(row),
+      ).length,
+    [kontikkis],
+  );
 
   function openKontikki(row: SessionKontikkiView) {
     navigation.navigate("PyrolysisKontikkiWorkflow", {
@@ -227,30 +196,23 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
     });
   }
 
-  function toggleSelected(id: string) {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id],
-    );
-  }
-
-  async function submitSelected() {
+  async function submitAll(batchRowIds: string[]) {
     try {
       setSubmitting(true);
-      await submitSelectedKontikkisLocal(sessionId, selectedIds);
-      setSelectedIds([]);
+      await submitSelectedKontikkisLocal(sessionId, batchRowIds);
       const refreshed = await getPyrolysisSession(sessionId);
       await loadLocal();
 
       if (refreshed.status !== "active") {
         Alert.alert(
           "Batch submitted",
-          "This batch is saved on your device and will sync to the cloud when online.",
+          "This batch is saved on your device and will sync to the cloud when online. The entries can no longer be changed.",
           [{ text: "OK", onPress: () => navigation.navigate("PyrolysisDashboard") }],
         );
       } else {
         Alert.alert(
           "Submitted",
-          "The selected kontikki(s) are saved on your device and will sync to the cloud when online.",
+          "This batch is saved on your device and will sync to the cloud when online. The entries can no longer be changed.",
         );
       }
     } catch (err) {
@@ -264,45 +226,20 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
   }
 
   function handleSubmitBatch() {
-    if (selectedIds.length === 0) {
-      Alert.alert("Select kontikkis", "Choose at least one kontikki to submit.");
-      return;
-    }
+    const draftIds = draftRows.map((row) => row.id);
+    if (draftIds.length === 0) return;
 
-    void submitSelected();
-  }
+    const batchWord = startedCount === 1 ? "batch" : "batches";
+    const completedVerb = completedCount === 1 ? "is" : "are";
+    const allComplete = startedCount > 0 && completedCount === startedCount;
+    const message = allComplete
+      ? `You have started ${startedCount} ${batchWord} in this session and all of them are fully completed. Submit keeps every run on record. Once submitted, the entries cannot be changed.`
+      : `You have started ${startedCount} ${batchWord} in this session. Only ${completedCount} of them ${completedVerb} fully completed. Incomplete and failed runs are submitted with the rest. Once submitted, the entries cannot be changed.`;
 
-  function handleDeleteKontikki(row: SessionKontikkiView) {
-    Alert.alert(
-      "Delete this entry?",
-      `This permanently removes ${row.kontikkiCode} from this batch and frees it up for a new batch. This can't be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const { sessionDeleted } = await deleteSessionKontikkiLocal(
-                sessionId,
-                row.id,
-              );
-              setSelectedIds((prev) => prev.filter((id) => id !== row.id));
-              if (sessionDeleted) {
-                navigation.navigate("PyrolysisDashboard");
-              } else {
-                await loadLocal();
-              }
-            } catch (err) {
-              Alert.alert(
-                "Cannot delete",
-                err instanceof Error ? err.message : "Please try again.",
-              );
-            }
-          },
-        },
-      ],
-    );
+    Alert.alert("Submit", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Submit", onPress: () => void submitAll(draftIds) },
+    ]);
   }
 
   if (loading || !session) {
@@ -329,10 +266,10 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
       >
         <View style={styles.noteCard}>
           <Text style={styles.noteText}>
-            Tap a kontikki to complete batch info, moisture, pyrolysis stages, yield,
-            and sample. Changes save automatically on this device. Once every
-            section for a kontikki is done, you can select it below to submit —
-            or delete an entry to free that kontikki up right away.
+            Tap a kontikki to record batch info, moisture, pyrolysis stages, yield,
+            and sample. Every run stays on record, including ones that fail or stay
+            incomplete. Submit is available as soon as this session is started.
+            Once submitted, the entries cannot be changed.
           </Text>
         </View>
 
@@ -340,10 +277,7 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
           <KontikkiCard
             key={row.id}
             row={row}
-            selected={selectedIds.includes(row.id)}
             onPress={() => openKontikki(row)}
-            onToggleSelect={() => toggleSelected(row.id)}
-            onDelete={() => handleDeleteKontikki(row)}
           />
         ))}
 
@@ -351,22 +285,21 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
           <KontikkiCard
             key={row.id}
             row={row}
-            selected={false}
             onPress={() => openKontikki(row)}
           />
         ))}
       </ScrollView>
 
-      {session.status === "active" && submittableRows.length > 0 ? (
+      {session.status === "active" && draftRows.length > 0 ? (
         <View style={styles.footer}>
           <Text style={styles.footerMeta}>
-            {selectedIds.length} of {submittableRows.length} ready kontikki(s) selected
+            {completedCount} of {startedCount}{" "}
+            {startedCount === 1 ? "batch" : "batches"} fully completed
           </Text>
           <PrimaryButton
-            title="Submit selected"
+            title="Submit"
             onPress={handleSubmitBatch}
             loading={submitting}
-            disabled={selectedIds.length === 0}
           />
         </View>
       ) : null}
@@ -395,8 +328,8 @@ const styles = StyleSheet.create({
   },
   noteText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
     lineHeight: 18,
   },
   card: {
@@ -415,26 +348,8 @@ const styles = StyleSheet.create({
   cardTitle: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.brunswick,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxSelected: {
-    backgroundColor: colors.brunswick,
-    borderColor: colors.brunswick,
-  },
-  checkboxMark: {
-    color: colors.white,
-    fontSize: 14,
-    fontFamily: fonts.bold,
   },
   collectBtn: {
     alignSelf: "flex-start",
@@ -449,51 +364,36 @@ const styles = StyleSheet.create({
   },
   collectBtnText: {
     fontFamily: fonts.medium,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.brunswick,
-  },
-  deleteBtn: {
-    alignSelf: "flex-start",
-    marginTop: spacing.xs,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.error,
-    backgroundColor: colors.errorBg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-  },
-  deleteBtnText: {
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    color: colors.error,
   },
   incompleteHint: {
     fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: typeScale.label,
+    lineHeight: 18,
     color: colors.warning,
     fontStyle: "italic",
   },
   cardMeta: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   producerName: {
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: typeScale.bodySmall,
     color: colors.brunswick,
     marginBottom: 2,
   },
   reviewNotes: {
     fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.smoke,
-    lineHeight: 16,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
   badge: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: typeScale.label,
     color: colors.warning,
     textTransform: "uppercase",
   },
@@ -524,12 +424,12 @@ const styles = StyleSheet.create({
   },
   stepChipText: {
     fontFamily: fonts.regular,
-    fontSize: 11,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   sampleMeta: {
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: typeScale.label,
     color: colors.brunswick,
   },
   footer: {
@@ -543,8 +443,8 @@ const styles = StyleSheet.create({
   },
   footerMeta: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
     textAlign: "center",
   },
 });

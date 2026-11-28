@@ -4,7 +4,7 @@ import { PostgresJsonInterceptor } from './postgres-json.interceptor';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { SupabaseModule } from './supabase/supabase.module';
+import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { FarmsModule } from './farms/farms.module';
@@ -37,7 +37,7 @@ import { DashboardController } from './dashboard/dashboard.controller';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    SupabaseModule,
+    DatabaseModule,
     AuthModule,
     HealthModule,
     FarmsModule,

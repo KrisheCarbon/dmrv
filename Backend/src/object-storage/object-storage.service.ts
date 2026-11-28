@@ -8,30 +8,25 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { SupabaseClient } from '@supabase/supabase-js';
 import { isObjectStorageBucket, storageRefFromValue } from '@krishecarbon/shared';
-import { SUPABASE_AUTH_CLIENT } from '../supabase/supabase.module';
 
 @Injectable()
 export class ObjectStorageService implements OnModuleInit {
   private readonly logger = new Logger(ObjectStorageService.name);
   private readonly s3: S3Client;
 
-  constructor(
-    @Inject(ConfigService) private readonly config: ConfigService,
-    @Inject(SUPABASE_AUTH_CLIENT) private readonly supabaseFiles: SupabaseClient,
-  ) {
+  constructor(@Inject(ConfigService) private readonly config: ConfigService) {
     this.s3 = new S3Client({
       region: this.config.get<string>('AWS_REGION')?.trim() || 'ap-south-1',
     });
   }
 
   onModuleInit(): void {
-    if (this.prefix()) {
-      this.logger.log('File storage uses AWS');
-    } else {
-      this.logger.log('File storage uses Supabase');
+    if (!this.prefix()) {
+      this.logger.warn('S3_BUCKET_PREFIX is not set. File storage is unavailable.');
+      return;
     }
+    this.logger.log('File storage uses AWS');
   }
 
   async sign(bucketOrValue: string, pathOrValue?: string, expiresIn = 3600): Promise<string | null> {
@@ -39,13 +34,7 @@ export class ObjectStorageService implements OnModuleInit {
     if (!ref) return null;
     const expires = Math.min(Math.max(expiresIn, 60), 60 * 60 * 12);
 
-    if (!this.prefix()) {
-      const { data, error } = await this.supabaseFiles.storage
-        .from(ref.bucket)
-        .createSignedUrl(ref.path, expires);
-      if (error) return null;
-      return data?.signedUrl ?? null;
-    }
+    if (!this.prefix()) return null;
 
     try {
       return await getSignedUrl(
@@ -84,9 +73,7 @@ export class ObjectStorageService implements OnModuleInit {
     if (!ref) return;
 
     if (!this.prefix()) {
-      const { error } = await this.supabaseFiles.storage.from(ref.bucket).remove([ref.path]);
-      if (error) throw new BadRequestException(error.message);
-      return;
+      throw new BadRequestException('AWS file storage is not configured.');
     }
 
     await this.s3.send(

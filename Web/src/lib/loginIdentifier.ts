@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   INVALID_LOGIN_IDENTIFIER_ERROR,
   PHONE_LOGIN_NOT_FOUND_ERROR,
@@ -6,10 +5,7 @@ import {
 } from "@krishecarbon/shared";
 import { lookupLoginEmailByPhone } from "@/app/auth/actions";
 
-export async function resolvePasswordLoginEmail(
-  _supabase: SupabaseClient,
-  identifier: string,
-): Promise<string> {
+export async function resolvePasswordLoginEmail(identifier: string): Promise<string> {
   const parsed = parseLoginIdentifier(identifier);
   if (parsed.kind === "email") return parsed.email;
   if (parsed.kind !== "phone") {

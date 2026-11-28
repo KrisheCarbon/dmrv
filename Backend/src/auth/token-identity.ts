@@ -1,12 +1,11 @@
-export type TokenProvider = 'supabase' | 'cognito';
+export type TokenProvider = 'cognito';
 
 export type VerifiedIdentity = {
   provider: TokenProvider;
-  /** Cognito sub, or the Supabase auth user id. */
+  /** Cognito sub. */
   subject: string;
   /**
-   * Existing public.users.id, carried on a migrated Cognito user as
-   * custom:legacy_id. Absent for a Supabase session, where subject is that id.
+   * Existing public.users.id, carried on a Cognito user as custom:legacy_id.
    */
   legacyUserId: string | null;
 };

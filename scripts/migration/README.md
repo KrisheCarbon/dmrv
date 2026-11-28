@@ -1,12 +1,12 @@
-# Kobo → Supabase test-data migration
+# Kobo → the AWS database test-data migration
 
 Migrates the existing Kobo dataset (`Data Migration Remaining.xlsx`) into the
-live Supabase project so the web dashboard flow can be tested end to end.
+AWS database so the web dashboard flow can be tested end to end.
 
 **Safety rules for this task**
 
 - Nothing in this folder deletes anything. No script issues `DELETE` against
-  Supabase or Kobo.
+  the AWS database or Kobo.
 - The Kobo submissions are the only copy of the source data. Scripts only
   ever `GET` from Kobo.
 - All inserts are idempotent (keyed on the sheet's `Unique code` / Kobo
@@ -39,7 +39,7 @@ Reads `Backend/.env`. Writes `scripts/migration/data/db-snapshot.json`.
 
 This is needed because the base schema for `kontikkis`, `biochar_producers`,
 `producer_sites`, `farms`, `users` and `feedstocks` is **not** in
-`Backend/supabase/migrations/` (those start at `004_`) — it only exists in the
+`Backend/db/migrations/` (those start at `004_`) — it only exists in the
 live database. Without the snapshot the migration would be guessing at NOT NULL
 columns and check constraints.
 
@@ -51,7 +51,7 @@ keep it local.
 Written once the snapshot exists:
 
 - `01-create-refs.mjs` — producers, sites, kontikkis, feedstocks
-- `02-migrate-photos.mjs` — Kobo attachments → Supabase storage buckets
+- `02-migrate-photos.mjs` — Kobo attachments → S3 buckets
 - `03-migrate-entries.mjs` — pyrolysis sessions/batches + mixing entries/links
 - `04-verify.mjs` — row-by-row reconciliation against the sheet
 

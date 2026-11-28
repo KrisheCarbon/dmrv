@@ -67,6 +67,8 @@ export type PyrolysisBatchFlatRow = {
   location_lat?: number | null;
   location_lng?: number | null;
   location_address?: string | null;
+  kiln_photo_url?: string | null;
+  kiln_photo_metadata?: FieldPhotoMetadata | null;
   feedstock_photo_url?: string | null;
   feedstock_size_photo_url?: string | null;
   feedstock_photo_metadata?: FieldPhotoMetadata | null;
@@ -118,6 +120,7 @@ export type PyrolysisBatchFlatRow = {
 };
 
 export type PyrolysisBatchLocalRow = PyrolysisBatchFlatRow & {
+  kiln_photo_local_uri?: string | null;
   feedstock_photo_local_uri?: string | null;
   feedstock_size_photo_local_uri?: string | null;
   moisture_photo_local_uri_1?: string | null;
@@ -142,6 +145,9 @@ export function kontikkiDataToFlatRow(data: PyrolysisKontikkiData): PyrolysisBat
     location_lat: data.location?.lat ?? null,
     location_lng: data.location?.lng ?? null,
     location_address: data.location?.address ?? null,
+    kiln_photo_url: data.kiln_photo_url ?? null,
+    kiln_photo_local_uri: data.kiln_photo_local_uri ?? null,
+    kiln_photo_metadata: data.kiln_photo_metadata ?? null,
     feedstock_photo_url: data.feedstock_photo_url ?? null,
     feedstock_size_photo_url: data.feedstock_size_photo_url ?? null,
     feedstock_photo_local_uri: data.feedstock_photo_local_uri ?? null,
@@ -232,6 +238,9 @@ export function flatRowToKontikkiData(row: PyrolysisBatchLocalRow): PyrolysisKon
             address: row.location_address ?? undefined,
           }
         : null,
+    kiln_photo_url: row.kiln_photo_url ?? null,
+    kiln_photo_local_uri: row.kiln_photo_local_uri ?? null,
+    kiln_photo_metadata: row.kiln_photo_metadata ?? null,
     feedstock_photo_url: row.feedstock_photo_url ?? null,
     feedstock_size_photo_url: row.feedstock_size_photo_url ?? null,
     feedstock_photo_local_uri: row.feedstock_photo_local_uri ?? null,

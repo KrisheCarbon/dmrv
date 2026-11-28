@@ -265,6 +265,9 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_video_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_video_metadata_json", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_video_duration_seconds", "REAL");
+  await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_local_uri", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_url", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_metadata_json", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "generated_batch_code", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "generated_batch_code", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_spots_json", "TEXT");

@@ -1,6 +1,6 @@
 import type { LocationValue, UserProfile, VillageLocationValue } from "./index";
 
-/** Loose row type for Supabase query results until generated types are added. */
+/** Loose row type for database query results until generated types are added. */
 export type DbRow = Record<string, unknown>;
 
 export interface ArtisanPro extends DbRow {

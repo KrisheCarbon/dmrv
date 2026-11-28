@@ -5,11 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessNetwork, canAccessWebPortal } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import {
   TRAINING_BUCKET,
   assertFiles,
@@ -45,13 +45,13 @@ interface CreateTrainingSessionBody {
 @Injectable()
 export class TrainingSessionsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly files: ObjectStorageService,
   ) {}
 
   async list(user: AuthenticatedUser): Promise<TrainingSessionRecord[]> {
     this.assertView(user);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_sessions')
       .select(
         `id, held_at, trainer_name, latitude, longitude, location_label, created_at,
@@ -95,7 +95,7 @@ export class TrainingSessionsService {
     });
     await this.assertProducersExist(producerIds);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_sessions')
       .insert({
         held_at: heldAt,
@@ -112,15 +112,15 @@ export class TrainingSessionsService {
     }
     const id = data.id as string;
 
-    const { error: linkError } = await this.supabase.from('training_session_producers').insert(
+    const { error: linkError } = await this.db.from('training_session_producers').insert(
       producerIds.map((producerId) => ({ training_id: id, producer_id: producerId })),
     );
     if (linkError) {
-      await this.supabase.from('training_sessions').delete().eq('id', id);
+      await this.db.from('training_sessions').delete().eq('id', id);
       throw new BadRequestException(linkError.message);
     }
 
-    const { error: fileError } = await this.supabase.from('training_session_files').insert(
+    const { error: fileError } = await this.db.from('training_session_files').insert(
       files.map((file) => ({
         training_id: id,
         kind: file.kind,
@@ -131,7 +131,7 @@ export class TrainingSessionsService {
       })),
     );
     if (fileError) {
-      await this.supabase.from('training_sessions').delete().eq('id', id);
+      await this.db.from('training_sessions').delete().eq('id', id);
       throw new BadRequestException(fileError.message);
     }
 
@@ -185,7 +185,7 @@ export class TrainingSessionsService {
   }
 
   private async producers() {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('id, name')
       .order('name', { ascending: true });
@@ -197,7 +197,7 @@ export class TrainingSessionsService {
   }
 
   private async assertProducersExist(ids: string[]) {
-    const { data, error } = await this.supabase.from('biochar_producers').select('id').in('id', ids);
+    const { data, error } = await this.db.from('biochar_producers').select('id').in('id', ids);
     if (error) throw new BadRequestException(error.message);
     if ((data ?? []).length !== ids.length) {
       throw new BadRequestException('One of the selected producers was not found.');

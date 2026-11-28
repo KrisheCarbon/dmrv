@@ -284,6 +284,7 @@ export default function SoilTestFormScreen({ route, navigation }) {
               latitude: captured.metadata.latitude,
               longitude: captured.metadata.longitude,
               captured_at: captured.metadata.captured_at,
+              sha256: captured.metadata.sha256 ?? null,
             }
           : site,
       ),
@@ -298,6 +299,7 @@ export default function SoilTestFormScreen({ route, navigation }) {
       latitude: null,
       longitude: null,
       captured_at: null,
+      sha256: null,
     };
   }
 

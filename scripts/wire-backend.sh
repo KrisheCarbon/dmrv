@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# After Render backend is live, run:
-#   ./scripts/wire-backend.sh https://your-service.onrender.com
+# After the API is live, run:
+#   ./scripts/wire-backend.sh https://d3einqtwag7iu2.cloudfront.net
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: ./scripts/wire-backend.sh https://your-backend.onrender.com"
+  echo "Usage: ./scripts/wire-backend.sh https://your-backend.example.com"
   exit 1
 fi
 

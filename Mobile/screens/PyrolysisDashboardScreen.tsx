@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from "react";
 import {
-  Alert,
   View,
   Text,
   StyleSheet,
@@ -27,7 +26,7 @@ import {
   subscribeSyncEvents,
 } from "../services/syncService";
 import type { PyrolysisSession } from "../database/types";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 import ClusterRecordList from "../components/ClusterRecordList";
 import {
   listClusterPyrolysisCards,
@@ -38,7 +37,7 @@ import { summarizeReviewStatuses } from "../utils/reviewStatus";
 type SyncTone = "neutral" | "warning" | "success" | "danger";
 
 const syncTonePalette: Record<SyncTone, { background: string; text: string }> = {
-  neutral: { background: colors.chalk, text: colors.smoke },
+  neutral: { background: colors.chalk, text: colors.textSecondary },
   warning: { background: colors.warningBg, text: colors.warning },
   success: { background: colors.successBg, text: colors.success },
   danger: { background: colors.errorBg, text: colors.error },
@@ -131,7 +130,6 @@ export default function PyrolysisDashboardScreen({ navigation }) {
         reviewStatus: string | null;
         reviewerNotes: string | null;
         subtitle: string;
-        canDelete: boolean;
       }
     >
   >({});
@@ -173,7 +171,6 @@ export default function PyrolysisDashboardScreen({ navigation }) {
         const notes =
           kontikkis.map((row) => row.reviewerNotes).find((value) => Boolean(value)) ??
           null;
-        const unfinished = session.status === "active";
         entries.push([
           session.id,
           {
@@ -184,8 +181,6 @@ export default function PyrolysisDashboardScreen({ navigation }) {
                 : null,
             reviewerNotes: notes,
             subtitle: draftLabels.join(", ") || "Kontikkis selected",
-            canDelete:
-              unfinished && kontikkis.every((row) => row.submissionStatus !== "submitted"),
           },
         ] as const);
       }
@@ -304,23 +299,9 @@ export default function PyrolysisDashboardScreen({ navigation }) {
               return (
                 <DraftEntryCard
                   subtitle={sample?.subtitle || "Kontikkis selected"}
-                  pillLabel={sample?.canDelete === false ? "Still in progress" : "Draft · not submitted"}
+                  pillLabel="Not submitted"
                   onContinue={() =>
                     navigation.navigate("PyrolysisSession", { sessionId: item.id })
-                  }
-                  onDelete={
-                    sample?.canDelete
-                      ? () => {
-                          void deletePyrolysisDraftSession(item.id)
-                            .then(() => loadLocal())
-                            .catch((err) => {
-                              Alert.alert(
-                                "Could not delete draft",
-                                err instanceof Error ? err.message : "Please try again.",
-                              );
-                            });
-                        }
-                      : undefined
                   }
                 />
               );
@@ -354,24 +335,24 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   headerTitle: {
-    fontSize: 22,
+    fontSize: typeScale.title,
     fontFamily: fonts.bold,
     color: colors.brunswick,
     letterSpacing: -0.4,
     paddingLeft: 10,
   },
   addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#1A3C2A",
+    width: 48,
+    height: 48,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brunswick,
     alignItems: "center",
     justifyContent: "center",
   },
   addBtnText: {
     fontSize: 26,
     lineHeight: 28,
-    color: "#8CC63E",
+    color: colors.white,
     fontFamily: fonts.medium,
     marginTop: -1,
   },
@@ -391,7 +372,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
-    gap: 6,
+    gap: spacing.xs,
   },
   cardTop: {
     flexDirection: "row",
@@ -402,13 +383,13 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: spacing.sm,
     fontFamily: fonts.medium,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.brunswick,
   },
   cardMeta: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   syncRow: {
     flexDirection: "row",
@@ -423,36 +404,36 @@ const styles = StyleSheet.create({
   },
   syncBadgeText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: typeScale.label,
     letterSpacing: 0.2,
   },
   syncError: {
     fontFamily: fonts.regular,
-    fontSize: 11,
-    color: colors.smoke,
-    lineHeight: 15,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
   reviewNotes: {
     fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.smoke,
-    lineHeight: 16,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
   empty: {
     alignItems: "center",
-    paddingTop: 48,
+    paddingTop: spacing.xxl,
     paddingHorizontal: spacing.lg,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: typeScale.heading,
     fontFamily: fonts.medium,
     color: colors.brunswick,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: typeScale.bodySmall,
     fontFamily: fonts.regular,
-    color: colors.smoke,
+    color: colors.textSecondary,
     textAlign: "center",
     lineHeight: 20,
   },

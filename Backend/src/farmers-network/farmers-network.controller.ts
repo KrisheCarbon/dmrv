@@ -18,7 +18,7 @@ import type {
 } from '@krishecarbon/shared';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { FarmersNetworkService } from './farmers-network.service';
 
 /** "a,b,c" → ids (at most 100, one page of farmers), or undefined when absent. */
@@ -32,7 +32,7 @@ function parseIdList(value?: string): string[] | undefined {
 }
 
 @Controller('farm-fields')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class FarmFieldsController {
   constructor(private readonly farmersNetwork: FarmersNetworkService) {}
 
@@ -69,7 +69,7 @@ export class FarmFieldsController {
 }
 
 @Controller('farmer-consents')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class FarmerConsentsController {
   constructor(private readonly farmersNetwork: FarmersNetworkService) {}
 
@@ -91,7 +91,7 @@ export class FarmerConsentsController {
 }
 
 @Controller('soil-tests')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class SoilTestsController {
   constructor(private readonly farmersNetwork: FarmersNetworkService) {}
 

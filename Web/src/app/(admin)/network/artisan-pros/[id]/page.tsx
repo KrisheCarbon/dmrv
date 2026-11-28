@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { supabase } from "@/lib/supabase";
+import { browserData } from "@/lib/awsDataBrowser";
 import { useParams, useRouter } from "next/navigation";
 import EditArtisanProModal from "../EditArtisanProModal";
 import type { ArtisanProDetail } from "@/types";
@@ -29,8 +29,9 @@ export default function ArtisanProViewPage() {
 
   async function fetchData() {
     setLoading(true);
+    const db = await browserData();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from("artisan_pros")
       .select(`
         *,
@@ -48,7 +49,8 @@ export default function ArtisanProViewPage() {
   }
 
   async function fetchSupervisors() {
-      const { data, error } = await supabase
+      const db = await browserData();
+      const { data, error } = await db
         .from("artisan_pro_supervisors")
         .select(`
           supervisor_id,
@@ -84,9 +86,10 @@ export default function ArtisanProViewPage() {
     if (!id) return;
 
     async function fetchDataFromEffect() {
+      const db = await browserData();
       setLoading(true);
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("artisan_pros")
         .select(`
         *,
@@ -104,7 +107,8 @@ export default function ArtisanProViewPage() {
     }
 
     async function fetchSupervisorsFromEffect() {
-      const { data, error } = await supabase
+      const db = await browserData();
+      const { data, error } = await db
         .from("artisan_pro_supervisors")
         .select(`
           supervisor_id,
@@ -148,6 +152,7 @@ export default function ArtisanProViewPage() {
 
 
 async function handleDelete() {
+  const db = await browserData();
   if (!data) return;
   if ((data.kontikkis?.length ?? 0) > 0) {
     alert(
@@ -161,7 +166,7 @@ async function handleDelete() {
   );
   if (!confirmed) return;
 
-  const { error } = await supabase.rpc("delete_artisan_pro", {
+  const { error } = await db.rpc("delete_artisan_pro", {
     p_artisan_pro_id: id,
   });
 
@@ -173,13 +178,14 @@ async function handleDelete() {
 }
 
 async function handleDeleteKontikki(kontikkiId: string, kontikkiCode: string) {
+  const db = await browserData();
   const confirmed = window.confirm(
     `This will permanently delete Kontikki "${kontikkiCode}".\n\nThis action cannot be undone.\n\nContinue?`
   );
 
   if (!confirmed) return;
 
-  const { error } = await supabase.rpc("delete_kontikki", {
+  const { error } = await db.rpc("delete_kontikki", {
     kontikki_id: kontikkiId,
   });
 

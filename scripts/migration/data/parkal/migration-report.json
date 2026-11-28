@@ -1,0 +1,286 @@
+{
+ "generated_at": "2026-08-11T16:24:26.667Z",
+ "dry_run": true,
+ "marker": "MIGRATED-PARKAL-2026-08",
+ "pyrolysis": {
+  "attempted": 93,
+  "migrated": 93,
+  "skipped": [],
+  "photo_fields_without_migrated_url": 0
+ },
+ "mixing": {
+  "migrated": 16,
+  "links_created": 93,
+  "cited_total": 123,
+  "per_entry": [
+   {
+    "kobo_uuid": "dcc208b4-19b8-4614-a5e1-2587e189b5ae",
+    "farmer": "Morri Moghli",
+    "cited_range": "80-81",
+    "cited_count": 2,
+    "linked": [
+     80,
+     81
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "1f08959d-467c-4225-8238-c4deb0c829e8",
+    "farmer": "Bandela saraiah",
+    "cited_range": "82-83",
+    "cited_count": 2,
+    "linked": [
+     82,
+     83
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "695a084f-ef55-48e0-81e5-888a667c4d57",
+    "farmer": "Are Thirupathi",
+    "cited_range": "84-93",
+    "cited_count": 10,
+    "linked": [
+     84,
+     85,
+     86,
+     87,
+     88,
+     89,
+     90,
+     91,
+     92,
+     93
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "f1acdf9f-26e2-4883-8c9c-adb3e686ac6b",
+    "farmer": "T Sadanandam",
+    "cited_range": "94-101",
+    "cited_count": 8,
+    "linked": [
+     94,
+     95,
+     96,
+     97,
+     98,
+     99,
+     100,
+     101
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "8312cbc3-5357-472f-89b9-02c465de2f57",
+    "farmer": "Sridhar rao",
+    "cited_range": "102-109",
+    "cited_count": 8,
+    "linked": [
+     102,
+     103,
+     104,
+     105,
+     106,
+     107,
+     108,
+     109
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "e1ab40db-63bc-4461-a5bb-062ec16eca97",
+    "farmer": "Saraiah , Narsaiah",
+    "cited_range": "110-121",
+    "cited_count": 12,
+    "linked": [
+     110,
+     111,
+     112,
+     113,
+     114,
+     115,
+     116,
+     117,
+     118,
+     119,
+     120,
+     121
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "e4c2c5cf-0fbb-46a4-8375-d7d46c2631de",
+    "farmer": "K Bikshapati",
+    "cited_range": "122-125",
+    "cited_count": 4,
+    "linked": [
+     122,
+     123,
+     124,
+     125
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "1e8f3af5-58f5-44f4-8857-3c3fe3a05c90",
+    "farmer": "Rajeshwar Rao",
+    "cited_range": "1-43",
+    "cited_count": 43,
+    "linked": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "skipped_missing": [
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     41,
+     42,
+     43
+    ]
+   },
+   {
+    "kobo_uuid": "87cdf99d-e8e9-43a1-ba39-36a7f70ccaed",
+    "farmer": "S Srinu",
+    "cited_range": "46-47",
+    "cited_count": 2,
+    "linked": [
+     46,
+     47
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "f420f854-c130-4b8a-a7a6-5f55b7926aff",
+    "farmer": "A Vishnu",
+    "cited_range": "48-49",
+    "cited_count": 2,
+    "linked": [
+     48,
+     49
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "77601eb3-ee44-4ec8-80c3-a78074e37e1d",
+    "farmer": "A Moghli",
+    "cited_range": "50-51",
+    "cited_count": 2,
+    "linked": [
+     50,
+     51
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "7b054aca-7bd9-4772-9273-4fd0109089f3",
+    "farmer": "B. Shrinivas",
+    "cited_range": "52-60",
+    "cited_count": 9,
+    "linked": [
+     52,
+     53,
+     54,
+     55,
+     56,
+     57,
+     58,
+     59,
+     60
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "1e4d9f85-e472-46cc-8102-d9cd18b74e51",
+    "farmer": "Amma Shrinivas",
+    "cited_range": "61-71",
+    "cited_count": 11,
+    "linked": [
+     61,
+     62,
+     63,
+     64,
+     65,
+     66,
+     67,
+     68,
+     69,
+     70,
+     71
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "e51a3040-7390-4f52-abfb-a76af7b689e9",
+    "farmer": "A Sambaiah",
+    "cited_range": "72-73",
+    "cited_count": 2,
+    "linked": [
+     72,
+     73
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "02d35b46-96c1-4e51-9b79-7f4751d40b22",
+    "farmer": "A Bhagya",
+    "cited_range": "74-75",
+    "cited_count": 2,
+    "linked": [
+     74,
+     75
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "51066fc8-4a7a-4872-a68d-679e69e6c048",
+    "farmer": "S. Tirupati - O. Tirupati",
+    "cited_range": "76-79",
+    "cited_count": 4,
+    "linked": [
+     76,
+     77,
+     78,
+     79
+    ],
+    "skipped_missing": []
+   }
+  ]
+ }
+}

@@ -9,12 +9,13 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { AuthUser } from './auth-user.decorator';
 import { AuthLookupService } from './auth-lookup.service';
-import { SupabaseAuthGuard } from './supabase-auth.guard';
+import { AuthGuard } from './auth.guard';
 import type { AuthenticatedUser } from './auth.types';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { UserProvisionService } from './user-provision.service';
+import { DATABASE_CLIENT } from '../database/database.module';
 
 const PROFILE_COLUMNS =
   'id, full_name, first_name, last_name, role, status, email, phone, collector_code';
@@ -23,7 +24,8 @@ const PROFILE_COLUMNS =
 export class AuthController {
   constructor(
     private readonly authLookup: AuthLookupService,
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    private readonly provision: UserProvisionService,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   @Post('login-email')
@@ -34,9 +36,9 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(SupabaseAuthGuard)
+  @UseGuards(AuthGuard)
   async me(@AuthUser() user: AuthenticatedUser) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select(PROFILE_COLUMNS)
       .eq('id', user.id)
@@ -56,7 +58,7 @@ export class AuthController {
     const email = body.email?.trim();
     if (!email) return { allowed: false, reason: 'not_found' };
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('status')
       .ilike('email', email)
@@ -70,11 +72,18 @@ export class AuthController {
     return { allowed: false, reason: 'unknown' };
   }
 
+  /** Creates the Cognito login and the users row. The portal calls this for every role. */
+  @Post('users')
+  @UseGuards(AuthGuard)
+  createPortalUser(@AuthUser() user: AuthenticatedUser, @Body() body: unknown) {
+    return this.provision.create(user, body);
+  }
+
   @Post('signup-complete')
   @HttpCode(200)
-  @UseGuards(SupabaseAuthGuard)
+  @UseGuards(AuthGuard)
   async signupComplete(@AuthUser() user: AuthenticatedUser) {
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('users')
       .update({ status: 'active' })
       .eq('id', user.id)

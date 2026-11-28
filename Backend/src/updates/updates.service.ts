@@ -5,14 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canSendUpdates,
   contactEmail,
   formatRoleLabel,
   isUserRole,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export type UpdateAudience = 'all' | 'role' | 'user';
@@ -78,7 +78,7 @@ const INBOX_LIMIT = 50;
 
 @Injectable()
 export class UpdatesService {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
   async inbox(user: AuthenticatedUser): Promise<UpdateInbox> {
     const rows = await this.visibleRows(user);
@@ -98,7 +98,7 @@ export class UpdatesService {
 
   async sent(user: AuthenticatedUser): Promise<SentUpdate[]> {
     this.assertCanSend(user);
-    const query = this.supabase
+    const query = this.db
       .from('updates')
       .select(UPDATE_COLUMNS)
       .order('created_at', { ascending: false })
@@ -118,7 +118,7 @@ export class UpdatesService {
     this.assertCanSend(user);
     const term = rawQuery.replace(/[^a-zA-Z0-9 @+.-]/g, '').trim().slice(0, 60);
 
-    let query = this.supabase
+    let query = this.db
       .from('users')
       .select('id, full_name, role, email, phone, status')
       .in('status', ['active', 'pending_auth'])
@@ -186,7 +186,7 @@ export class UpdatesService {
       recipientName = recipient.full_name;
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('updates')
       .insert({
         title,
@@ -210,7 +210,7 @@ export class UpdatesService {
   async markRead(user: AuthenticatedUser, id: string): Promise<{ ok: true }> {
     if (!UUID_RE.test(id)) throw new NotFoundException('Update not found.');
     const row = await this.findVisible(user, id);
-    const { error } = await this.supabase.from('update_reads').upsert(
+    const { error } = await this.db.from('update_reads').upsert(
       { update_id: row.id, user_id: user.id },
       { onConflict: 'update_id,user_id', ignoreDuplicates: true },
     );
@@ -221,7 +221,7 @@ export class UpdatesService {
   async markAllRead(user: AuthenticatedUser): Promise<{ ok: true }> {
     const rows = await this.visibleRows(user);
     if (rows.length === 0) return { ok: true };
-    const { error } = await this.supabase.from('update_reads').upsert(
+    const { error } = await this.db.from('update_reads').upsert(
       rows.map((row) => ({ update_id: row.id, user_id: user.id })),
       { onConflict: 'update_id,user_id', ignoreDuplicates: true },
     );
@@ -249,7 +249,7 @@ export class UpdatesService {
       parts.push(`and(audience.eq.role,target_role.eq.${user.role})`);
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('updates')
       .select(UPDATE_COLUMNS)
       .or(parts.join(','))
@@ -261,7 +261,7 @@ export class UpdatesService {
   }
 
   private async findVisible(user: AuthenticatedUser, id: string): Promise<UpdateRow> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('updates')
       .select(UPDATE_COLUMNS)
       .eq('id', id)
@@ -284,7 +284,7 @@ export class UpdatesService {
 
   private async readIds(userId: string, updateIds: string[]): Promise<Set<string>> {
     if (updateIds.length === 0) return new Set();
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('update_reads')
       .select('update_id')
       .eq('user_id', userId)
@@ -301,7 +301,7 @@ export class UpdatesService {
     const names = new Map<string, string>();
     if (unique.length === 0) return names;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('id, full_name')
       .in('id', unique);
@@ -315,7 +315,7 @@ export class UpdatesService {
   }
 
   private async loadRecipient(id: string): Promise<{ id: string; full_name: string }> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('id, full_name, email, phone, status')
       .eq('id', id)

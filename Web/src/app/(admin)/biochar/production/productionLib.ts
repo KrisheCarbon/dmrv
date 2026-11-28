@@ -27,6 +27,7 @@ export interface PyrolysisBatchListItem extends DbRow {
   producer_id?: string | null;
   producer_name: string;
   yield_percent?: number | null;
+  volume_percent?: number | null;
   pyrolysis_completed: boolean;
   review_status: PyrolysisBatchStatusValue;
   reviewed_at?: string | null;
@@ -44,6 +45,9 @@ export interface PyrolysisBatchListItem extends DbRow {
   moisture_readings?: (number | null)[];
   created_at?: string;
   updated_at?: string;
+  temperature_flagged?: boolean;
+  temperature_lowest_c?: number | null;
+  temperature_block_message?: string | null;
 }
 
 export interface PyrolysisSensorReading {
@@ -66,6 +70,7 @@ export interface PyrolysisSensorLog {
   lowest_c: number | null;
   ends_excluded: boolean;
   stayed_at_or_above_350: boolean | null;
+  credit_status?: "flagged" | "clear" | "unknown";
   readings: PyrolysisSensorReading[];
 }
 
@@ -149,6 +154,9 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
     flags?: PyrolysisBatchStatusFlag[];
   } | null;
   mixing_entries?: PyrolysisBatchMixingEntrySummary[];
+  temperature_flagged?: boolean;
+  temperature_lowest_c?: number | null;
+  temperature_block_message?: string | null;
 }
 
 export interface PyrolysisBatchTableRow extends DbRow {
@@ -160,7 +168,7 @@ export interface PyrolysisBatchTableRow extends DbRow {
   operator_name: string;
   session_status: string;
   review_status: string;
-  yield_percent: string;
+  volume_percent: string;
   search_index: string;
 }
 
@@ -225,6 +233,8 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.moisture_readings,
     batch.yield_percent,
     batch.pyrolysis_completed ? "completed" : "in progress",
+    batch.temperature_flagged ? "Flagged" : "",
+    batch.temperature_block_message,
     batch.reviewed_at,
     batch.created_at,
     batch.updated_at,

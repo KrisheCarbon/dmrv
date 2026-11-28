@@ -1,0 +1,56 @@
+{
+ "generated_at": "2026-08-11T16:53:16.292Z",
+ "dry_run": false,
+ "marker": "MIGRATED-AKRSP-2026-08",
+ "pyrolysis": {
+  "attempted": 19,
+  "migrated": 19,
+  "skipped": [],
+  "photo_fields_without_migrated_url": 3
+ },
+ "mixing": {
+  "migrated": 4,
+  "links_created": 3,
+  "cited_total": 3,
+  "per_entry": [
+   {
+    "kobo_uuid": "086fc0f7-4272-4a2c-bba8-a22a0fa8d4c5",
+    "farmer": "Lalsingh",
+    "cited_range": "0",
+    "cited_count": 0,
+    "linked": [],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "8bb4694b-5d43-41a2-af15-cee5668f8870",
+    "farmer": "Chhami bai Kalu Singh",
+    "cited_range": "106",
+    "cited_count": 1,
+    "linked": [
+     106
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47",
+    "farmer": "Rajesh dhema",
+    "cited_range": "101",
+    "cited_count": 1,
+    "linked": [
+     101
+    ],
+    "skipped_missing": []
+   },
+   {
+    "kobo_uuid": "5c4f595c-739c-4e83-af0d-2ca7c232a5e2",
+    "farmer": "Lallu puniya",
+    "cited_range": "102",
+    "cited_count": 1,
+    "linked": [
+     102
+    ],
+    "skipped_missing": []
+   }
+  ]
+ }
+}

@@ -248,8 +248,9 @@ function parsePhotoCaptures(raw: string | null | undefined): ConsentPhotoCapture
       const latitude = typeof row.latitude === "number" ? row.latitude : null;
       const longitude = typeof row.longitude === "number" ? row.longitude : null;
       const captured_at = typeof row.captured_at === "string" ? row.captured_at : null;
+      const sha256 = typeof row.sha256 === "string" ? row.sha256 : null;
       if (latitude == null && longitude == null && !captured_at) return [];
-      return [{ latitude, longitude, captured_at }];
+      return [{ latitude, longitude, captured_at, sha256 }];
     });
   } catch {
     return [];
@@ -859,6 +860,9 @@ export interface PyrolysisBatch {
   locationLat: number | null;
   locationLng: number | null;
   locationAddress: string | null;
+  kilnPhotoLocalUri: string | null;
+  kilnPhotoUrl: string | null;
+  kilnPhotoMetadataJson: string | null;
   feedstockPhotoLocalUri: string | null;
   feedstockPhotoUrl: string | null;
   feedstockSizePhotoLocalUri: string | null;
@@ -945,6 +949,9 @@ interface PyrolysisBatchRowRaw {
   location_lat: number | null;
   location_lng: number | null;
   location_address: string | null;
+  kiln_photo_local_uri: string | null;
+  kiln_photo_url: string | null;
+  kiln_photo_metadata_json: string | null;
   feedstock_photo_local_uri: string | null;
   feedstock_photo_url: string | null;
   feedstock_size_photo_local_uri: string | null;
@@ -1032,6 +1039,9 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     locationLat: row.location_lat,
     locationLng: row.location_lng,
     locationAddress: row.location_address,
+    kilnPhotoLocalUri: row.kiln_photo_local_uri ?? null,
+    kilnPhotoUrl: row.kiln_photo_url ?? null,
+    kilnPhotoMetadataJson: row.kiln_photo_metadata_json ?? null,
     feedstockPhotoLocalUri: row.feedstock_photo_local_uri,
     feedstockPhotoUrl: row.feedstock_photo_url,
     feedstockSizePhotoLocalUri: row.feedstock_size_photo_local_uri,
@@ -1121,6 +1131,9 @@ export function pyrolysisBatchToRow(
     location_lat: batch.locationLat,
     location_lng: batch.locationLng,
     location_address: batch.locationAddress,
+    kiln_photo_local_uri: batch.kilnPhotoLocalUri,
+    kiln_photo_url: batch.kilnPhotoUrl,
+    kiln_photo_metadata_json: batch.kilnPhotoMetadataJson,
     feedstock_photo_local_uri: batch.feedstockPhotoLocalUri,
     feedstock_photo_url: batch.feedstockPhotoUrl,
     feedstock_size_photo_local_uri: batch.feedstockSizePhotoLocalUri,
@@ -1219,6 +1232,9 @@ export interface MixingEntry {
   mixingPhotoLocalUri: string | null;
   mixingPhotoUrl: string | null;
   mixingPhotoMetadataJson: string | null;
+  bagCode: string | null;
+  biocharKg: number | null;
+  buyerName: string | null;
   reviewStatus: string | null;
   reviewerNotes: string | null;
   uploadStatus: string;
@@ -1250,6 +1266,9 @@ interface MixingEntryRowRaw {
   mixing_photo_local_uri: string | null;
   mixing_photo_url: string | null;
   mixing_photo_metadata_json: string | null;
+  bag_code: string | null;
+  biochar_kg: number | null;
+  buyer_name: string | null;
   review_status: string | null;
   reviewer_notes: string | null;
   sync_status: string;
@@ -1282,6 +1301,9 @@ export function rowToMixingEntry(row: MixingEntryRowRaw): MixingEntry {
     mixingPhotoLocalUri: row.mixing_photo_local_uri,
     mixingPhotoUrl: row.mixing_photo_url,
     mixingPhotoMetadataJson: row.mixing_photo_metadata_json,
+    bagCode: row.bag_code,
+    biocharKg: row.biochar_kg,
+    buyerName: row.buyer_name,
     reviewStatus: row.review_status,
     reviewerNotes: row.reviewer_notes,
     uploadStatus: row.sync_status,
@@ -1314,6 +1336,9 @@ export function mixingEntryToRow(entry: Omit<MixingEntry, "id">): Record<string,
     mixing_photo_local_uri: entry.mixingPhotoLocalUri,
     mixing_photo_url: entry.mixingPhotoUrl,
     mixing_photo_metadata_json: entry.mixingPhotoMetadataJson,
+    bag_code: entry.bagCode,
+    biochar_kg: entry.biocharKg,
+    buyer_name: entry.buyerName,
     review_status: entry.reviewStatus,
     reviewer_notes: entry.reviewerNotes,
     sync_status: entry.uploadStatus,
@@ -1335,6 +1360,8 @@ export interface MixingPyrolysisLink {
   kontikkiCode: string | null;
   batchNumber: string | null;
   producerName: string | null;
+  protocol: string | null;
+  productionBatchId: string | null;
 }
 
 interface MixingPyrolysisLinkRowRaw {
@@ -1345,6 +1372,8 @@ interface MixingPyrolysisLinkRowRaw {
   kontikki_code: string | null;
   batch_number: string | null;
   producer_name: string | null;
+  protocol: string | null;
+  production_batch_id: string | null;
 }
 
 export function rowToMixingPyrolysisLink(row: MixingPyrolysisLinkRowRaw): MixingPyrolysisLink {
@@ -1356,6 +1385,8 @@ export function rowToMixingPyrolysisLink(row: MixingPyrolysisLinkRowRaw): Mixing
     kontikkiCode: row.kontikki_code,
     batchNumber: row.batch_number,
     producerName: row.producer_name,
+    protocol: row.protocol ?? null,
+    productionBatchId: row.production_batch_id ?? null,
   };
 }
 
@@ -1369,6 +1400,8 @@ export function mixingPyrolysisLinkToRow(
     kontikki_code: link.kontikkiCode,
     batch_number: link.batchNumber,
     producer_name: link.producerName,
+    protocol: link.protocol,
+    production_batch_id: link.productionBatchId,
   };
 }
 

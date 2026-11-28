@@ -1,5 +1,6 @@
 import {
   mixingMaterialLabel,
+  rainbowDeliveryProblems,
   toPostgresJson,
   type AvailableMixingPyrolysisBatch,
   type FieldPhotoMetadata,
@@ -33,6 +34,8 @@ export type MixingPyrolysisLinkView = {
   kontikkiCode: string | null;
   batchNumber: string | null;
   producerName: string | null;
+  protocol: string | null;
+  productionBatchId: string | null;
 };
 
 export type MixingEntryView = {
@@ -58,6 +61,9 @@ export type MixingEntryView = {
   mixingPhotoLocalUri: string | null;
   mixingPhotoUrl: string | null;
   mixingPhotoMetadata: FieldPhotoMetadata | null;
+  bagCode: string | null;
+  biocharKg: number | null;
+  buyerName: string | null;
   uploadStatus: string;
   syncError: string | null;
   reviewStatus: string | null;
@@ -143,6 +149,9 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
     mixingPhotoLocalUri: entry.mixingPhotoLocalUri,
     mixingPhotoUrl: entry.mixingPhotoUrl,
     mixingPhotoMetadata: parseMetadata(entry.mixingPhotoMetadataJson),
+    bagCode: entry.bagCode,
+    biocharKg: entry.biocharKg,
+    buyerName: entry.buyerName,
     uploadStatus: entry.uploadStatus,
     syncError: entry.syncError,
     reviewStatus: entry.reviewStatus,
@@ -154,6 +163,8 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
       kontikkiCode: link.kontikkiCode,
       batchNumber: link.batchNumber,
       producerName: link.producerName,
+      protocol: link.protocol,
+      productionBatchId: link.productionBatchId,
     })),
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
@@ -174,6 +185,8 @@ export function mixingDraftHasContent(entry: MixingEntryView): boolean {
       entry.substratePhotoUrl ||
       entry.mixingPhotoLocalUri ||
       entry.mixingPhotoUrl ||
+      entry.bagCode?.trim() ||
+      entry.buyerName?.trim() ||
       entry.pyrolysisLinks.length > 0,
   );
 }
@@ -244,6 +257,9 @@ export async function createMixingEntryLocal(operatorId: string): Promise<string
     mixingPhotoLocalUri: null,
     mixingPhotoUrl: null,
     mixingPhotoMetadataJson: null,
+    bagCode: null,
+    biocharKg: null,
+    buyerName: null,
     reviewStatus: null,
     reviewerNotes: null,
     uploadStatus: LOCAL_SYNC_STATUS,
@@ -294,6 +310,9 @@ export type MixingEntryUpdate = {
   mixingPhotoLocalUri?: string | null;
   mixingPhotoUrl?: string | null;
   mixingPhotoMetadata?: FieldPhotoMetadata | null;
+  bagCode?: string | null;
+  biocharKg?: number | null;
+  buyerName?: string | null;
 };
 
 export async function updateMixingEntryLocal(entryId: string, patch: MixingEntryUpdate) {
@@ -343,6 +362,9 @@ export async function updateMixingEntryLocal(entryId: string, patch: MixingEntry
       ? JSON.stringify(patch.mixingPhotoMetadata)
       : null;
   }
+  if (patch.bagCode !== undefined) columns.bag_code = patch.bagCode;
+  if (patch.biocharKg !== undefined) columns.biochar_kg = patch.biocharKg;
+  if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
   columns.updated_at = Date.now();
 
   const { sql, args } = buildUpdate("mixing_entries", columns, "id = ?", [entryId]);
@@ -366,6 +388,8 @@ export async function setMixingPyrolysisLinks(
         kontikkiCode: batch.kontikki_code ?? null,
         batchNumber: batch.batch_number ?? null,
         producerName: batch.producer_name ?? null,
+        protocol: batch.protocol ?? null,
+        productionBatchId: batch.production_batch_id ?? null,
       });
       const { sql, args } = buildInsert("mixing_pyrolysis_links", { id: generateId(), ...row });
       await db.runAsync(sql, args);
@@ -395,6 +419,19 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   }
   if (!view.substratePhotoLocalUri) errors.push("Substrate material photo is required.");
   if (!view.mixingPhotoLocalUri) errors.push("Mixing photo is required.");
+  if (view.pyrolysisLinks.some((link) => link.protocol === "rainbow")) {
+    errors.push(
+      ...rainbowDeliveryProblems({
+        bagCode: view.bagCode,
+        biocharKg: view.biocharKg,
+        buyerName: view.buyerName,
+        address: view.locationAddress,
+        productionBatchIds: view.pyrolysisLinks
+          .filter((link) => link.protocol === "rainbow")
+          .map((link) => link.productionBatchId),
+      }),
+    );
+  }
 
   return errors;
 }
@@ -538,6 +575,9 @@ export async function syncMixingEntry(entry: MixingEntry) {
     substrate_photo_metadata: view.substratePhotoMetadata,
     mixing_photo_url: uploadedPhotos.mixing_photo_url,
     mixing_photo_metadata: view.mixingPhotoMetadata,
+    bag_code: view.bagCode,
+    biochar_kg: view.biocharKg,
+    buyer_name: view.buyerName,
     pyrolysis_batch_ids: view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
   };
 

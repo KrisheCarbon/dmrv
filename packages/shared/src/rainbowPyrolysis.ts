@@ -319,7 +319,7 @@ export function rainbowWorkflowSectionSubtitle(
   section: RainbowKontikkiWorkflowSection,
 ): string {
   if (section === "info") {
-    return "Kiln photo, batch number, feedstock, and location";
+    return "Kontikki photo first, then batch number, feedstock, and location";
   }
   if (section === "moisture") {
     return "All moisture photos before loading. At least 10 for cotton and 12 for corn cobs on a 1,000-1,099 L kiln.";
@@ -331,7 +331,7 @@ export function rainbowWorkflowSectionSubtitle(
     return "After the flame curtain. Photos from the start of quenching to the end, or one short video.";
   }
   if (section === "yield") {
-    return "Yield percent and optional comment";
+    return "Optional comment. Volume percent is entered in the portal.";
   }
   if (section === "sample") {
     return "Sample id is the batch number entered for this kiln run";
@@ -386,7 +386,12 @@ export function isRainbowSectionCompleted(
   if (section === "moisture") return moistureSectionDone(input);
   if (section === "layers") return layeringSectionDone(loads, proof, input);
   if (section === "quench") return isRainbowQuenchComplete(proof);
-  if (section === "yield") return flags.yieldCompleted;
+  if (section === "yield") {
+    return (
+      flags.yieldCompleted ||
+      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
+    );
+  }
   if (section === "sample") return flags.sampleCompleted;
   return false;
 }
@@ -405,7 +410,12 @@ export function isRainbowSectionUnlocked(
   if (section === "yield") {
     return layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof);
   }
-  if (section === "sample") return flags.yieldCompleted;
+  if (section === "sample") {
+    return (
+      flags.yieldCompleted ||
+      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
+    );
+  }
   return false;
 }
 

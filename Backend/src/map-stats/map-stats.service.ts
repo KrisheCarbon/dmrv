@@ -3,11 +3,11 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessWebPortal, isDmrvViewer } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type {
   FarmerMapClusterStats,
   FarmerMapMetricSet,
@@ -163,7 +163,7 @@ function finalize(metrics: FarmerMapMetricSet): FarmerMapMetricSet {
 @Injectable()
 export class MapStatsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   async farmerStats(user: AuthenticatedUser): Promise<FarmerMapStats> {
@@ -189,33 +189,33 @@ export class MapStatsService {
       rainbowMixingLinks,
     ] = await Promise.all([
       fetchAllPages<UserRow>((from, to) =>
-        this.supabase
+        this.db
           .from('users')
           .select('id, full_name, first_name, last_name, role, status')
           .in('role', ['supervisor', 'climapreneur'])
           .range(from, to),
       ),
       fetchAllPages<ClusterRow>((from, to) =>
-        this.supabase
+        this.db
           .from('clusters')
           .select('id, name')
           .order('name', { ascending: true })
           .range(from, to),
       ),
       fetchAllPages<LinkRow>((from, to) =>
-        this.supabase
+        this.db
           .from('cluster_supervisors')
           .select('cluster_id, supervisor_id')
           .range(from, to),
       ),
       fetchAllPages<LinkRow>((from, to) =>
-        this.supabase
+        this.db
           .from('cluster_climapreneurs')
           .select('cluster_id, climapreneur_id')
           .range(from, to),
       ),
       fetchAllPages<FarmRow>((from, to) =>
-        this.supabase
+        this.db
           .from('farms')
           .select(
             'id, cluster_id, total_land_size, owned_land_size, leased_land_size, estimated_biomass, created_by, assigned_to',
@@ -223,28 +223,28 @@ export class MapStatsService {
           .range(from, to),
       ),
       fetchAllPages<FieldRow>((from, to) =>
-        this.supabase
+        this.db
           .from('farm_fields')
           .select('id, farm_id, status, calculated_area')
           .range(from, to),
       ),
       fetchAllPages<SoilRow>((from, to) =>
-        this.supabase.from('soil_tests').select('id, farm_id').range(from, to),
+        this.db.from('soil_tests').select('id, farm_id').range(from, to),
       ),
       fetchAllPages<SessionRow>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_pyrolysis_sessions')
           .select('id, operator_id')
           .range(from, to),
       ),
       fetchAllPages<SessionRow>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_pyrolysis_sessions')
           .select('id, operator_id')
           .range(from, to),
       ),
       fetchAllPages<BatchRow>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_pyrolysis_batches')
           .select(
             'id, session_id, kontikki_id, feedstock_quantity, yield_percent, submission_status',
@@ -252,7 +252,7 @@ export class MapStatsService {
           .range(from, to),
       ),
       fetchAllPages<BatchRow>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_pyrolysis_batches')
           .select(
             'id, session_id, kontikki_id, feedstock_quantity, yield_percent, submission_status',
@@ -260,25 +260,25 @@ export class MapStatsService {
           .range(from, to),
       ),
       fetchAllPages<MixingRow>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_mixing_entries')
           .select('id, farm_id, operator_id, status')
           .range(from, to),
       ),
       fetchAllPages<MixingRow>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_mixing_entries')
           .select('id, farm_id, operator_id, status')
           .range(from, to),
       ),
       fetchAllPages<MixingLinkRow>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_mixing_pyrolysis_links')
           .select('mixing_entry_id, pyrolysis_batch_id')
           .range(from, to),
       ),
       fetchAllPages<MixingLinkRow>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_mixing_pyrolysis_links')
           .select('mixing_entry_id, pyrolysis_batch_id')
           .range(from, to),

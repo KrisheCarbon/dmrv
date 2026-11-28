@@ -1,0 +1,196 @@
+[
+ {
+  "start": "2026-04-08T15:13:07.480000",
+  "end": "2026-04-08T15:59:57.731000",
+  "state": "Madhya Pradesh",
+  "site": "Barukhodra",
+  "date_of_mixing": "2026-04-08T00:00:00",
+  "location": {
+   "lat": 21.860949,
+   "lng": 74.890638,
+   "alt": 311.6629638671875,
+   "precision": 5.506999969482422,
+   "raw": "21.860949 74.890638 311.6629638671875 5.506999969482422"
+  },
+  "farmer_name": "Lalsingh",
+  "area_acres": 5.0,
+  "mix_batches": 0,
+  "batch_no_raw": "0",
+  "batch_numbers": [],
+  "crop": "Cotton",
+  "phone": "9329112596",
+  "photos": {
+   "farmer": {
+    "filename": "21107-15_48_38.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/719141313/attachments/attLZM9XzJU5WiXseFoTXZum/"
+   },
+   "biochar": {
+    "filename": "21109-15_49_30.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/719141313/attachments/attuCVvLCQe2eAjQfybFRstz/"
+   },
+   "compost": {
+    "filename": "21111-15_49_41.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/719141313/attachments/attuUBmKeLu2YYjiWPHYwW2j/"
+   },
+   "final_mixture": {
+    "filename": "21113-15_49_48.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/719141313/attachments/attVuSNcCnnPntDSwHyjBvtw/"
+   },
+   "consent": {
+    "filename": "20260408_35740PMByGPSMapCamera-15_57_50.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/719141313/attachments/attpuoVxcEJXagn7y47ZCFJR/"
+   }
+  },
+  "kobo_id": null,
+  "kobo_uuid": "086fc0f7-4272-4a2c-bba8-a22a0fa8d4c5",
+  "submission_time": "2026-04-08T10:30:15",
+  "submitted_by": "vvaceRJdtwx4kVYfjrhJJh"
+ },
+ {
+  "start": "2026-04-08T15:59:58.050000",
+  "end": "2026-04-09T14:01:10.278000",
+  "state": "Madhya Pradesh",
+  "site": "Barukhodra",
+  "date_of_mixing": "2026-04-09T00:00:00",
+  "location": {
+   "lat": 21.864909,
+   "lng": 74.883525,
+   "alt": 293.4217529296875,
+   "precision": 6.221000194549561,
+   "raw": "21.864909 74.883525 293.4217529296875 6.2210001945495605"
+  },
+  "farmer_name": "Chhami bai Kalu Singh",
+  "area_acres": 2.0,
+  "mix_batches": 1,
+  "batch_no_raw": "106",
+  "batch_numbers": [
+   106
+  ],
+  "crop": "Cotton",
+  "phone": "8120001160",
+  "photos": {
+   "farmer": {
+    "filename": "21951-13_46_14.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720952927/attachments/attrSDJvw4tBa2PBsPdjV8Ko/"
+   },
+   "biochar": {
+    "filename": "21955-13_59_12.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720952927/attachments/att5J8tCgTAYBavbiW89tBGr/"
+   },
+   "compost": {
+    "filename": "21959-13_59_33.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720952927/attachments/attvRzDqEtTqkzJhbWtJJMfg/"
+   },
+   "final_mixture": {
+    "filename": "21961-14_0_12.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720952927/attachments/attSP252FR2rF2aEQxV78shr/"
+   },
+   "consent": {
+    "filename": "20260409_15756PMByGPSMapCamera-14_0_24.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720952927/attachments/attU7v8NbarwWnm5xHcCotMD/"
+   }
+  },
+  "kobo_id": null,
+  "kobo_uuid": "8bb4694b-5d43-41a2-af15-cee5668f8870",
+  "submission_time": "2026-04-10T07:04:19",
+  "submitted_by": "vvaceRJdtwx4kVYfjrhJJh"
+ },
+ {
+  "start": "2026-04-09T14:02:56.451000",
+  "end": "2026-04-10T12:56:02.069000",
+  "state": "Madhya Pradesh",
+  "site": "Barukhodra",
+  "date_of_mixing": "2026-04-10T00:00:00",
+  "location": {
+   "lat": 21.860595,
+   "lng": 74.89106,
+   "alt": 305.26953125,
+   "precision": 9.187999725341797,
+   "raw": "21.860595 74.89106 305.26953125 9.187999725341797"
+  },
+  "farmer_name": "Rajesh dhema",
+  "area_acres": 2.0,
+  "mix_batches": 1,
+  "batch_no_raw": "101",
+  "batch_numbers": [
+   101
+  ],
+  "crop": "Cotton",
+  "phone": "9516185536",
+  "photos": {
+   "farmer": {
+    "filename": "22944-12_54_32.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attqAGBexzA8riBAbY6JhvF5/"
+   },
+   "biochar": {
+    "filename": "22937-12_55_9.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attAFiMSBLjUGDyTQFz7gu47/"
+   },
+   "compost": {
+    "filename": "22942-12_55_27.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attef6nvLqEmx2ABHE3wq57M/"
+   },
+   "final_mixture": {
+    "filename": "22946-12_55_31.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/att8v8nvbFkrRdvc7hxZE3Po/"
+   },
+   "consent": {
+    "filename": "20260410_123306PMByGPSMapCamera-12_55_51.jpg",
+    "kobo_url": null
+   }
+  },
+  "kobo_id": null,
+  "kobo_uuid": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47",
+  "submission_time": "2026-04-10T07:26:50",
+  "submitted_by": "vvaceRJdtwx4kVYfjrhJJh"
+ },
+ {
+  "start": "2026-04-10T13:39:25.372000",
+  "end": "2026-04-10T13:42:13.719000",
+  "state": "Madhya Pradesh",
+  "site": "Barukhodra",
+  "date_of_mixing": "2026-04-10T00:00:00",
+  "location": {
+   "lat": 21.862517,
+   "lng": 74.892024,
+   "alt": 305.7286987304688,
+   "precision": 8.708999633789062,
+   "raw": "21.862517 74.892024 305.72869873046875 8.708999633789062"
+  },
+  "farmer_name": "Lallu puniya",
+  "area_acres": 3.0,
+  "mix_batches": 1,
+  "batch_no_raw": "102",
+  "batch_numbers": [
+   102
+  ],
+  "crop": "Cotton",
+  "phone": "7725858687",
+  "photos": {
+   "farmer": {
+    "filename": "22994-13_40_24.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/721237949/attachments/attJLqGtFhsSw7jwzw22doTs/"
+   },
+   "biochar": {
+    "filename": "22988-13_41_1.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/721237949/attachments/attQc7Qhyxa24EZCEDRhHAis/"
+   },
+   "compost": {
+    "filename": "22990-13_41_10.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/721237949/attachments/attSfvERXDEE9ijEPazXWW48/"
+   },
+   "final_mixture": {
+    "filename": "23010-13_41_15.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/721237949/attachments/attRDy9H6MkjuvPpUeEpQZq6/"
+   },
+   "consent": {
+    "filename": "20260410_123306PMByGPSMapCamera-13_41_30.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/721237949/attachments/att64svEALHNFb28GrMUqVJR/"
+   }
+  },
+  "kobo_id": null,
+  "kobo_uuid": "5c4f595c-739c-4e83-af0d-2ca7c232a5e2",
+  "submission_time": "2026-04-10T11:38:37",
+  "submitted_by": "vvaceRJdtwx4kVYfjrhJJh"
+ }
+]

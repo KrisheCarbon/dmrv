@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessWebPortal } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
@@ -14,7 +14,7 @@ export function seesEveryFarm(role: string): boolean {
  * belongs to the whole cluster.
  */
 export async function assignedFieldClusterIds(
-  supabase: SupabaseClient,
+  db: DatabaseClient,
   user: AuthenticatedUser,
 ): Promise<string[]> {
   const isSupervisor = user.role === 'supervisor';
@@ -23,7 +23,7 @@ export async function assignedFieldClusterIds(
 
   const table = isSupervisor ? 'cluster_supervisors' : 'cluster_climapreneurs';
   const column = isSupervisor ? 'supervisor_id' : 'climapreneur_id';
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from(table)
     .select('cluster_id')
     .eq(column, user.id);
@@ -48,7 +48,7 @@ export async function assignedFieldClusterIds(
  * Null means this role already sees the whole company.
  */
 export async function clusterPeerIds(
-  supabase: SupabaseClient,
+  db: DatabaseClient,
   user: AuthenticatedUser,
 ): Promise<string[] | null> {
   if (
@@ -59,15 +59,15 @@ export async function clusterPeerIds(
     return null;
   }
 
-  const clusterIds = await assignedFieldClusterIds(supabase, user);
+  const clusterIds = await assignedFieldClusterIds(db, user);
   if (clusterIds.length === 0) return [user.id];
 
   const [supervisors, climapreneurs] = await Promise.all([
-    supabase
+    db
       .from('cluster_supervisors')
       .select('supervisor_id')
       .in('cluster_id', clusterIds),
-    supabase
+    db
       .from('cluster_climapreneurs')
       .select('climapreneur_id')
       .in('cluster_id', clusterIds),

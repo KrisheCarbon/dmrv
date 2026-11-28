@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   isDmrvViewer,
@@ -24,10 +24,12 @@ import {
   type FieldPhotoMetadata,
   type GeoPoint,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import { clusterPeerIds } from '../farms/farm-visibility';
+import { biomassVisibilityClauses } from './biomass-visibility';
 
 const COLLECTION_SELECT = `
   id,
@@ -58,7 +60,7 @@ const COLLECTION_SELECT = `
 @Injectable()
 export class BiomassCollectionsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly mobileNetwork: MobileNetworkService,
   ) {}
 
@@ -87,7 +89,7 @@ export class BiomassCollectionsService {
     this.assertMobileAccess(user);
     const totals = new Map<string, number>();
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('biomass_collection_sources')
         .select('farm_field_id, acres')
         .range(from, from + 999);
@@ -107,32 +109,22 @@ export class BiomassCollectionsService {
   }
 
   async listCollections(user: AuthenticatedUser): Promise<BiomassCollectionRecord[]> {
-    let query = this.supabase
-      .from('biomass_collections')
-      .select(COLLECTION_SELECT)
-      .order('loaded_at', { ascending: false });
-
-    if (!this.seesEveryCollection(user)) {
-      this.assertMobileAccess(user);
-      const peers = await clusterPeerIds(this.supabase, user);
-      if (peers) query = query.in('operator_id', peers);
-    }
-
-    const { data, error } = await query;
-    if (error) throw new BadRequestException(error.message);
-    const records = (data ?? []).map((row) => this.mapRow(row));
+    const rows = await this.loadVisibleCollectionRows(user);
+    const records = rows.map((row) => this.mapRow(row));
     await this.attachSources(records);
     await this.attachSiteNames(records);
     return this.withFarmDistances(records);
   }
 
   async getCollection(user: AuthenticatedUser, id: string): Promise<BiomassCollectionRecord> {
-    let query = this.supabase.from('biomass_collections').select(COLLECTION_SELECT).eq('id', id);
+    let query = this.db.from('biomass_collections').select(COLLECTION_SELECT).eq('id', id);
 
     if (!this.seesEveryCollection(user)) {
-      this.assertMobileAccess(user);
-      const peers = await clusterPeerIds(this.supabase, user);
-      if (peers) query = query.in('operator_id', peers);
+      const clauses = biomassVisibilityClauses(
+        ...(await this.fieldVisibility(user)),
+      );
+      if (clauses.length === 0) throw new NotFoundException('Biomass collection not found.');
+      query = query.or(clauses.join(','));
     }
 
     const { data, error } = await query.maybeSingle();
@@ -159,7 +151,7 @@ export class BiomassCollectionsService {
     await this.assertAcresWithinFarms(user, sources);
     const first = sources[0];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biomass_collections')
       .insert({
         operator_id: user.id,
@@ -187,7 +179,7 @@ export class BiomassCollectionsService {
     }
 
     if (sources.length > 0) {
-      const { error: sourceError } = await this.supabase.from('biomass_collection_sources').insert(
+      const { error: sourceError } = await this.db.from('biomass_collection_sources').insert(
         sources.map((source) => ({
           biomass_collection_id: data.id,
           farm_id: source.farm_id,
@@ -201,7 +193,7 @@ export class BiomassCollectionsService {
         })),
       );
       if (sourceError) {
-        await this.supabase.from('biomass_collections').delete().eq('id', data.id);
+        await this.db.from('biomass_collections').delete().eq('id', data.id);
         throw new BadRequestException(sourceError.message);
       }
     }
@@ -369,7 +361,7 @@ export class BiomassCollectionsService {
 
     for (let offset = 0; offset < fieldIds.length; offset += 80) {
       const chunk = fieldIds.slice(offset, offset + 80);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('farm_fields')
         .select('id, boundary_geojson')
         .in('id', chunk);
@@ -455,7 +447,7 @@ export class BiomassCollectionsService {
     const sourcesByCollection = new Map<string, BiomassCollectionSource[]>();
     for (let offset = 0; offset < ids.length; offset += 80) {
       const chunk = ids.slice(offset, offset + 80);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('biomass_collection_sources')
         .select(
           'id, biomass_collection_id, farm_id, farm_name, farm_field_id, field_code, acres, biomass_tonnes, loaded_photo_url, loaded_photo_metadata',
@@ -501,7 +493,7 @@ export class BiomassCollectionsService {
       };
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('producer_sites')
       .select('id, site_name, biochar_producer_id')
       .eq('id', payload.producer_site_id)
@@ -597,7 +589,7 @@ export class BiomassCollectionsService {
     const sites = new Map<string, { name: string | null; producerId: string | null }>();
     for (let offset = 0; offset < siteIds.length; offset += 80) {
       const chunk = siteIds.slice(offset, offset + 80);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('producer_sites')
         .select('id, site_name, biochar_producer_id')
         .in('id', chunk);
@@ -615,7 +607,7 @@ export class BiomassCollectionsService {
     const uniqueProducerIds = [...new Set(producerIds)];
     for (let offset = 0; offset < uniqueProducerIds.length; offset += 80) {
       const chunk = uniqueProducerIds.slice(offset, offset + 80);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('biochar_producers')
         .select('id, name')
         .in('id', chunk);
@@ -638,6 +630,73 @@ export class BiomassCollectionsService {
         record.site_name = null;
       }
     }
+  }
+
+  /**
+   * Admins see every trip. A supervisor assigned to a producer sees every
+   * site of that producer, plus trips from their cluster. Climapreneurs stay
+   * on the cluster.
+   */
+  private async loadVisibleCollectionRows(
+    user: AuthenticatedUser,
+  ): Promise<Record<string, unknown>[]> {
+    if (this.seesEveryCollection(user)) {
+      return this.loadCollectionPages((query) => query);
+    }
+
+    const [peerIds, producerIds] = await this.fieldVisibility(user);
+    const [byOperator, byProducer] = await Promise.all([
+      this.loadCollectionPagesForIds('operator_id', peerIds),
+      this.loadCollectionPagesForIds('producer_id', producerIds),
+    ]);
+    const byId = new Map<string, Record<string, unknown>>();
+    for (const row of [...byOperator, ...byProducer]) {
+      const id = row.id == null ? '' : String(row.id);
+      if (id) byId.set(id, row);
+    }
+    return [...byId.values()].sort((left, right) =>
+      String(right.loaded_at ?? '').localeCompare(String(left.loaded_at ?? '')),
+    );
+  }
+
+  /** Cluster peers, and — for a supervisor — every producer they are assigned to. */
+  private async fieldVisibility(
+    user: AuthenticatedUser,
+  ): Promise<[string[], string[]]> {
+    this.assertMobileAccess(user);
+    const peers = (await clusterPeerIds(this.db, user)) ?? [];
+    if (user.role !== 'supervisor') return [peers, []];
+    const producerIds = (await this.mobileNetwork.producerIdsForUser(user)) ?? [];
+    return [peers, producerIds];
+  }
+
+  private async loadCollectionPagesForIds(
+    column: 'operator_id' | 'producer_id',
+    ids: string[],
+  ): Promise<Record<string, unknown>[]> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const rows: Record<string, unknown>[] = [];
+    for (let offset = 0; offset < unique.length; offset += 80) {
+      const chunk = unique.slice(offset, offset + 80);
+      rows.push(
+        ...(await this.loadCollectionPages((query) => query.in(column, chunk))),
+      );
+    }
+    return rows;
+  }
+
+  private loadCollectionPages(
+    restrict: (query: ReturnType<DatabaseClient['from']>) => ReturnType<DatabaseClient['from']>,
+  ): Promise<Record<string, unknown>[]> {
+    return fetchAllPages<Record<string, unknown>>((from, to) =>
+      restrict(
+        this.db
+          .from('biomass_collections')
+          .select(COLLECTION_SELECT)
+          .order('loaded_at', { ascending: false })
+          .range(from, to),
+      ),
+    );
   }
 
   private seesEveryCollection(user: AuthenticatedUser) {

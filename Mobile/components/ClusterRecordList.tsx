@@ -1,21 +1,23 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors, fonts, radius, spacing } from "../constants/theme";
+import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import type { ClusterRecordCard } from "../services/clusterRecords";
 
-/** Submitted work from other people in the same cluster. View only. */
+/** Submitted work from other people this user can see. View only. */
 export default function ClusterRecordList({
   title,
+  note = "Visible to this cluster. Submitted entries cannot be edited.",
   rows,
 }: {
   title: string;
+  note?: string;
   rows: ClusterRecordCard[];
 }) {
   if (rows.length === 0) return null;
   return (
     <View style={styles.wrap}>
       <Text style={styles.heading}>{title}</Text>
-      <Text style={styles.note}>Visible to this cluster. Submitted entries cannot be edited.</Text>
+      <Text style={styles.note}>{note}</Text>
       {rows.map((row) => (
         <View key={row.id} style={styles.card}>
           <Text style={styles.title}>{row.title}</Text>
@@ -34,12 +36,12 @@ const styles = StyleSheet.create({
   heading: {
     fontFamily: fonts.medium,
     color: colors.brunswick,
-    fontSize: 16,
+    fontSize: typeScale.body,
   },
   note: {
     fontFamily: fonts.regular,
     color: colors.textSecondary,
-    fontSize: 13,
+    fontSize: typeScale.label,
   },
   card: {
     backgroundColor: colors.white,
@@ -47,16 +49,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
-    gap: 4,
+    gap: spacing.xs,
   },
   title: {
     fontFamily: fonts.medium,
     color: colors.text,
-    fontSize: 15,
+    fontSize: typeScale.bodySmall,
   },
   subtitle: {
     fontFamily: fonts.regular,
     color: colors.textSecondary,
-    fontSize: 13,
+    fontSize: typeScale.label,
   },
 });

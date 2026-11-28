@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessNetwork,
@@ -18,8 +18,8 @@ import {
   type Farmer,
   type PagedResult,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   assignedFieldClusterIds,
@@ -109,13 +109,13 @@ const FARM_FILTER_COLUMNS: Record<FarmFilterKey, string> = {
 @Injectable()
 export class FarmsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   async findAll(user: AuthenticatedUser): Promise<Farmer[]> {
     if (isDmrvViewer(user.role)) {
       const rows = await fetchAllPages<Farmer>((from, to) =>
-        this.supabase
+        this.db
           .from('farms')
           .select(FARM_SELECT)
           .order('created_at', { ascending: false })
@@ -129,11 +129,11 @@ export class FarmsService {
       ? ''
       : farmVisibilityFilter(
           user.id,
-          await assignedFieldClusterIds(this.supabase, user),
+          await assignedFieldClusterIds(this.db, user),
         );
 
     const rows = await fetchAllPages<Farmer>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farms')
         .select(FARM_SELECT)
         .order('created_at', { ascending: false })
@@ -172,7 +172,7 @@ export class FarmsService {
     const sortColumn = FARM_SORT_COLUMNS[sortKey] ?? 'created_at';
     const ascending = query.dir === 'asc';
 
-    let request = this.supabase
+    let request = this.db
       .from('farmer_list_rows')
       .select(FARM_LIST_SELECT, { count: 'exact' })
       .order(sortColumn, { ascending, nullsFirst: false })
@@ -183,7 +183,7 @@ export class FarmsService {
       request = request.or(
         farmVisibilityFilter(
           user.id,
-          await assignedFieldClusterIds(this.supabase, user),
+          await assignedFieldClusterIds(this.db, user),
         ),
       );
     }
@@ -239,7 +239,7 @@ export class FarmsService {
   }
 
   async findById(user: AuthenticatedUser, id: string): Promise<Farmer> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farms')
       .select(FARM_SELECT)
       .eq('id', id)
@@ -276,7 +276,7 @@ export class FarmsService {
     await this.assertRainbowFarmer(payload, location.cluster_id);
     const mobile = await this.uniqueMobile(payload.mobile_number);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farms')
       .insert({
         ...payload,
@@ -318,7 +318,7 @@ export class FarmsService {
         ? null
         : await this.uniqueMobile(payload.mobile_number, id);
 
-    const { data: current, error: readError } = await this.supabase
+    const { data: current, error: readError } = await this.db
       .from('farms')
       .select('*')
       .eq('id', id)
@@ -339,7 +339,7 @@ export class FarmsService {
     if (history) patch.edit_history = history;
 
     const { data, error } = await writeKeepingEnteredValues(patch, (body) =>
-      this.supabase.from('farms').update(body).eq('id', id).select(FARM_SELECT).single(),
+      this.db.from('farms').update(body).eq('id', id).select(FARM_SELECT).single(),
     );
 
     if (error) {
@@ -359,7 +359,7 @@ export class FarmsService {
     }
 
     await this.findById(user, id);
-    const { error } = await this.supabase.from('farms').delete().eq('id', id);
+    const { error } = await this.db.from('farms').delete().eq('id', id);
 
     if (error) {
       throw new BadRequestException(error.message);
@@ -372,7 +372,7 @@ export class FarmsService {
     const tail = mobile.slice(5);
     // Older rows may hold "+91…", "0…" or a spaced number; match the last
     // ten digits loosely, then compare exactly after normalizing.
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farms')
       .select('id, farmer_name, farmer_code, village, mobile_number')
       .or(
@@ -443,7 +443,7 @@ export class FarmsService {
     if (farm.created_by === user.id || farm.assigned_to === user.id) return true;
     const clusterId = farm.cluster_id ?? farm.cluster?.id ?? null;
     if (!clusterId) return false;
-    const clusters = await assignedFieldClusterIds(this.supabase, user);
+    const clusters = await assignedFieldClusterIds(this.db, user);
     return clusters.includes(clusterId);
   }
 
@@ -509,7 +509,7 @@ export class FarmsService {
       };
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('cluster_villages')
       .select('id, cluster_id, village_name, mandal, district, state')
       .eq('id', villageId)
@@ -537,7 +537,7 @@ export class FarmsService {
     clusterId: string | null,
   ) {
     if (!clusterId) return;
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producer_clusters')
       .select('biochar_producers(registry)')
       .eq('cluster_id', clusterId);
@@ -574,7 +574,7 @@ export class FarmsService {
 
     const table = isSupervisor ? 'cluster_supervisors' : 'cluster_climapreneurs';
     const column = isSupervisor ? 'supervisor_id' : 'climapreneur_id';
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from(table)
       .select('cluster_id')
       .eq('cluster_id', clusterId)

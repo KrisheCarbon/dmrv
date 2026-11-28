@@ -4,9 +4,9 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import type { DatabaseClient } from '@krishecarbon/shared';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import type {
   FieldActivityCluster,
@@ -173,7 +173,7 @@ function byActivity(a: FieldActivityPerson, b: FieldActivityPerson): number {
 @Injectable()
 export class FieldActivityService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   async getStats(
@@ -202,35 +202,35 @@ export class FieldActivityService {
     const [users, supervisorLinks, climapreneurLinks, clusterRows, farms, fields, farmedFarmerIds, consents, soilTests, soilReports] =
       await Promise.all([
         fetchAllPages<UserRow>((pageFrom, pageTo) =>
-          this.supabase
+          this.db
             .from('users')
             .select('id, full_name, first_name, last_name, role, status')
             .order('id', { ascending: true })
             .range(pageFrom, pageTo),
         ),
         fetchAllPages<LinkRow>((pageFrom, pageTo) =>
-          this.supabase
+          this.db
             .from('cluster_supervisors')
             .select('cluster_id, supervisor_id')
             .order('cluster_id', { ascending: true })
             .range(pageFrom, pageTo),
         ),
         fetchAllPages<LinkRow>((pageFrom, pageTo) =>
-          this.supabase
+          this.db
             .from('cluster_climapreneurs')
             .select('cluster_id, climapreneur_id')
             .order('cluster_id', { ascending: true })
             .range(pageFrom, pageTo),
         ),
         fetchAllPages<ClusterRow>((pageFrom, pageTo) =>
-          this.supabase
+          this.db
             .from('clusters')
             .select('id, name')
             .order('id', { ascending: true })
             .range(pageFrom, pageTo),
         ),
         fetchAllPages<FarmRow>((pageFrom, pageTo) => {
-          let query = this.supabase
+          let query = this.db
             .from('farms')
             .select('id, farmer_name, village, cluster_id, created_by, created_at')
             .order('created_at', { ascending: true })
@@ -240,7 +240,7 @@ export class FieldActivityService {
           return query.range(pageFrom, pageTo);
         }),
         fetchAllPages<FieldRow>((pageFrom, pageTo) => {
-          let query = this.supabase
+          let query = this.db
             .from('farm_fields')
             .select(
               'id, field_code, status, created_by, created_at, farm:farms(farmer_name, village, cluster_id)',
@@ -252,14 +252,14 @@ export class FieldActivityService {
           return query.range(pageFrom, pageTo);
         }),
         fetchAllPages<{ farm_id: string; status: string | null }>((pageFrom, pageTo) =>
-          this.supabase
+          this.db
             .from('farm_fields')
             .select('id, farm_id, status')
             .order('id', { ascending: true })
             .range(pageFrom, pageTo),
         ),
         fetchAllPages<LinkedRow>((pageFrom, pageTo) => {
-          let query = this.supabase
+          let query = this.db
             .from('farmer_consents')
             .select('id, created_by, created_at, farm:farms(farmer_name, village, cluster_id)')
             .order('created_at', { ascending: true })
@@ -269,7 +269,7 @@ export class FieldActivityService {
           return query.range(pageFrom, pageTo);
         }),
         fetchAllPages<LinkedRow>((pageFrom, pageTo) => {
-          let query = this.supabase
+          let query = this.db
             .from('soil_tests')
             .select('id, created_by, created_at, farm:farms(farmer_name, village, cluster_id)')
             .order('created_at', { ascending: true })
@@ -279,7 +279,7 @@ export class FieldActivityService {
           return query.range(pageFrom, pageTo);
         }),
         fetchAllPages<LinkedRow>((pageFrom, pageTo) => {
-          let query = this.supabase
+          let query = this.db
             .from('soil_reports')
             .select('id, created_by, created_at, farm:farms(farmer_name, village, cluster_id)')
             .order('created_at', { ascending: true })

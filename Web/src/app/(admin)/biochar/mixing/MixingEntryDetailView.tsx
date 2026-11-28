@@ -66,6 +66,14 @@ export default function MixingEntryDetailView({
             )}
           </DetailRow>
           <DetailRow label="Location">{formatLocation(data)}</DetailRow>
+          {data.bag_code ? <DetailRow label="Bag code">{data.bag_code}</DetailRow> : null}
+          {data.biochar_kg != null ? (
+            <DetailRow label="Biochar delivered">{data.biochar_kg} kg</DetailRow>
+          ) : null}
+          {data.buyer_name ? <DetailRow label="Buyer">{data.buyer_name}</DetailRow> : null}
+          {data.production_batch_code ? (
+            <DetailRow label="Production batch">{data.production_batch_code}</DetailRow>
+          ) : null}
           {!canReview ? (
             <DetailRow label="Status">
               <StatusBadge

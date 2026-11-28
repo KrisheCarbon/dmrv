@@ -1,0 +1,130 @@
+import {
+  assessRainbowCredits,
+  temperatureCreditFlag,
+  type RainbowCreditDelivery,
+  type RainbowCreditRun,
+  type RainbowYearFactors,
+} from '@krishecarbon/shared';
+
+const run: RainbowCreditRun = {
+  id: 'run-1',
+  feedstockId: 'cotton',
+  feedstockName: 'Cotton',
+  batchNumber: 'K-1',
+  feedstockKg: 1000,
+  yieldPercent: 20,
+  producedAt: '2026-06-01T00:00:00.000Z',
+  organicCarbonPercent: 70,
+  hcorg: 0.3,
+};
+
+const delivery: RainbowCreditDelivery = {
+  mixingEntryId: 'mix-1',
+  farmName: 'North farm',
+  appliedAt: '2026-07-01T00:00:00.000Z',
+  latitude: 17.4,
+  longitude: 78.1,
+  soilTempC: 25,
+  runIds: ['run-1'],
+};
+
+function year(partial: Partial<RainbowYearFactors> = {}): RainbowYearFactors {
+  return {
+    feedstockId: 'cotton',
+    year: 2026,
+    pollutantRecorded: true,
+    methaneSamples: [
+      { kontikkiId: 'kiln-a', kgCh4PerKgBiochar: 0.001 },
+      { kontikkiId: 'kiln-b', kgCh4PerKgBiochar: 0.002 },
+      { kontikkiId: 'kiln-c', kgCh4PerKgBiochar: 0.003 },
+    ],
+    biomassLeftOnSoil: false,
+    sequestrationRate: null,
+    biomassCarbonFraction: null,
+    transportTco2e: 0,
+    kilnSteelTco2e: 0,
+    processingTco2e: 0,
+    ...partial,
+  };
+}
+
+describe('assessRainbowCredits', () => {
+  it('leaves the estimate empty when a required input is missing', () => {
+    const [line] = assessRainbowCredits({
+      runs: [run],
+      deliveries: [{ ...delivery, soilTempC: null }],
+      years: [year()],
+    });
+
+    expect(line.status).toBe('blocked');
+    expect(line.issuableTco2e).toBeNull();
+    expect(line.reasons.join(' ')).toContain('Soil temperature');
+  });
+
+  it('calculates an internal estimate when every input is present', () => {
+    const [line] = assessRainbowCredits({
+      runs: [run],
+      deliveries: [delivery],
+      years: [year()],
+    });
+
+    expect(line.status).toBe('issuable');
+    expect(line.issuableTco2e).toBeGreaterThan(0);
+    expect(line.dryBiocharTonnes).toBe(0.2);
+    expect(line.reasons).toEqual([]);
+  });
+
+  it('blocks the year when methane is not on three kilns', () => {
+    const [line] = assessRainbowCredits({
+      runs: [run],
+      deliveries: [delivery],
+      years: [
+        year({
+          methaneSamples: [
+            { kontikkiId: 'kiln-a', kgCh4PerKgBiochar: 0.001 },
+            { kontikkiId: 'kiln-a', kgCh4PerKgBiochar: 0.002 },
+            { kontikkiId: 'kiln-a', kgCh4PerKgBiochar: 0.003 },
+          ],
+        }),
+      ],
+    });
+
+    expect(line.status).toBe('blocked');
+    expect(line.issuableTco2e).toBeNull();
+    expect(line.reasons.join(' ')).toContain('three kilns');
+  });
+
+  it('blocks a run whose kiln temperature dropped below 350°C', () => {
+    const [line] = assessRainbowCredits({
+      runs: [{ ...run, temperatureFlagged: true }],
+      deliveries: [delivery],
+      years: [year()],
+    });
+
+    expect(line.status).toBe('blocked');
+    expect(line.issuableTco2e).toBeNull();
+    expect(line.reasons.join(' ')).toContain('350');
+    expect(line.reasons.join(' ')).toContain('cannot be submitted for credit');
+  });
+});
+
+describe('temperatureCreditFlag', () => {
+  it('flags a sensor window that fell below 350°C', () => {
+    const flag = temperatureCreditFlag([
+      { stayed_at_or_above_350: true, lowest_c: 410 },
+      { stayed_at_or_above_350: false, lowest_c: 349.6 },
+    ]);
+
+    expect(flag.flagged).toBe(true);
+    expect(flag.lowest_c).toBe(349.6);
+    expect(flag.message).toContain('349.6°C');
+    expect(flag.message).toContain('cannot be submitted for credit');
+  });
+
+  it('leaves a run unmarked when sensor data has not arrived', () => {
+    expect(temperatureCreditFlag([]).flagged).toBe(false);
+    expect(
+      temperatureCreditFlag([{ stayed_at_or_above_350: null, lowest_c: null }]).flagged,
+    ).toBe(false);
+  });
+});

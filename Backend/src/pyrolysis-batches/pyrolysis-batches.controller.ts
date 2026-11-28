@@ -5,11 +5,11 @@ import type {
 } from '@krishecarbon/shared';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { PyrolysisBatchesService } from './pyrolysis-batches.service';
 
 @Controller('pyrolysis-batches')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class PyrolysisBatchesController {
   constructor(private readonly pyrolysisBatchesService: PyrolysisBatchesService) {}
 

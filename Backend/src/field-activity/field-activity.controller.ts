@@ -1,11 +1,11 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { FieldActivityService } from './field-activity.service';
 
 @Controller('mobile-stats')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class FieldActivityController {
   constructor(private readonly fieldActivity: FieldActivityService) {}
 

@@ -53,7 +53,7 @@ function getCandidateBackendUrls(): string[] {
 
   if (!__DEV__) {
     const remote = fromConfig.filter(
-      (url) => !isLocalBackendUrl(url) && !/onrender\.com/i.test(url),
+      (url) => !isLocalBackendUrl(url),
     );
     return [...new Set(remote.length > 0 ? remote : [PRODUCTION_BACKEND_URL])];
   }

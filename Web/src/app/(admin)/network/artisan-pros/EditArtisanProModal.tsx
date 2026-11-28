@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { browserData } from "@/lib/awsDataBrowser";
 import LocationPicker from "@/components/maps/Locationpicker";
 import type { ArtisanProDetail, LocationValue, ModalCallbacks } from "@/types";
 import type { ArtisanProVillage } from "@/types/entities";
@@ -133,7 +133,8 @@ export default function EditArtisanProModal({ data, onClose, onSuccess }: EditAr
     })),
     };
 
-    const { error } = await supabase.rpc(
+    const db = await browserData();
+    const { error } = await db.rpc(
       "update_artisan_pro_full",
       { payload }
     );

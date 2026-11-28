@@ -1,11 +1,11 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { TrainingSessionsService } from './training-sessions.service';
 
 @Controller('training-sessions')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class TrainingSessionsController {
   constructor(private readonly sessions: TrainingSessionsService) {}
 

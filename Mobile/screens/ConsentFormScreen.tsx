@@ -49,6 +49,7 @@ function consentPhotos(value: unknown): ConsentPhotoDraft[] {
         latitude: typeof photo.latitude === "number" ? photo.latitude : null,
         longitude: typeof photo.longitude === "number" ? photo.longitude : null,
         captured_at: typeof photo.captured_at === "string" ? photo.captured_at : null,
+        sha256: typeof photo.sha256 === "string" ? photo.sha256 : null,
       },
     ];
   });
@@ -112,6 +113,7 @@ export default function ConsentFormScreen({ route, navigation }) {
               latitude: captured.metadata.latitude,
               longitude: captured.metadata.longitude,
               captured_at: captured.metadata.captured_at,
+              sha256: captured.metadata.sha256 ?? null,
             },
           ],
         };
@@ -169,6 +171,7 @@ export default function ConsentFormScreen({ route, navigation }) {
           latitude: photo.latitude,
           longitude: photo.longitude,
           captured_at: photo.captured_at,
+          sha256: photo.sha256 ?? null,
         })),
         consentStatus: "active",
       });

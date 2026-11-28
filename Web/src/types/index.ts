@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReactNode } from "react";
 
 import type { UserRole } from "@krishecarbon/shared";
@@ -84,8 +83,6 @@ export interface KeyValueItem extends Record<string, unknown> {
   label: string;
   value: ReactNode;
 }
-
-export type AppSupabaseClient = SupabaseClient;
 
 export interface SignupCheckResult {
   allowed: boolean;

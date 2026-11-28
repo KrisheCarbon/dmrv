@@ -324,7 +324,13 @@ export default function BiomassCollectionDashboardScreen({ navigation }) {
               </View>
             )
           }
-          ListFooterComponent={<ClusterRecordList title="In this cluster" rows={clusterRows} />}
+          ListFooterComponent={
+            <ClusterRecordList
+              title="Other trips at your production sites"
+              note="Includes every site on the producers assigned to you. Submitted entries cannot be edited."
+              rows={clusterRows}
+            />
+          }
           renderItem={({ item }) =>
             biomassIsUnfinished(item) ? (
               <DraftEntryCard

@@ -23,7 +23,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 
 GRANT web_anon TO krishecarbon;
 
--- Migration 065 creates auth.uid() when this database is not Supabase.
+-- Migration 065 creates auth.uid() when the database does not have it yet.
 -- Apply that migration first when the function is not here yet.
 DO $$
 BEGIN

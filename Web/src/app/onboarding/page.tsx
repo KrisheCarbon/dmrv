@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { supabase } from "@/lib/supabase";
+import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { useRouter } from "next/navigation";
 import { completeOnboarding } from "./actions";
 
@@ -10,23 +10,17 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState("loading");
   const [userId, setUserId] = useState<string | null>(null);
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     async function init() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (session) {
-        setUserId(session.user.id);
+      const profile = await fetchOwnProfile<{ id: string }>();
+      if (profile?.id) {
+        setUserId(profile.id);
         setStep("setup");
         return;
       }
-
       setStep("invalid");
     }
 
@@ -34,24 +28,16 @@ export default function OnboardingPage() {
   }, []);
 
   async function handleSetup() {
-    setError("");
-
-    if (!password || password.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-    if (password !== confirm) {
-      setError("Passwords don't match");
+    if (!userId) {
+      setError("Sign in again, then finish setup.");
       return;
     }
 
     setLoading(true);
+    setError("");
 
     try {
-      const { error: pwError } = await supabase.auth.updateUser({ password });
-      if (pwError) throw pwError;
-
-      await completeOnboarding({ userId: userId! });
+      await completeOnboarding({ userId });
       setStep("done");
       setTimeout(() => router.replace("/"), 1500);
     } catch (err) {
@@ -73,13 +59,13 @@ export default function OnboardingPage() {
     return (
       <Shell>
         <p className="text-sm text-red-600 text-center">
-          Please sign up first to set up your account.
+          Sign in first to finish setting up your account.
         </p>
         <a
-          href="/signup"
+          href="/auth"
           className="block text-center text-sm text-gray-900 font-medium mt-4 hover:underline"
         >
-          Go to signup →
+          Go to sign in
         </a>
       </Shell>
     );
@@ -98,36 +84,12 @@ export default function OnboardingPage() {
   return (
     <Shell>
       <h2 className="text-lg font-semibold text-gray-900 text-center">
-        Create your password
+        Finish setup
       </h2>
       <p className="text-sm text-gray-500 text-center mt-1 mb-6">
-        Almost done. Choose a password for your account.
+        You&apos;re signed in. Finish setup to open the portal. To choose a new
+        password, use Forgot password on the sign-in page.
       </p>
-
-      <div className="space-y-3">
-        <div>
-          <label className="text-sm text-gray-600 block mb-1">Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Min. 8 characters"
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-          />
-        </div>
-        <div>
-          <label className="text-sm text-gray-600 block mb-1">
-            Confirm password
-          </label>
-          <input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Repeat password"
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900"
-          />
-        </div>
-      </div>
 
       {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
 

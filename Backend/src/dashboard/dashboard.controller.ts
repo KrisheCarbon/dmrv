@@ -1,15 +1,15 @@
 import { Controller, ForbiddenException, Get, Inject, UseGuards } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessWebPortal } from '@krishecarbon/shared';
 import { AuthUser } from '../auth/auth-user.decorator';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 
 @Controller('dashboard')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class DashboardController {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
   @Get('counts')
   async counts(@AuthUser() user: AuthenticatedUser) {
@@ -50,7 +50,7 @@ export class DashboardController {
   }
 
   private async count(table: string, column?: string, value?: string): Promise<number> {
-    let query = this.supabase.from(table).select('*', { count: 'exact', head: true });
+    let query = this.db.from(table).select('*', { count: 'exact', head: true });
     if (column && value) query = query.eq(column, value);
     const { count, error } = await query;
     if (error) return 0;

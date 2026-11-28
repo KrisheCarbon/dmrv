@@ -1,4 +1,4 @@
-/** Shared Supabase select fragments for kontikki pages. */
+/** Shared select fragments for kontikki pages. */
 
 export const KONTIKKI_OPERATORS_SELECT = `
   kontikki_operators (

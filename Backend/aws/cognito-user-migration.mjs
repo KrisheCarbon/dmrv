@@ -2,8 +2,8 @@
  * Cognito User Migration trigger.
  *
  * Cognito calls this the first time a person signs in and is not in the pool
- * yet. The password they type is checked against the bcrypt hash from the
- * Supabase backup. On a match, Cognito stores its own hash and keeps
+ * yet. The password they type is checked against the exported bcrypt hash.
+ * On a match, Cognito stores its own hash and keeps
  * public.users.id in custom:legacy_id.
  *
  * Deploy this file together with password-hashes.json and node_modules/bcryptjs.

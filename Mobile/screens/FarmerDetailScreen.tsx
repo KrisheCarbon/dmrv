@@ -250,7 +250,14 @@ export default function FarmerDetailScreen({ route, navigation }) {
                 <DetailRow
                   key={`${crop.crop_name}-${index}`}
                   label={`Major crop ${index + 1}`}
-                  value={`${crop.crop_name} · ${crop.crop_area} ac · sow ${crop.sowing_date || "—"} · harvest ${crop.harvest_date || "—"}`}
+                  value={[
+                    crop.crop_name,
+                    `${crop.crop_area} ac`,
+                    crop.sowing_date ? `sow ${crop.sowing_date}` : null,
+                    crop.harvest_date ? `harvest ${crop.harvest_date}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 />
               ))
             : null}

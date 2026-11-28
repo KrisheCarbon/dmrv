@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { browserData } from "@/lib/awsDataBrowser";
 import LocationPicker from "@/components/maps/Locationpicker";
 import type { LocationValue, ModalCallbacks, VillageLocationValue } from "@/types";
 
@@ -79,7 +79,8 @@ export default function AddArtisanProModal({ onClose, onSuccess }: ModalCallback
       villages: form.villages.filter(Boolean)
     };
 
-    const { error } = await supabase.rpc(
+    const db = await browserData();
+    const { error } = await db.rpc(
       "create_artisan_pro_with_details",
       { payload }
     );

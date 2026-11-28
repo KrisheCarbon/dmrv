@@ -1,0 +1,38 @@
+[
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attqAGBexzA8riBAbY6JhvF5/",
+  "filename": "22944-12_54_32.jpg",
+  "bucket": "mixing",
+  "path": "entries/ed8b2c90-76b9-5f5b-9edb-6913a1e25575/farmer.jpg",
+  "ref": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47.farmer",
+  "stage": "download",
+  "error": "kobo 404"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/att8v8nvbFkrRdvc7hxZE3Po/",
+  "filename": "22946-12_55_31.jpg",
+  "bucket": "mixing",
+  "path": "entries/ed8b2c90-76b9-5f5b-9edb-6913a1e25575/mixing.jpg",
+  "ref": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47.final_mixture",
+  "stage": "download",
+  "error": "kobo 404"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attAFiMSBLjUGDyTQFz7gu47/",
+  "filename": "22937-12_55_9.jpg",
+  "bucket": "mixing",
+  "path": "entries/ed8b2c90-76b9-5f5b-9edb-6913a1e25575/biochar.jpg",
+  "ref": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47.biochar",
+  "stage": "download",
+  "error": "kobo 404"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/adrYo5ukFGcVuL5Pg6HFpb/data/720981264/attachments/attef6nvLqEmx2ABHE3wq57M/",
+  "filename": "22942-12_55_27.jpg",
+  "bucket": "mixing",
+  "path": "entries/ed8b2c90-76b9-5f5b-9edb-6913a1e25575/substrate.jpg",
+  "ref": "a223c0e1-2a58-41b1-8b35-bdb70aa49c47.compost",
+  "stage": "download",
+  "error": "kobo 404"
+ }
+]

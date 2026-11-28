@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { browserData } from "@/lib/awsDataBrowser";
 import VillageMapPicker from "@/components/maps/Villagepicker";
 import type { ModalCallbacks, VillageLocationValue } from "@/types";
 
@@ -111,18 +111,6 @@ export default function AddClusterModal({ onClose, onSuccess }: ModalCallbacks) 
     setError(null);
 
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) throw new Error("Not authenticated");
-
-      const { data: profile } = await supabase
-        .from("users")
-        .select("name, role")
-        .eq("id", user.id)
-        .single();
-
       const payload = {
         clusterName: form.clusterName,
         villages: form.villages.map((v) => ({
@@ -145,7 +133,8 @@ export default function AddClusterModal({ onClose, onSuccess }: ModalCallbacks) 
 
       };
 
-      const { data, error } = await supabase.rpc(
+      const db = await browserData();
+      const { error } = await db.rpc(
         "create_cluster_with_villages_and_crops",
         { payload }
       );

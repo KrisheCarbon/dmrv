@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { RainbowRecordsService, type LabPayload } from '../verification-reports/rainbow-records.service';
 import {
   FeedstocksService,
@@ -20,7 +20,7 @@ import {
 } from './feedstocks.service';
 
 @Controller('feedstocks')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class FeedstocksController {
   constructor(
     private readonly feedstocksService: FeedstocksService,

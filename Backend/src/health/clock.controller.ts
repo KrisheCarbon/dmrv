@@ -1,8 +1,8 @@
 import { Body, Controller, Inject, Post, Req, UseGuards } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import type { DatabaseClient } from '@krishecarbon/shared';
+import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 
 const SKEW_LIMIT_MS = 3 * 60 * 1000;
 
@@ -21,9 +21,9 @@ function timeOrNull(value: unknown): string | null {
 }
 
 @Controller('clock')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class ClockController {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
   @Post('checks')
   async record(
@@ -55,7 +55,7 @@ export class ClockController {
           ? 'Phone reported a clock change after the trusted clock was started.'
           : null;
 
-    const { error } = await this.supabase.from('device_clock_checks').insert({
+    const { error } = await this.db.from('device_clock_checks').insert({
       user_id: req.authUser.id,
       device_time: deviceTime,
       gnss_time: gnssTime,

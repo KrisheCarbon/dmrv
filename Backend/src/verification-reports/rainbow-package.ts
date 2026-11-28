@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RainbowCreditLine } from '@krishecarbon/shared';
+import { RAINBOW_NOT_CERTIFIED_NOTICE, type RainbowCreditLine } from '@krishecarbon/shared';
 import { textPdf } from './pdf';
 import { buildXlsx, type CellValue } from './xlsx';
 import { zipFiles, type ZipEntry } from './zip';
@@ -98,6 +98,7 @@ export function buildRainbowPackage(input: {
   const summary = [
     `Report ${reportId}`,
     'Standard: Rainbow distributed open-kiln biochar, 100-year pathway',
+    RAINBOW_NOT_CERTIFIED_NOTICE,
     `Issuable rows: ${issuable.length}`,
     `Blocked rows: ${blocked.length}`,
     `Issuable removal RCCs: ${issued.toFixed(4)} tCO2e`,

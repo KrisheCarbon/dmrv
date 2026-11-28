@@ -5,9 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessNetwork, canAccessWebPortal } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export interface TrainingSupervisorOption {
@@ -90,7 +90,7 @@ const TRAINING_SELECT = `
 @Injectable()
 export class TrainingsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private normalizeTrainingRecord(row: Record<string, unknown>): TrainingRecord {
@@ -128,7 +128,7 @@ export class TrainingsService {
   async findAll(user: AuthenticatedUser): Promise<TrainingRecord[]> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_records')
       .select(TRAINING_SELECT)
       .order('created_at', { ascending: false });
@@ -145,7 +145,7 @@ export class TrainingsService {
   async findById(user: AuthenticatedUser, id: string): Promise<TrainingRecord> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_records')
       .select(TRAINING_SELECT)
       .eq('id', id)
@@ -166,16 +166,16 @@ export class TrainingsService {
     this.assertCanView(user);
 
     const [supervisorsResult, producersResult, sitesResult] = await Promise.all([
-      this.supabase
+      this.db
         .from('users')
         .select('id, full_name')
         .eq('role', 'supervisor')
         .order('full_name', { ascending: true }),
-      this.supabase
+      this.db
         .from('biochar_producers')
         .select('id, name')
         .order('name', { ascending: true }),
-      this.supabase
+      this.db
         .from('producer_sites')
         .select('id, site_name, biochar_producer_id, biochar_producers(name)')
         .order('site_name', { ascending: true }),
@@ -250,7 +250,7 @@ export class TrainingsService {
       insertRow.id = payload.id.trim();
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_records')
       .insert(insertRow)
       .select(TRAINING_SELECT)
@@ -300,7 +300,7 @@ export class TrainingsService {
       return this.findById(user, id);
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_records')
       .update(updates)
       .eq('id', id)
@@ -318,7 +318,7 @@ export class TrainingsService {
     this.assertCanManage(user);
     await this.ensureExists(id);
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('training_records')
       .delete()
       .eq('id', id);
@@ -366,7 +366,7 @@ export class TrainingsService {
   }
 
   private async ensureExists(id: string): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('training_records')
       .select('id')
       .eq('id', id)

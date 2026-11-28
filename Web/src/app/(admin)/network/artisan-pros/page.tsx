@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { browserData } from "@/lib/awsDataBrowser";
 import DataTable from "@/components/table/DataTable";
 import AddArtisanProModal from "./AddArtisanProModal";
 import { useRouter } from "next/navigation";
@@ -15,8 +15,9 @@ export default function ArtisanProsPage() {
 
   async function fetchData() {
     setLoading(true);
+    const db = await browserData();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from("artisan_pros")
       .select(`
         id,
@@ -47,8 +48,9 @@ export default function ArtisanProsPage() {
   useEffect(() => {
     async function fetchDataFromEffect() {
       setLoading(true);
+      const db = await browserData();
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("artisan_pros")
         .select(`
         id,

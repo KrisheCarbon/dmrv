@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   APPLICATION_MEDIA_TYPES,
   applicationAreaAcres,
@@ -29,7 +29,7 @@ import {
   type GeoPoint,
   type SubmitApplicationEntryStatusPayload,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import {
@@ -160,7 +160,7 @@ const AVAILABLE_BATCH_SELECT = `
 @Injectable()
 export class ApplicationEntriesService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly mobileNetworkService: MobileNetworkService,
   ) {}
 
@@ -168,7 +168,7 @@ export class ApplicationEntriesService {
     user: AuthenticatedUser,
   ): Promise<ApplicationEntryRecord[] | ApplicationEntryPortalRecord[]> {
     if (this.seesEveryEntry(user)) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('application_entries')
         .select(ENTRY_PORTAL_SELECT)
         .order('applied_at', { ascending: false });
@@ -178,9 +178,9 @@ export class ApplicationEntriesService {
     }
 
     this.assertMobileAccess(user);
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
 
-    let query = this.supabase
+    let query = this.db
       .from('application_entries')
       .select(ENTRY_PORTAL_SELECT)
       .order('applied_at', { ascending: false });
@@ -196,7 +196,7 @@ export class ApplicationEntriesService {
     id: string,
   ): Promise<ApplicationEntryRecord | ApplicationEntryPortalRecord> {
     if (this.seesEveryEntry(user)) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('application_entries')
         .select(ENTRY_PORTAL_SELECT)
         .eq('id', id)
@@ -210,9 +210,9 @@ export class ApplicationEntriesService {
     }
 
     this.assertMobileAccess(user);
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
 
-    let query = this.supabase
+    let query = this.db
       .from('application_entries')
       .select(ENTRY_PORTAL_SELECT)
       .eq('id', id);
@@ -239,7 +239,7 @@ export class ApplicationEntriesService {
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
     if (allowedKontikkiIds.size === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(AVAILABLE_BATCH_SELECT)
       .eq('pyrolysis_completed', true)
@@ -275,7 +275,7 @@ export class ApplicationEntriesService {
       throw new BadRequestException('Draw the applied area inside the selected farm boundary.');
     }
 
-    const { data: entry, error: entryError } = await this.supabase
+    const { data: entry, error: entryError } = await this.db
       .from('application_entries')
       .insert({
         operator_id: user.id,
@@ -312,22 +312,22 @@ export class ApplicationEntriesService {
       };
     });
 
-    const { error: linkError } = await this.supabase
+    const { error: linkError } = await this.db
       .from('application_pyrolysis_links')
       .insert(linkRows);
 
     if (linkError) {
-      await this.supabase.from('application_entries').delete().eq('id', entry.id);
+      await this.db.from('application_entries').delete().eq('id', entry.id);
       throw new BadRequestException(linkError.message);
     }
 
-    const { error: statusError } = await this.supabase.from('application_entry_status').insert({
+    const { error: statusError } = await this.db.from('application_entry_status').insert({
       entry_id: entry.id,
       status: 'pending_review',
     });
 
     if (statusError) {
-      await this.supabase.from('application_entries').delete().eq('id', entry.id);
+      await this.db.from('application_entries').delete().eq('id', entry.id);
       throw new BadRequestException(statusError.message);
     }
 
@@ -345,7 +345,7 @@ export class ApplicationEntriesService {
 
     const now = new Date().toISOString();
 
-    const { data: entryStatus, error: statusError } = await this.supabase
+    const { data: entryStatus, error: statusError } = await this.db
       .from('application_entry_status')
       .upsert(
         {
@@ -365,7 +365,7 @@ export class ApplicationEntriesService {
 
     const entryStatusId = entryStatus.id as string;
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('application_entry_media_flags')
       .delete()
       .eq('entry_status_id', entryStatusId);
@@ -381,7 +381,7 @@ export class ApplicationEntriesService {
         flagged: true,
       }));
 
-      const { error: insertError } = await this.supabase
+      const { error: insertError } = await this.db
         .from('application_entry_media_flags')
         .insert(flagRows);
 
@@ -447,7 +447,7 @@ export class ApplicationEntriesService {
 
     for (let offset = 0; offset < fieldIds.length; offset += 80) {
       const chunk = fieldIds.slice(offset, offset + 80);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('farm_fields')
         .select('id, boundary_geojson')
         .in('id', chunk);
@@ -516,7 +516,7 @@ export class ApplicationEntriesService {
   ) {
     const uniqueIds = [...new Set(batchIds)];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(
         `
@@ -551,7 +551,7 @@ export class ApplicationEntriesService {
   }
 
   private async fetchLinkMeta(batchIds: string[]) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(
         `

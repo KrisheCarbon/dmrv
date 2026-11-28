@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { ObjectStorageService } from './object-storage.service';
 
 @Controller('storage')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class ObjectStorageController {
   constructor(private readonly storage: ObjectStorageService) {}
 

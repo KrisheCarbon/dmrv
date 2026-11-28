@@ -1,4 +1,4 @@
-/** Each app module has its own Supabase storage bucket for its media/files. */
+/** Each app module has its own storage bucket for its media and files. */
 export const MODULE_STORAGE_BUCKETS = {
   pyrolysis: "pyrolysis",
   mixing: "mixing",

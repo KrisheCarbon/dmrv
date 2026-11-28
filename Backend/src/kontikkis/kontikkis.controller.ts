@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   KontikkisService,
   type CreateKontikkiPayload,
@@ -20,7 +20,7 @@ import {
 } from './kontikkis.service';
 
 @Controller('kontikkis')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class KontikkisController {
   constructor(private readonly kontikkisService: KontikkisService) {}
 

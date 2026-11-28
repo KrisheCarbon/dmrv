@@ -37,9 +37,9 @@ export class CognitoTokenService {
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
 
   /**
-   * Verifies a Cognito ID token. Returns null when this token is not from
-   * the configured pool, so the caller can verify it as a Supabase session.
-   * A Cognito token that fails verification is rejected and not reused.
+   * Verifies a Cognito ID token. Returns null when Cognito is not configured
+   * or this token is not from the configured pool. A Cognito token that fails
+   * verification is rejected and not reused.
    */
   async verify(token: string): Promise<VerifiedIdentity | null> {
     const pool = this.pool();

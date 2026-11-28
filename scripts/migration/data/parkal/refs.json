@@ -1,0 +1,50 @@
+{
+ "generated_at": "2026-08-10T05:33:58.819Z",
+ "operatorId": "696e4639-30a6-4de5-8c0a-2a930912a3aa",
+ "producerId": "50684357-3259-5984-a86e-c1caa4d88409",
+ "siteIds": {
+  "Parkal": "384de87b-f08d-5ad7-9ff3-0ec025b1e5d3",
+  "Griffith": "7ef1fd67-87c4-56e1-9f4a-bbd15056f491"
+ },
+ "kontikkiIds": {
+  "GF001": "b18de9af-a95f-5510-88f2-c1623a3c962d",
+  "GF002": "73fa3ed0-2c28-5980-a797-32391432dd74",
+  "GF003": "a2cae990-58b7-5aba-b9e0-bab33abe13f3",
+  "GF004": "7d85ca4c-eab1-5890-8574-c4b6e22791de",
+  "GF005": "680f7392-1817-543c-9a32-da44afea30ea",
+  "GF006": "4faa76f1-1b49-54a5-aa83-070c61926d78",
+  "PP001": "3711561b-7a22-5754-8dd4-a36c5c1ba633",
+  "PP002": "dec1d239-d0ba-5a5c-88a9-8a1b60e6bf63",
+  "PP003": "698eb654-55d9-5778-92d4-ed6994199168",
+  "PP004": "80101321-9a9a-5b1e-b55c-644cf86789b9",
+  "PP005": "f5a6bbae-8dad-52fc-8278-11e6798223d9",
+  "PP006": "d9200f49-8bd2-56eb-aa91-4144b3fb0ed3",
+  "PP007": "e125f27e-99e9-5f60-a0a1-0dceaf9c79a0",
+  "PP008": "ab924f50-2f7c-5bae-8710-abb20f69b02e",
+  "PP009": "d3581a4b-c8a4-563b-a7ab-bd74a683be8a",
+  "PP010": "2d12882a-4175-516d-9b69-804f2ac5659b"
+ },
+ "feedstockIds": {
+  "Corn Cobs": "8a512d35-484a-5362-9577-4891b4cedf3f",
+  "Cotton": "1d39691a-62bd-5c97-bd4a-dd192b731f76",
+  "Chilli": "1db33f24-417d-5603-9388-53423f9a67fb"
+ },
+ "farmIds": {
+  "morri moghli": "eedf0b9e-42b6-5b18-a0e5-0a9d6163518d",
+  "bandela saraiah": "718035ff-c954-5f67-836b-923db1556cc7",
+  "are thirupathi": "d6ca328d-6331-56f8-b4ec-2866f9d100c6",
+  "t sadanandam": "2378f362-3bc1-5728-a269-1af407ab6a38",
+  "sridhar rao": "564f3a18-d664-5f31-ad03-8f685211fe74",
+  "saraiah , narsaiah": "074e3ac4-d72b-5ff0-9711-e0faf87b8e32",
+  "k bikshapati": "1121ec45-edfc-54f0-97fa-6c5fc4dd2e7c",
+  "rajeshwar rao": "6214fbda-660c-5ab7-9d8c-1785169f815f",
+  "s srinu": "5dd62052-bb85-52c8-ae74-c6a7f46c4c63",
+  "a vishnu": "148f4584-6ed5-570c-a19e-8cb0c34e8bb1",
+  "a moghli": "bef7db81-e786-586a-876c-3895f2b62ead",
+  "b. shrinivas": "7726371f-1744-5dd3-a347-cf0253b8f124",
+  "amma shrinivas": "513eac30-9721-5f21-aab4-913b4cee559b",
+  "a sambaiah": "ac829d5b-e9de-5a48-a5d7-0e08c866eb10",
+  "a bhagya": "8e2bfa09-ee58-5008-9d35-e315002889c5",
+  "s. tirupati - o. tirupati": "6f7df6a7-e96a-5d0f-a67a-0300c763998c"
+ }
+}

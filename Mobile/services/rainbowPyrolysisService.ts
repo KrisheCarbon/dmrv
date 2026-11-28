@@ -664,7 +664,7 @@ export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKont
      SET yield_percent = ?, comment = ?, yield_completed = ?, yield_saved_at = ?, updated_at = ?
      WHERE id = ?`,
     [
-      data.yield_percent ?? null,
+      null,
       data.comment ?? null,
       complete ? 1 : 0,
       complete ? new Date().toISOString() : null,
@@ -677,17 +677,29 @@ export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKont
 export async function saveRainbowSampleLocal(batchId: string, data: PyrolysisKontikkiData) {
   const db = await getDb();
   const now = Date.now();
-  const complete = isSampleSectionComplete(data);
+  const bagRecorded = data.sample_bag_not_used
+    ? true
+    : Boolean(data.sample_bag_code?.trim()) &&
+      Boolean(data.sample_bag_photo_local_uri || data.sample_bag_photo_url);
+  const complete = isSampleSectionComplete(data) && bagRecorded;
   await db.runAsync(
     `UPDATE rainbow_pyrolysis_batches
      SET sample_id = ?, sample_photo_local_uri = ?, sample_photo_url = ?,
-         sample_photo_metadata_json = ?, sample_completed = ?, sample_saved_at = ?, updated_at = ?
+         sample_photo_metadata_json = ?, sample_bag_code = ?,
+         sample_bag_photo_local_uri = ?, sample_bag_photo_url = ?,
+         sample_bag_photo_metadata_json = ?, sample_bag_not_used = ?,
+         sample_completed = ?, sample_saved_at = ?, updated_at = ?
      WHERE id = ?`,
     [
       data.sample_id ?? null,
       data.sample_photo_local_uri ?? null,
       data.sample_photo_url ?? null,
       stringifyMetadata(data.sample_photo_metadata),
+      data.sample_bag_not_used ? null : data.sample_bag_code?.trim() || null,
+      data.sample_bag_not_used ? null : data.sample_bag_photo_local_uri ?? null,
+      data.sample_bag_not_used ? null : data.sample_bag_photo_url ?? null,
+      data.sample_bag_not_used ? null : stringifyMetadata(data.sample_bag_photo_metadata),
+      data.sample_bag_not_used ? 1 : 0,
       complete ? 1 : 0,
       complete ? new Date().toISOString() : null,
       now,

@@ -93,7 +93,14 @@ export async function listClusterBiomassCards(userId: string): Promise<ClusterRe
     .filter((row) => row.operator_id !== userId)
     .map((row) => ({
       id: row.id,
-      title: row.farm_name?.trim() || row.producer_name?.trim() || "Biomass trip",
-      subtitle: [person(row.operator_name), "Submitted", when(row.loaded_at)].filter(Boolean).join(" · "),
+      title: row.site_name?.trim() || row.farm_name?.trim() || row.producer_name?.trim() || "Biomass trip",
+      subtitle: [
+        row.site_name?.trim() ? row.farm_name?.trim() : row.producer_name?.trim(),
+        person(row.operator_name),
+        "Submitted",
+        when(row.loaded_at),
+      ]
+        .filter(Boolean)
+        .join(" · "),
     }));
 }

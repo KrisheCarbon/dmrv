@@ -13,11 +13,11 @@ import {
 import type { FarmUpsertPayload } from '@krishecarbon/shared';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { FarmsService } from './farms.service';
 
 @Controller('farms')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class FarmsController {
   constructor(private readonly farmsService: FarmsService) {}
 

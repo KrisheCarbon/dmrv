@@ -1,14 +1,14 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   KilnBatchesService,
   type SyncKilnBatchPayload,
 } from './kiln-batches.service';
 
 @Controller('kiln-batches')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class KilnBatchesController {
   constructor(private readonly kilnBatchesService: KilnBatchesService) {}
 

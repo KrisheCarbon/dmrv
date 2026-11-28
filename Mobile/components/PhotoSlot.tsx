@@ -153,7 +153,7 @@ export default function PhotoSlot({
                     ? firstMeta.captured_at.slice(0, 19).replace("T", " ")
                     : null,
                   firstMeta.latitude != null && firstMeta.longitude != null
-                    ? `${Number(firstMeta.latitude).toFixed(5)}, ${Number(firstMeta.longitude).toFixed(5)}`
+                    ? `${Number(firstMeta.latitude).toFixed(6)}, ${Number(firstMeta.longitude).toFixed(6)}`
                     : null,
                 ]
                   .filter(Boolean)

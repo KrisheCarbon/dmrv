@@ -5,9 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canManageProducers, isDmrvViewer } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export type FeedstockLabStatus =
@@ -105,7 +105,7 @@ const FEEDSTOCK_DETAIL_SELECT = `
 @Injectable()
 export class FeedstocksService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanView(user: AuthenticatedUser): void {
@@ -123,7 +123,7 @@ export class FeedstocksService {
   async findAll(user: AuthenticatedUser): Promise<FeedstockRecord[]> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .select(FEEDSTOCK_LIST_SELECT)
       .is('deleted_at', null)
@@ -139,7 +139,7 @@ export class FeedstocksService {
   async findById(user: AuthenticatedUser, id: string): Promise<FeedstockRecord> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .select(FEEDSTOCK_DETAIL_SELECT)
       .eq('id', id)
@@ -165,7 +165,7 @@ export class FeedstocksService {
     const registry = await this.registryFor(payload.biochar_producer_id);
     this.validatePayload(payload, false, registry);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .insert({
         ...payload,
@@ -196,7 +196,7 @@ export class FeedstocksService {
       if (registry !== 'rainbow') this.assertLabReportPresent(existing, payload);
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('feedstocks')
       .update({
         ...payload,
@@ -216,7 +216,7 @@ export class FeedstocksService {
     this.assertCanManage(user);
     await this.ensureFeedstockExists(id);
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('feedstocks')
       .update({
         deleted_at: new Date().toISOString(),
@@ -232,7 +232,7 @@ export class FeedstocksService {
 
   private async registryFor(producerId?: string | null): Promise<string | null> {
     if (!producerId) return null;
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('registry')
       .eq('id', producerId)
@@ -356,7 +356,7 @@ export class FeedstocksService {
   }
 
   private async ensureFeedstockExists(id: string): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('feedstocks')
       .select('id')
       .eq('id', id)

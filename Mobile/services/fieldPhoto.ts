@@ -7,6 +7,7 @@ import {
   startLocationCache,
 } from "./locationCache";
 import { clockSnapshot, getCurrentIST } from "./trustedtime";
+import { stampEvidenceFile } from "./evidenceFile";
 import { savePhotoToGallery } from "./permissions";
 import {
   assertRealLocationFix,
@@ -247,7 +248,7 @@ export async function captureApplicationVideo(options?: {
   const asset = result.assets[0];
   const location = await locationForCapture();
   if (isUsingMockLocation()) throw new MockLocationError();
-  if (options?.requireLocation && !location) {
+  if (!location) {
     throw new LocationUnavailableError();
   }
   const capturedAt = currentTimestamp();
@@ -255,9 +256,9 @@ export async function captureApplicationVideo(options?: {
 
   const metadata: FieldPhotoMetadata = {
     captured_at: capturedAt,
-    latitude: location?.lat ?? 0,
-    longitude: location?.lng ?? 0,
-    address: location?.address ?? null,
+    latitude: location.lat,
+    longitude: location.lng,
+    address: location.address ?? null,
     device_time_iso: clock.device_time_iso,
     exif: null,
     time_source: clock.time_source,
@@ -266,9 +267,10 @@ export async function captureApplicationVideo(options?: {
   };
 
   const persistedUri = await persistApplicationVideo(asset.uri);
-  void savePhotoToGallery(persistedUri);
+  const stamped = await stampEvidenceFile(persistedUri, metadata);
+  void savePhotoToGallery(stamped.uri);
   const durationMs = typeof asset.duration === "number" ? asset.duration : null;
   const durationSeconds =
     durationMs == null ? null : durationMs > 1000 ? Math.round(durationMs / 1000) : Math.round(durationMs);
-  return { uri: persistedUri, metadata, durationSeconds };
+  return { uri: stamped.uri, metadata: stamped.metadata, durationSeconds };
 }

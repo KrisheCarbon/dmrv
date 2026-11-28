@@ -5,14 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canManageProducers,
   canViewNetwork,
   isDmrvViewer,
   withoutPeopleForDmrvViewer,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { normalizeSiteBoundary } from './site-boundary';
 import {
@@ -133,7 +133,7 @@ const PRODUCER_SELECT = `
 @Injectable()
 export class BiocharProducersService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanManage(user: AuthenticatedUser): void {
@@ -172,7 +172,7 @@ export class BiocharProducersService {
   async findAll(user: AuthenticatedUser) {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select(
         `
@@ -198,7 +198,7 @@ export class BiocharProducersService {
   async findById(user: AuthenticatedUser, id: string) {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select(PRODUCER_SELECT)
       .eq('id', id)
@@ -222,7 +222,7 @@ export class BiocharProducersService {
     producer: T,
     producerId: string,
   ): Promise<T> {
-    const { data: links, error } = await this.supabase
+    const { data: links, error } = await this.db
       .from('biochar_producer_supervisors')
       .select('supervisor_id')
       .eq('biochar_producer_id', producerId);
@@ -234,7 +234,7 @@ export class BiocharProducersService {
     }
 
     const supervisorIds = links.map((row) => row.supervisor_id as string);
-    const { data: users, error: usersError } = await this.supabase
+    const { data: users, error: usersError } = await this.db
       .from('users')
       .select('id, full_name, email, phone')
       .in('id', supervisorIds);
@@ -258,7 +258,7 @@ export class BiocharProducersService {
     producer: T,
     producerId: string,
   ): Promise<T> {
-    const { data: links, error } = await this.supabase
+    const { data: links, error } = await this.db
       .from('biochar_producer_clusters')
       .select('cluster_id')
       .eq('biochar_producer_id', producerId);
@@ -270,7 +270,7 @@ export class BiocharProducersService {
     }
 
     const clusterIds = links.map((row) => row.cluster_id as string);
-    const { data: clusters, error: clustersError } = await this.supabase
+    const { data: clusters, error: clustersError } = await this.db
       .from('clusters')
       .select('id, name')
       .in('id', clusterIds)
@@ -295,7 +295,7 @@ export class BiocharProducersService {
     producer: T,
     producerId: string,
   ): Promise<T> {
-    const { data: kontikkis, error } = await this.supabase
+    const { data: kontikkis, error } = await this.db
       .from('kontikkis')
       .select('id, kontikki_code, status, module_id')
       .eq('biochar_producer_id', producerId)
@@ -307,7 +307,7 @@ export class BiocharProducersService {
     }
 
     const kontikkiIds = kontikkis.map((row) => row.id as string);
-    const { data: links, error: linkError } = await this.supabase
+    const { data: links, error: linkError } = await this.db
       .from('kontikki_operators')
       .select('kontikki_id, operator_id')
       .in('kontikki_id', kontikkiIds);
@@ -319,7 +319,7 @@ export class BiocharProducersService {
     ];
     const usersById = new Map<string, Record<string, unknown>>();
     if (operatorIds.length > 0) {
-      const { data: users, error: usersError } = await this.supabase
+      const { data: users, error: usersError } = await this.db
         .from('users')
         .select('id, full_name, role')
         .in('id', operatorIds);
@@ -355,7 +355,7 @@ export class BiocharProducersService {
   async create(user: AuthenticatedUser, payload: CreateProducerPayload) {
     this.assertCanManage(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .insert({
         producer_code: this.generateProducerCode(),
@@ -396,7 +396,7 @@ export class BiocharProducersService {
 
       return this.findById(user, id);
     } catch (err) {
-      await this.supabase.from('biochar_producers').delete().eq('id', id);
+      await this.db.from('biochar_producers').delete().eq('id', id);
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(
         err instanceof Error ? err.message : 'Failed to create producer',
@@ -480,7 +480,7 @@ export class BiocharProducersService {
       await this.syncSites(id, operationModel, payload.sites);
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('biochar_producers')
       .update(updates)
       .eq('id', id);
@@ -500,7 +500,7 @@ export class BiocharProducersService {
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     this.assertCanManage(user);
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('biochar_producers')
       .delete()
       .eq('id', id);
@@ -509,7 +509,7 @@ export class BiocharProducersService {
   }
 
   private async getOperationModel(id: string): Promise<ProducerSiteModel> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('operation_model')
       .eq('id', id)
@@ -561,7 +561,7 @@ export class BiocharProducersService {
       ...this.siteColumns(operationModel, site),
     }));
 
-    const { error } = await this.supabase.from('producer_sites').insert(rows);
+    const { error } = await this.db.from('producer_sites').insert(rows);
     if (error) throw new BadRequestException(error.message);
   }
 
@@ -570,7 +570,7 @@ export class BiocharProducersService {
     operationModel: ProducerSiteModel,
     sites: ProducerSitePayload[],
   ): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('producer_sites')
       .select('id, site_name')
       .eq('biochar_producer_id', producerId);
@@ -585,7 +585,7 @@ export class BiocharProducersService {
     await this.assertSitesCanBeRemoved(plan.deleteIds, existing);
 
     for (const update of plan.updates) {
-      const { error: updateError } = await this.supabase
+      const { error: updateError } = await this.db
         .from('producer_sites')
         .update(this.siteColumns(operationModel, update.site))
         .eq('id', update.id)
@@ -598,7 +598,7 @@ export class BiocharProducersService {
 
     if (!plan.deleteIds.length) return;
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('producer_sites')
       .delete()
       .in('id', plan.deleteIds)
@@ -619,7 +619,7 @@ export class BiocharProducersService {
   ): Promise<void> {
     if (!siteIds.length) return;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biomass_collections')
       .select('producer_site_id')
       .in('producer_site_id', siteIds);
@@ -644,7 +644,7 @@ export class BiocharProducersService {
     producerId: string,
     supervisorIds: string[],
   ): Promise<void> {
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('biochar_producer_supervisors')
       .delete()
       .eq('biochar_producer_id', producerId);
@@ -652,7 +652,7 @@ export class BiocharProducersService {
     if (deleteError) throw new BadRequestException(deleteError.message);
 
     if (supervisorIds.length > 0) {
-      const { error: insertError } = await this.supabase
+      const { error: insertError } = await this.db
         .from('biochar_producer_supervisors')
         .insert(
           supervisorIds.map((supervisor_id) => ({
@@ -674,7 +674,7 @@ export class BiocharProducersService {
     ];
 
     if (uniqueIds.length > 0) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('clusters')
         .select('id')
         .in('id', uniqueIds);
@@ -686,7 +686,7 @@ export class BiocharProducersService {
       }
     }
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('biochar_producer_clusters')
       .delete()
       .eq('biochar_producer_id', producerId);
@@ -694,7 +694,7 @@ export class BiocharProducersService {
     if (deleteError) throw new BadRequestException(deleteError.message);
 
     if (uniqueIds.length > 0) {
-      const { error: insertError } = await this.supabase
+      const { error: insertError } = await this.db
         .from('biochar_producer_clusters')
         .insert(
           uniqueIds.map((cluster_id) => ({
@@ -711,7 +711,7 @@ export class BiocharProducersService {
     id: string;
     registry: ProducerRegistry | null;
   }> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('id, registry')
       .eq('id', id)

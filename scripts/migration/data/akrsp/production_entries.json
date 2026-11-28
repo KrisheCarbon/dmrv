@@ -1,0 +1,1576 @@
+[
+ {
+  "unique_code": "AK001-107",
+  "cluster": "Barukhodra",
+  "start": "2026-04-03T08:45:27.939000",
+  "end": "2026-04-03T10:08:41.158000",
+  "batch_number": "107",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8648013,
+   "lng": 74.8834358,
+   "alt": 294.44305419921875,
+   "precision": 10.362
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1775186416671.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attgk3ehwSbWYy5uZA3k96oc/"
+   },
+   "stage_initial": {
+    "filename": "1775186902963.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attJN76yybHqD88m84d32gRc/"
+   },
+   "stage_middle": {
+    "filename": "1775188162471.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attH3dzrVA9c7NTACw7eH55C/"
+   },
+   "stage_final": {
+    "filename": "1775189531096.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attT9Ka3q4sg6MugUzax6QWK/"
+   },
+   "stage_quenching": {
+    "filename": "1775190102836.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attwh9Sgy7cYLm6ySZtkfLsc/"
+   },
+   "biochar_unloaded": {
+    "filename": "1775191105616.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attC5QqLgLBtEK4JbKD6iynj/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1775186430476.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attLbSfEjka6NTNbpj4LDHcS/",
+    "reading": 13.1
+   },
+   {
+    "index": 2,
+    "filename": "1775186461580.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/att5eUAiPPQYtiYuLCXh3ps2/",
+    "reading": 16.5
+   },
+   {
+    "index": 3,
+    "filename": "1775186499639.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attopQ93miQRD3SP975TCNe9/",
+    "reading": 18.4
+   },
+   {
+    "index": 4,
+    "filename": "1775186528236.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/attBs9ddQ7BjZmPK7LZtx4DZ/",
+    "reading": 16.9
+   },
+   {
+    "index": 5,
+    "filename": "1775186557690.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714646111/attachments/att3pVp5s98MjGzoVimKW72U/",
+    "reading": 16.3
+   }
+  ],
+  "time_of_end_stage": "09:42:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-101",
+  "cluster": "Barukhodra",
+  "start": "2026-03-23T12:34:40.120000",
+  "end": "2026-03-23T14:05:34.578000",
+  "batch_number": "101",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.860895,
+   "lng": 74.89058,
+   "alt": 304.49224853515625,
+   "precision": 9.692000389099121
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "17742498085614349885310340697357-12_40_16.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/att55gbhncRvcwfDFExBDdck/"
+   },
+   "stage_initial": {
+    "filename": "17742512726874140738420515900708-13_6_41.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/att9MUM7f8wx29rEgxd4JvQD/"
+   },
+   "stage_middle": {
+    "filename": "17742519999134358150911705418350-13_17_36.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attcRPUAGA9J4fY4NHkivZsq/"
+   },
+   "stage_final": {
+    "filename": "17742528972664356329880840578879-13_31_43.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/atttXPQukL2yqKPjzkUnVWLF/"
+   },
+   "stage_quenching": {
+    "filename": "17742535499747215808045167447106-13_42_49.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attwNskLpqo7WagFSXRGrCZr/"
+   },
+   "biochar_unloaded": {
+    "filename": "17742549179706220777919923094997-14_5_28.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attaoGDTXAHsEzGrxJ6NiRFf/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "17742500084407846099822422513581-12_43_58.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attYUjMphkSH9L9fmpYbBfVL/",
+    "reading": 11.9
+   },
+   {
+    "index": 2,
+    "filename": "17742500466723919706315774371008-12_44_37.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attX8F8har8LQoDcSUrQcAWi/",
+    "reading": 13.8
+   },
+   {
+    "index": 3,
+    "filename": "17742500856106122868506133664114-12_45_6.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/attLcKhpnyDmVKbtDfD5DX2Q/",
+    "reading": 11.0
+   },
+   {
+    "index": 4,
+    "filename": "17742501149527568637801261443965-12_46_32.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/att56M8shozvYWg5D7HVgzTK/",
+    "reading": 11.1
+   },
+   {
+    "index": 5,
+    "filename": "17742502032023981149345336309877-12_47_6.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/704087602/attachments/atta6MdUneQjwbvZ52M2uWeu/",
+    "reading": 11.4
+   }
+  ],
+  "time_of_end_stage": "13:45:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-103",
+  "cluster": "Barukhodra",
+  "start": "2026-03-24T11:23:14.986000",
+  "end": "2026-03-24T12:36:22.176000",
+  "batch_number": "103",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8609298,
+   "lng": 74.8906419,
+   "alt": 373.1,
+   "precision": 2.6
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774331668296.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attGC3d2zYqmt5GXpSAtx37u/"
+   },
+   "stage_initial": {
+    "filename": "1774332409364.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attaKggsDHGLe6tYKo6Q5Qdd/"
+   },
+   "stage_middle": {
+    "filename": "1774333008181.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attzTYjVW6pLSjC2ZTJnG6ZD/"
+   },
+   "stage_final": {
+    "filename": "1774334283172.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attrWNAovpy6BPpjeEiJf3HY/"
+   },
+   "stage_quenching": {
+    "filename": "1774334713813.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attf7g973ueENn9zQXdNomdF/"
+   },
+   "biochar_unloaded": null
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774331883150.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/att74W6A2sRJ6eZGeYApaswj/",
+    "reading": 13.6
+   },
+   {
+    "index": 2,
+    "filename": "1774331940658.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attpWGyz7fUFJmoRyow7GDuJ/",
+    "reading": 15.9
+   },
+   {
+    "index": 3,
+    "filename": "1774332113603.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attgJJ53TAVsiZra852q73qt/",
+    "reading": 13.2
+   },
+   {
+    "index": 4,
+    "filename": "1774332183008.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/att5W7bw4xasqb6xbTbYazyJ/",
+    "reading": 18.7
+   },
+   {
+    "index": 5,
+    "filename": "1774332221384.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705079689/attachments/attKzonSTaQKzYFAkSBAN8Ya/",
+    "reading": 15.6
+   }
+  ],
+  "time_of_end_stage": "12:08:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-301",
+  "cluster": "Barukhodra",
+  "start": "2026-03-27T12:02:58.313000",
+  "end": "2026-03-27T13:29:34.286000",
+  "batch_number": "301",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.846662,
+   "lng": 74.8929191,
+   "alt": 338.47564697265625,
+   "precision": 5.16
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774593283388.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attFaGCCitf2pLDiPAApi5TF/"
+   },
+   "stage_initial": {
+    "filename": "1774593920155.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attTYzmshmJHQwX2VJiCsGhh/"
+   },
+   "stage_middle": {
+    "filename": "1774595002265.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attayjFxwUGFVU993DZw44e5/"
+   },
+   "stage_final": {
+    "filename": "1774596576518.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attmZ8vRA5WM8ki8qt8qRWhY/"
+   },
+   "stage_quenching": {
+    "filename": "1774597372543.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/att3KtLaLCN6eNyZ7gK5hTqA/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774598367789.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attUyN4tDNgiQjtJujqiPsnF/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774593329206.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/atttsskPFfqmHtRzvZX23Vxi/",
+    "reading": 11.4
+   },
+   {
+    "index": 2,
+    "filename": "1774593357875.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/atttTDcVGasRitT6DTpjyzFG/",
+    "reading": 10.9
+   },
+   {
+    "index": 3,
+    "filename": "1774593394055.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attnKPhiXbBYxcgZASFj92J3/",
+    "reading": 12.3
+   },
+   {
+    "index": 4,
+    "filename": "1774593415390.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/attxxZZrGK4X45YQrnvTEiwf/",
+    "reading": 11.3
+   },
+   {
+    "index": 5,
+    "filename": "1774593515251.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/708510490/attachments/att6srAPd6R8VJ555CwQ9jWL/",
+    "reading": 11.2
+   }
+  ],
+  "time_of_end_stage": "12:59:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-106",
+  "cluster": "Barukhodra",
+  "start": "2026-04-02T12:57:21.226000",
+  "end": "2026-04-02T14:09:15.200000",
+  "batch_number": "106",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8641467,
+   "lng": 74.8874333,
+   "alt": 351.8,
+   "precision": 3.7
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1775114911331.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attP4baFb3FfpPoSWgLTkf4W/"
+   },
+   "stage_initial": {
+    "filename": "1775115677807.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attbQJBrXvJNHmCZRBc4JNXp/"
+   },
+   "stage_middle": {
+    "filename": "1775116653508.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attsF6K7ZsQy5h3Hjwr7WLSx/"
+   },
+   "stage_final": {
+    "filename": "1775118015524.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attfcHrQmYpr7P3gWVemJCWG/"
+   },
+   "stage_quenching": {
+    "filename": "1775118685742.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attvsUXxJSMrfWo5KtHa7cCV/"
+   },
+   "biochar_unloaded": {
+    "filename": "1775119145250.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attxXZ58V6GF2UnCEy3xbxKg/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1775114965822.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attG62FbetBpRtXYoZPSRnoT/",
+    "reading": 18.3
+   },
+   {
+    "index": 2,
+    "filename": "1775115019876.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attAmH5kohwudFuFBLyubiAV/",
+    "reading": 17.6
+   },
+   {
+    "index": 3,
+    "filename": "1775115061482.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attX7xtmAShN8v5BDfExdsGU/",
+    "reading": 12.1
+   },
+   {
+    "index": 4,
+    "filename": "1775115107788.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attVWJkEzdRrXF9Awff6simQ/",
+    "reading": 15.5
+   },
+   {
+    "index": 5,
+    "filename": "1775115158104.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714011858/attachments/attJzwnhg8AxBuCdpJBgvCex/",
+    "reading": 15.7
+   }
+  ],
+  "time_of_end_stage": "13:50:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-108",
+  "cluster": "Barukhodra",
+  "start": "2026-04-03T10:33:10.431000",
+  "end": "2026-04-03T11:47:08.004000",
+  "batch_number": "108",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8647265,
+   "lng": 74.88345,
+   "alt": 301.26092529296875,
+   "precision": 7.504
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1775192700881.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attnk2p5qqd7CWQkLY4BE2Mu/"
+   },
+   "stage_initial": {
+    "filename": "1775193466414.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attLn4m5FapdFGXhYDTXCvcv/"
+   },
+   "stage_middle": {
+    "filename": "1775194716245.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attrsnMdQnYxK65783KkqUfD/"
+   },
+   "stage_final": {
+    "filename": "1775196076174.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attMXqT6ra5a389293bMFbo3/"
+   },
+   "stage_quenching": {
+    "filename": "1775196504470.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/att36nW5AsZKCVDYFgDNyzGo/"
+   },
+   "biochar_unloaded": {
+    "filename": "1775197022964.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/att5hzCUYQTKJur9BafMJRPr/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1775192769316.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attWhnecLd5oJGNkyCNLhkf3/",
+    "reading": 14.3
+   },
+   {
+    "index": 2,
+    "filename": "1775192831404.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/att5UCc89XFyXRKHowmbLCmv/",
+    "reading": 11.4
+   },
+   {
+    "index": 3,
+    "filename": "1775192867045.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attrnuhQdcapPPrfQMYnuGF7/",
+    "reading": 14.1
+   },
+   {
+    "index": 4,
+    "filename": "1775192902124.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attrm9vZ5f9NQ34tsWEuupHT/",
+    "reading": 14.6
+   },
+   {
+    "index": 5,
+    "filename": "1775193035685.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/714680065/attachments/attz2Uvgbmie6LdYRwEtqSYV/",
+    "reading": 11.3
+   }
+  ],
+  "time_of_end_stage": "11:31:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-109",
+  "cluster": "Barukhodra",
+  "start": "2026-04-09T11:52:27.635000",
+  "end": "2026-04-09T13:17:48.753000",
+  "batch_number": "109",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.864621,
+   "lng": 74.885019,
+   "alt": 310.1561279296875,
+   "precision": 3.752
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1775715903774.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attCU6ZHFaUzkXDunAYbtmFG/"
+   },
+   "stage_initial": {
+    "filename": "1775716859854.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attEnX32xZxMVU2HZjVHpsD2/"
+   },
+   "stage_middle": {
+    "filename": "1775717805285.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attGeNNWVtdTBSgnjdthkMke/"
+   },
+   "stage_final": {
+    "filename": "1775719269667.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/atttgTyJZ8SU7ReMsUJ4RRQA/"
+   },
+   "stage_quenching": {
+    "filename": "1775719772144.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attExWwxxub4oKzaYKJouESD/"
+   },
+   "biochar_unloaded": {
+    "filename": "1775720859779.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attfytKMkf9Hq8uuVHPJ3Hm3/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1775716010589.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attGtP6Y6cgEC7NaxTTQdmEJ/",
+    "reading": 13.4
+   },
+   {
+    "index": 2,
+    "filename": "1775716081087.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attsHAxngzskf7GesMpBZNN5/",
+    "reading": 12.4
+   },
+   {
+    "index": 3,
+    "filename": "1775716127468.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/atthxUKWYKVyDHwufWAYmFVm/",
+    "reading": 12.4
+   },
+   {
+    "index": 4,
+    "filename": "1775716162247.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/atts3VibU8zH5wH6E3fviw9q/",
+    "reading": 12.7
+   },
+   {
+    "index": 5,
+    "filename": "1775716197783.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719954715/attachments/attHfcQioDttKMxigR2taBMS/",
+    "reading": 13.0
+   }
+  ],
+  "time_of_end_stage": "12:51:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-105",
+  "cluster": "Barukhodra",
+  "start": "2026-03-31T12:35:32.268000",
+  "end": "2026-03-31T13:45:34.906000",
+  "batch_number": "105",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8642087,
+   "lng": 74.887564,
+   "alt": 279.76495361328125,
+   "precision": 8.576
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774940848259.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attgbiwjnXTp8LAMipbSKSjP/"
+   },
+   "stage_initial": {
+    "filename": "1774941228426.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attvqyVBvmm6wHszkJ2nQH2P/"
+   },
+   "stage_middle": {
+    "filename": "1774942393133.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attmRaYHyLoyZC4fGRxmiRDk/"
+   },
+   "stage_final": {
+    "filename": "1774943602048.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attKDQttY2Btx8NLoJe9AruB/"
+   },
+   "stage_quenching": {
+    "filename": "1774944164802.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/att42RQddxSWEfS45ang9B3t/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774944922786.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attRuPngfigyywdmYmcUHnwb/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774940916060.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attzLbitVA5HPkojxUhMokhU/",
+    "reading": 14.7
+   },
+   {
+    "index": 2,
+    "filename": "1774940988435.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attsCJprzKX5KSWuiAYjAs3R/",
+    "reading": 14.5
+   },
+   {
+    "index": 3,
+    "filename": "1774941026855.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attzrTCZLQAKvBJETWPUAwAL/",
+    "reading": 14.6
+   },
+   {
+    "index": 4,
+    "filename": "1774941064845.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/att8GGyVLeMBbHq6igjeUz5Y/",
+    "reading": 11.8
+   },
+   {
+    "index": 5,
+    "filename": "1774941120257.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711829980/attachments/attt97gBrMmf9sExuVUpMTyT/",
+    "reading": 14.6
+   }
+  ],
+  "time_of_end_stage": "13:23:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-104",
+  "cluster": "Barukhodra",
+  "start": "2026-03-28T11:50:22.239000",
+  "end": "2026-03-28T13:05:43.134000",
+  "batch_number": "104",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8625741,
+   "lng": 74.8920572,
+   "alt": 367.6,
+   "precision": 15.13
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774678937855.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/attCNwWFrhnMKp2zzRmPXRaj/"
+   },
+   "stage_initial": {
+    "filename": "1774679834685.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/att7LUty9HKZVQmbWEQnNGFA/"
+   },
+   "stage_middle": {
+    "filename": "1774680841912.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/atti2rPVkBRsbrBrT9fFF7rB/"
+   },
+   "stage_final": {
+    "filename": "1774681806251.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/attmdgxztSG834FFiXhv5X9e/"
+   },
+   "stage_quenching": {
+    "filename": "1774682573062.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/att6KyicU9etZkQ7ynP6szAq/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774683334754.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/atttJN7ch7Hts9KE88vDpEeM/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774678986095.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/attXNTaJrrWEDzhn9aend2qm/",
+    "reading": 11.0
+   },
+   {
+    "index": 2,
+    "filename": "1774679037377.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/attRY5rpjd7xptQXrLzsh9Kx/",
+    "reading": 11.6
+   },
+   {
+    "index": 3,
+    "filename": "1774679077243.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/att4dHHbJYBsC57V5fh5AHBX/",
+    "reading": 11.8
+   },
+   {
+    "index": 4,
+    "filename": "1774679115649.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/att5aKpH4TuReW6kpxZ4dGJn/",
+    "reading": 12.3
+   },
+   {
+    "index": 5,
+    "filename": "1774679189582.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/709343407/attachments/attpLHttkKXPJvtKTx8Qk3x8/",
+    "reading": 11.4
+   }
+  ],
+  "time_of_end_stage": "12:40:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK002-202",
+  "cluster": "Barukhodra",
+  "start": "2026-03-25T10:04:25.757000",
+  "end": "2026-03-25T11:41:46.481000",
+  "batch_number": "202",
+  "kontikki_code": "AK002",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9126036,
+   "lng": 74.8762386,
+   "alt": 210.831298828125,
+   "precision": 4.486
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774413419175.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attikMNsYqrQ38tM6PwxtNtJ/"
+   },
+   "stage_initial": {
+    "filename": "1774414219853.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attUttN7KW8CsAdH5KC373cw/"
+   },
+   "stage_middle": {
+    "filename": "1774415306025.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attwKt4DJGtZYkpVxmXTfjMk/"
+   },
+   "stage_final": {
+    "filename": "1774416141673.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attAy9epHXE4A23WG38YoFHv/"
+   },
+   "stage_quenching": {
+    "filename": "1774417826207.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attKa4PTWPhvSdWn9UcLYoBs/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774419094392.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attAGeXRs2XXd7KSghyf4Avy/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774413469515.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attArkUYZ4HWNvxF6qme6aYD/",
+    "reading": 16.3
+   },
+   {
+    "index": 2,
+    "filename": "1774413508377.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attkUkckwv3gHakEyAHZqHgR/",
+    "reading": 16.6
+   },
+   {
+    "index": 3,
+    "filename": "1774413539058.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attk9vncTCwGkaMgwTQi3jo9/",
+    "reading": 19.8
+   },
+   {
+    "index": 4,
+    "filename": "1774413570036.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attyvS3i9WhKE7BwLrfLV5Gh/",
+    "reading": 17.6
+   },
+   {
+    "index": 5,
+    "filename": "1774413596920.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/711053731/attachments/attGusEwDVm5Zb5s8jw4HnjH/",
+    "reading": 19.8
+   }
+  ],
+  "time_of_end_stage": "10:52:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-303",
+  "cluster": "Barukhodra",
+  "start": "2026-04-16T16:11:02.124000",
+  "end": "2026-04-16T17:33:03.449000",
+  "batch_number": "303",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.908755,
+   "lng": 74.9042634,
+   "alt": 223.6995849609375,
+   "precision": 3.0
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1776336114911.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attQwH63VTkaZ9pd8UB7Rn8P/"
+   },
+   "stage_initial": {
+    "filename": "1776336991222.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attcX6tDUetjuVXqpY4XEggG/"
+   },
+   "stage_middle": {
+    "filename": "1776338179348.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attzfoJEhUdxkVhiczQv7Nkm/"
+   },
+   "stage_final": {
+    "filename": "1776339951992.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attB2ra4cPx2Yhz6FJ7iyZSQ/"
+   },
+   "stage_quenching": {
+    "filename": "1776340226691.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attyowLobiYk9LbFfWBsfxpV/"
+   },
+   "biochar_unloaded": {
+    "filename": "1776340971652.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attGWrob4oK5jdS3tYgjNkfE/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1776336255839.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attw6oUxQCyvf7mdDbjpw5RZ/",
+    "reading": 12.5
+   },
+   {
+    "index": 2,
+    "filename": "1776336296986.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/att7drzzASGgQsXuJV2ySd9s/",
+    "reading": 14.5
+   },
+   {
+    "index": 3,
+    "filename": "1776336320002.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attZmwkqZ26HDi5Y6CBurcWA/",
+    "reading": 13.7
+   },
+   {
+    "index": 4,
+    "filename": "1776336346179.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attqvEaxM6smw7sq9MAL8b4k/",
+    "reading": 14.3
+   },
+   {
+    "index": 5,
+    "filename": "1776336361957.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/726486172/attachments/attQ8TgLmVJv3QkkQATbGLH7/",
+    "reading": 12.7
+   }
+  ],
+  "time_of_end_stage": "17:15:00.000+05:30",
+  "status": "Approved",
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-110",
+  "cluster": "Barukhodra",
+  "start": "2026-04-15T12:46:59.983000",
+  "end": "2026-04-15T14:09:02.244000",
+  "batch_number": "110",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8610112,
+   "lng": 74.8906257,
+   "alt": 316.938720703125,
+   "precision": 10.72
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1776237729600.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attWeHyFinuYmVEDsdChDqho/"
+   },
+   "stage_initial": {
+    "filename": "1776238840435.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attB5qgDSoX9ceVBezNiGWjU/"
+   },
+   "stage_middle": {
+    "filename": "1776240266552.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attVUpWCgvNHXHav3cXRPdQD/"
+   },
+   "stage_final": {
+    "filename": "1776241393416.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attvrNVaxt9xBeFnKjA2BQyA/"
+   },
+   "stage_quenching": {
+    "filename": "1776241813651.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attStMHMd43cVLBta3Jt5cPk/"
+   },
+   "biochar_unloaded": {
+    "filename": "1776242331680.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attxUXQz6kVfmGzYDfNmte3A/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1776238444457.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attT4fHRU9j2VAnoLCjhDqnP/",
+    "reading": 11.6
+   },
+   {
+    "index": 2,
+    "filename": "1776238477368.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attCbrgSSiDRRs8aDWoqsMit/",
+    "reading": 17.2
+   },
+   {
+    "index": 3,
+    "filename": "1776238507073.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attwG8a2aBiW7pA4dSfPRkPn/",
+    "reading": 17.4
+   },
+   {
+    "index": 4,
+    "filename": "1776238523255.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attLAxPqPPDdAoAg7Bjqh9du/",
+    "reading": 13.7
+   },
+   {
+    "index": 5,
+    "filename": "1776238571889.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/725316975/attachments/attHtQXG4QmRVhiiRVMNnBRA/",
+    "reading": 11.0
+   }
+  ],
+  "time_of_end_stage": "13:53:00.000+05:30",
+  "status": "Approved",
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK001-102",
+  "cluster": "Barukhodra",
+  "start": "2026-03-26T13:40:27.006000",
+  "end": "2026-03-26T15:17:10.133000",
+  "batch_number": "102",
+  "kontikki_code": "AK001",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.8627599,
+   "lng": 74.8921198,
+   "alt": 302.4827880859375,
+   "precision": 5.358
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774514083424.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attuZAaMqKpqbXrC6cGwVHvV/"
+   },
+   "stage_initial": {
+    "filename": "1774514375000.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attjBwwSYhELK5i6CfCtJzpw/"
+   },
+   "stage_middle": {
+    "filename": "1774515182976.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/att3YLYxvAAZwYpfMGEnJnYT/"
+   },
+   "stage_final": {
+    "filename": "1774516211426.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attWiADxvvwmpUHmW6iicyb7/"
+   },
+   "stage_quenching": {
+    "filename": "1774516920410.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attyCMQXD955ZJjZH5xTyjfC/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774518387638.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attXAoqGqFrnNf7zabxABGDs/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774514116602.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attn2kAGPUHsmK9UbRL67D74/",
+    "reading": 11.8
+   },
+   {
+    "index": 2,
+    "filename": "1774514152050.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/att7533gu9mZ94HBkxXHcpvS/",
+    "reading": 14.5
+   },
+   {
+    "index": 3,
+    "filename": "1774514176035.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/att9u7NRprVmVrsozJ3QS7vH/",
+    "reading": 14.3
+   },
+   {
+    "index": 4,
+    "filename": "1774514206086.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attUGqwdt3oBsNuFUata72DM/",
+    "reading": 14.5
+   },
+   {
+    "index": 5,
+    "filename": "1774514241325.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/707594323/attachments/attKXuSD3peya4o2DtdCHvTR/",
+    "reading": 13.8
+   }
+  ],
+  "time_of_end_stage": "14:47:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK002-201",
+  "cluster": "Barukhodra",
+  "start": "2026-03-24T15:34:17.810000",
+  "end": "2026-03-24T16:58:57.909000",
+  "batch_number": "201",
+  "kontikki_code": "AK002",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9126831,
+   "lng": 74.8761622,
+   "alt": 215.49835205078125,
+   "precision": 4.365
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1774346698376.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attUoBrXP7RxWVivFt5DvYeQ/"
+   },
+   "stage_initial": {
+    "filename": "1774347273458.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/atthBwU56mg823PpZa9PHuMq/"
+   },
+   "stage_middle": {
+    "filename": "1774347849467.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attdJdfscBDJGjZKLrkFRWSt/"
+   },
+   "stage_final": {
+    "filename": "1774349155951.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attanaCkmQZ9pEh3BFyBgVzY/"
+   },
+   "stage_quenching": {
+    "filename": "1774349706830.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attgyDDodrvnH6ru7WvebSwE/"
+   },
+   "biochar_unloaded": {
+    "filename": "1774351726175.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attz53UG6MtdtFyj9dCwAfnN/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1774346768290.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/att3MY5g9t73tc4hpJGJCzVv/",
+    "reading": 16.5
+   },
+   {
+    "index": 2,
+    "filename": "1774346816325.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attppCMJWMXuuEjLEnt2ZJjW/",
+    "reading": 15.3
+   },
+   {
+    "index": 3,
+    "filename": "1774346853641.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attkr2wDTt2TwwiDZWoPT7CE/",
+    "reading": 16.3
+   },
+   {
+    "index": 4,
+    "filename": "1774346876985.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attuYQ9wK3PKfYv9xeVXN9EF/",
+    "reading": 15.0
+   },
+   {
+    "index": 5,
+    "filename": "1774346909550.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/705402185/attachments/attq5dSJPGDSihkYD5aZWNGc/",
+    "reading": 16.0
+   }
+  ],
+  "time_of_end_stage": "16:16:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK002-203",
+  "cluster": "Barukhodra",
+  "start": "2026-04-09T12:00:10.527000",
+  "end": "2026-04-09T13:41:11.268000",
+  "batch_number": "203",
+  "kontikki_code": "AK002",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9126782,
+   "lng": 74.8761415,
+   "alt": 214.94073486328125,
+   "precision": 3.79
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1775716331183.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attqWFzTXmoXadCrupE3cgTu/"
+   },
+   "stage_initial": {
+    "filename": "1775716770446.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attkD56UsUoFupzaB42M3nTk/"
+   },
+   "stage_middle": {
+    "filename": "1775717881718.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attfV4n64HYqs7nkRNAjytBH/"
+   },
+   "stage_final": {
+    "filename": "1775719016307.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attQL74qQtRojKqCTvdfKKcm/"
+   },
+   "stage_quenching": {
+    "filename": "1775720751942.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attW9wErBzstxRQCkQWHX6mF/"
+   },
+   "biochar_unloaded": {
+    "filename": "1775722241420.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attVeZtFWsGUb9wcinpzo5cg/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1775716476279.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/att7zzkJkNfYnmcaQ6MyGb2Z/",
+    "reading": 17.7
+   },
+   {
+    "index": 2,
+    "filename": "1775716525951.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attiyFSGCAQQkWP3XJYkbvzK/",
+    "reading": 16.1
+   },
+   {
+    "index": 3,
+    "filename": "1775716544146.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attkEP74BXtozUpnCD4EntGP/",
+    "reading": 15.0
+   },
+   {
+    "index": 4,
+    "filename": "1775716578300.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attap8RfgBzysFYDku3LmtGG/",
+    "reading": 17.0
+   },
+   {
+    "index": 5,
+    "filename": "1775716609092.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/719944036/attachments/attTkop44PHD2bkghuigbBDd/",
+    "reading": 17.1
+   }
+  ],
+  "time_of_end_stage": "12:47:00.000+05:30",
+  "status": null,
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-302",
+  "cluster": "Barukhodra",
+  "start": "2026-04-15T11:50:17.959000",
+  "end": "2026-04-15T13:21:01.544000",
+  "batch_number": "302",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9088354,
+   "lng": 74.9044697,
+   "alt": 219.71630859375,
+   "precision": 5.135
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1776234142858.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/atte6rD7GHnXGkNfMQpyJiNG/"
+   },
+   "stage_initial": {
+    "filename": "1776234803701.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/att5X78o58ecCAKSdQBPonp5/"
+   },
+   "stage_middle": {
+    "filename": "1776236453234.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attAHgJdB7oYBRJFUHj87bwH/"
+   },
+   "stage_final": {
+    "filename": "1776237457863.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attFNgacYWzEVoDukrbGbhn6/"
+   },
+   "stage_quenching": {
+    "filename": "1776238459679.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attB3JnGAeCZwp8EzNhkQRu6/"
+   },
+   "biochar_unloaded": {
+    "filename": "1776239452578.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/att5j92PtfCMTHPTH7B4oDzJ/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1776234220140.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attggTAWNQEjsCj9ggeyEVcA/",
+    "reading": 14.8
+   },
+   {
+    "index": 2,
+    "filename": "1776234267561.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/att78bkEkKNeJ7vRQjJK4ciU/",
+    "reading": 12.4
+   },
+   {
+    "index": 3,
+    "filename": "1776234283721.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attSD8RRPKvT2wBiLFYPwheo/",
+    "reading": 14.1
+   },
+   {
+    "index": 4,
+    "filename": "1776234296350.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/attah9uQcZZ5DEqjqjwS8Psi/",
+    "reading": 12.8
+   },
+   {
+    "index": 5,
+    "filename": "1776234310002.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/732379059/attachments/att9efq3HNrYVHrLTfGdDJp8/",
+    "reading": 15.2
+   }
+  ],
+  "time_of_end_stage": "12:47:00.000+05:30",
+  "status": "Rejected",
+  "rejection_reason": "photo of initial and end not good",
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-305",
+  "cluster": "Barukhodra",
+  "start": "2026-04-23T14:18:51.828000",
+  "end": "2026-04-23T15:41:29.924000",
+  "batch_number": "305",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9088131,
+   "lng": 74.9042139,
+   "alt": 225.6904296875,
+   "precision": 3.79
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1776934230476.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attnXNgwEdEAXGG3VNprnviJ/"
+   },
+   "stage_initial": {
+    "filename": "1776934471987.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attkBskVMXTMeXDQ8gmTArDQ/"
+   },
+   "stage_middle": {
+    "filename": "1776935782278.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/att3duC5iJdu8oH82Hbkaxha/"
+   },
+   "stage_final": {
+    "filename": "1776937853560.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attL3PV9uod83GnTPnTDREsv/"
+   },
+   "stage_quenching": {
+    "filename": "1776939033913.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attKjAv2DiDCNs6VPxZMrLLa/"
+   },
+   "biochar_unloaded": {
+    "filename": "1776939051166.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attXaoDeXHrZrBhcocSd8wT5/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1776934297246.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attmHGQHNWmTzYsCXEJoPBMn/",
+    "reading": 11.5
+   },
+   {
+    "index": 2,
+    "filename": "1776934323491.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/atto6DYUut4BTFKbBhViSEZx/",
+    "reading": 13.0
+   },
+   {
+    "index": 3,
+    "filename": "1776934356015.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attrZafwqAVr9wvsN5zSFQw9/",
+    "reading": 12.2
+   },
+   {
+    "index": 4,
+    "filename": "1776934377608.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/attpG8oQQHHYifZrLSrPyJMd/",
+    "reading": 11.2
+   },
+   {
+    "index": 5,
+    "filename": "1776934401329.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/733627230/attachments/att2xrVYFye63pM7PWeKaokX/",
+    "reading": 12.5
+   }
+  ],
+  "time_of_end_stage": "15:24:00.000+05:30",
+  "status": "Rejected",
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-306",
+  "cluster": "Barukhodra",
+  "start": "2026-04-24T12:09:59.732000",
+  "end": "2026-04-24T13:25:36.178000",
+  "batch_number": "306",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9088705,
+   "lng": 74.9042104,
+   "alt": 221.59564208984375,
+   "precision": 4.201
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1777012876324.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attGYsT9fkW8eLVqK3zCMD3Z/"
+   },
+   "stage_initial": {
+    "filename": "1777013353499.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/atty8ZTzDtBkMs2mRwru35jT/"
+   },
+   "stage_middle": {
+    "filename": "1777014585222.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attKaficyw8axs7ukWDiN6X5/"
+   },
+   "stage_final": {
+    "filename": "1777015925873.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attkhnvRTy6FoYy7tJfPJE7J/"
+   },
+   "stage_quenching": {
+    "filename": "1777017009694.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attEfTpbHYgBTk9kioX5ezrE/"
+   },
+   "biochar_unloaded": {
+    "filename": "1777017286498.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attjbbZRhZirAhNYML7M3bum/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1777012930003.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attUqwAtaq6NzAPvVBNkz6bH/",
+    "reading": 10.7
+   },
+   {
+    "index": 2,
+    "filename": "1777012953916.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/atthUSyZDgULqTPPXmzLWu6A/",
+    "reading": 12.0
+   },
+   {
+    "index": 3,
+    "filename": "1777012981515.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attxLYzJrDvYqViDYQcERe6K/",
+    "reading": 10.6
+   },
+   {
+    "index": 4,
+    "filename": "1777013005790.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attJ2EvspXiiVf6zjmNq68CA/",
+    "reading": 11.1
+   },
+   {
+    "index": 5,
+    "filename": "1777013026231.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/734442511/attachments/attyzZu4kQtH6YH5SrRPwxPp/",
+    "reading": 10.5
+   }
+  ],
+  "time_of_end_stage": "13:02:00.000+05:30",
+  "status": "Rejected",
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ },
+ {
+  "unique_code": "AK003-304",
+  "cluster": "Barukhodra",
+  "start": "2026-04-25T10:54:15.795000",
+  "end": "2026-04-25T12:38:58.219000",
+  "batch_number": "304",
+  "kontikki_code": "AK003",
+  "feedstock_type": "Cotton",
+  "location": {
+   "lat": 21.9073817,
+   "lng": 74.9048433,
+   "alt": 285.5,
+   "precision": 14.834
+  },
+  "photos": {
+   "feedstock": {
+    "filename": "1777094711481.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attr2U3sKk4pXEULtzbNcU8V/"
+   },
+   "stage_initial": {
+    "filename": "1777095819369.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attAZ3Ru7dssSfsZ2nB8tXn9/"
+   },
+   "stage_middle": {
+    "filename": "1777096900630.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attYPPrcUegmRZTx7UZB9KGo/"
+   },
+   "stage_final": {
+    "filename": "1777099209968.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attGxCnRUaVf43d23xFD3aS8/"
+   },
+   "stage_quenching": {
+    "filename": "1777100139135.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attQVwJ6Lm5KLwJyRYjgXR5V/"
+   },
+   "biochar_unloaded": {
+    "filename": "1777100932135.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attBLrCnmfqZnSDVyqzNx4Ea/"
+   }
+  },
+  "moisture": [
+   {
+    "index": 1,
+    "filename": "1777094798694.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attjfLmU3dUBN2SvQgEH7Lkh/",
+    "reading": 12.1
+   },
+   {
+    "index": 2,
+    "filename": "1777094832582.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attLh7u45KFo5F9HfsHwAtNK/",
+    "reading": 12.0
+   },
+   {
+    "index": 3,
+    "filename": "1777094869811.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attWav3DjHkhbceLuwQfsMDG/",
+    "reading": 11.3
+   },
+   {
+    "index": 4,
+    "filename": "1777094891787.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attfNaojCnPwzafr7bW2mwS4/",
+    "reading": 10.9
+   },
+   {
+    "index": 5,
+    "filename": "1777094930814.jpg",
+    "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/afXhnoABXqssXDcduM5oXk/data/735261177/attachments/attQdRS8uwZasFYtoJ6r2hJq/",
+    "reading": 12.2
+   }
+  ],
+  "time_of_end_stage": "12:25:00.000+05:30",
+  "status": "Rejected",
+  "rejection_reason": null,
+  "yield_percent": null,
+  "batch_start_time": null,
+  "batch_end_time": null,
+  "duration": null,
+  "remark": null,
+  "flagged": false,
+  "flag_reason": null
+ }
+]

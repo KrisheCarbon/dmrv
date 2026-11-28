@@ -1,0 +1,155 @@
+[
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/769195287/attachments/attspVNbWEbbYsJHhBQTSbxo/",
+  "filename": "17803835982168593969465780923883-12_30_9.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/bf23352c-3476-5cf0-a470-cb571034de9b/feedstock.jpg",
+  "ref": "PP003-22.feedstock",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/769195287/attachments/attHpu29jMr3kVrsML7rxeT6/",
+  "filename": "1780384074290297674297444697702-12_38_13.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/bf23352c-3476-5cf0-a470-cb571034de9b/stages/initial.jpg",
+  "ref": "PP003-22.stage_initial",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/769195287/attachments/att4G98d7uDw3e434D66dMoc/",
+  "filename": "1780388168306985648848493923457-13_46_12.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/bf23352c-3476-5cf0-a470-cb571034de9b/stages/middle.jpg",
+  "ref": "PP003-22.stage_middle",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/768292965/attachments/attZFPAydSabgvygtWdDxwZt/",
+  "filename": "17803789871086181099291127532963-11_13_12.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/ef174d2e-61f7-5411-a6b8-b03b85697b4a/moisture/4.jpg",
+  "ref": "PP008-15.moisture_4",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/767647138/attachments/att6FfBRg83eW9w2VsexqErV/",
+  "filename": "17803123824705162369924195827599-16_43_7.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/5837b27b-6803-55f9-b64f-12120952606b/moisture/2.jpg",
+  "ref": "PP010-11.moisture_2",
+  "stage": "download",
+  "error": "terminated"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/768292965/attachments/att6LEacF5GRzwRdefTXuCg6/",
+  "filename": "17803823443518944675648262473035-12_9_15.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/ef174d2e-61f7-5411-a6b8-b03b85697b4a/stages/unloaded.jpg",
+  "ref": "PP008-15.biochar_unloaded",
+  "stage": "upload",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/768292965/attachments/attMoxmd8FKdcaaHSpwGdJaJ/",
+  "filename": "17803789638804181875085263441824-11_12_48.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/ef174d2e-61f7-5411-a6b8-b03b85697b4a/moisture/3.jpg",
+  "ref": "PP008-15.moisture_3",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/768292965/attachments/attqn3FnZThFDq7X3TmHzWST/",
+  "filename": "17803790110298764880779338660267-11_13_36.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/ef174d2e-61f7-5411-a6b8-b03b85697b4a/moisture/5.jpg",
+  "ref": "PP008-15.moisture_5",
+  "stage": "download",
+  "error": "terminated"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/771953358/attachments/attdN6iFr76WLFEaWYA7z6vP/",
+  "filename": "1780657373000911921919083694783-16_33_13.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/052d2208-9ac8-505b-be14-67c23b5eaf6b/moisture/2.jpg",
+  "ref": "PP002-31.moisture_2",
+  "stage": "upload",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/771895018/attachments/attz9xzyaNySWhP7rmGJYVPo/",
+  "filename": "17806370796147827006120366625229-10_54_51.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/e86fcf76-b049-5ccf-8e5b-ccb00eb0633a/feedstock.jpg",
+  "ref": "PP003-29.feedstock",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/775695843/attachments/attNLFNhvT9wCAmsRkrnQMLu/",
+  "filename": "178091387384786935700321489121-15_48_5.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/c750e342-828f-58ba-acf1-f718b3103355/moisture/2.jpg",
+  "ref": "PP002-32.moisture_2",
+  "stage": "download",
+  "error": "terminated"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/771953358/attachments/attRXbpXgysw2wuwrxhH8cf3/",
+  "filename": "17806573979526745053835084632831-16_33_49.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/052d2208-9ac8-505b-be14-67c23b5eaf6b/moisture/3.jpg",
+  "ref": "PP002-31.moisture_3",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/771953358/attachments/attYXzcoGag5b499cmLdkCyp/",
+  "filename": "17806574339722997310279281191073-16_34_24.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/052d2208-9ac8-505b-be14-67c23b5eaf6b/moisture/4.jpg",
+  "ref": "PP002-31.moisture_4",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/776186519/attachments/attWTuhu36utKkmPvCaVbVfJ/",
+  "filename": "17810546021423262630110479904757-6_53_32.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/95702c75-ab3c-5f30-85ad-d0f1afd92bc3/moisture/4.jpg",
+  "ref": "PP004-35.moisture_4",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/775695843/attachments/att6f4mhFeVRjYxMxbgiAFNc/",
+  "filename": "1780913853438630563754641255404-15_47_49.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/c750e342-828f-58ba-acf1-f718b3103355/moisture/1.jpg",
+  "ref": "PP002-32.moisture_1",
+  "stage": "upload",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/776186519/attachments/attSGmcE4ujxBJpDCzGx6ZjF/",
+  "filename": "17810545728086909683062327694964-6_53_17.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/95702c75-ab3c-5f30-85ad-d0f1afd92bc3/moisture/3.jpg",
+  "ref": "PP004-35.moisture_3",
+  "stage": "download",
+  "error": "fetch failed"
+ },
+ {
+  "kobo_url": "https://kf.kobotoolbox.org/api/v2/assets/aSRWMPDhGPUs4XqCvd6SYN/data/776186519/attachments/attXisEMz7N4rUGnGKvqD73A/",
+  "filename": "17810545466736029488101180398524-6_52_46.jpg",
+  "bucket": "pyrolysis",
+  "path": "batches/95702c75-ab3c-5f30-85ad-d0f1afd92bc3/moisture/2.jpg",
+  "ref": "PP004-35.moisture_2",
+  "stage": "download",
+  "error": "terminated"
+ }
+]

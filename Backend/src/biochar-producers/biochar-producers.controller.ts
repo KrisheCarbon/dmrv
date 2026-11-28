@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   BiocharProducersService,
   type CreateProducerPayload,
@@ -19,7 +19,7 @@ import {
 } from './biochar-producers.service';
 
 @Controller('biochar-producers')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class BiocharProducersController {
   constructor(
     private readonly biocharProducersService: BiocharProducersService,

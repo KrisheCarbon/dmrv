@@ -3,7 +3,12 @@
 import Link from "next/link";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
 import type { KilnTemperatureReading } from "@/types";
+import StatusBadge from "./StatusBadge";
 import { formatDateTime, type PyrolysisSensorLog } from "./productionLib";
+
+function sensorFlagged(log: PyrolysisSensorLog): boolean {
+  return log.credit_status === "flagged" || log.stayed_at_or_above_350 === false;
+}
 
 function heatLabel(log: PyrolysisSensorLog): string {
   if (log.stayed_at_or_above_350 == null || log.lowest_c == null) {
@@ -40,9 +45,12 @@ export default function PyrolysisSensorLogs({
           {logs.map((log) => (
             <div key={log.id} className="space-y-2">
               <div>
-                <p className="text-sm font-medium text-neutral-900">
-                  Module {log.kiln_id}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-neutral-900">
+                    Module {log.kiln_id}
+                  </p>
+                  {sensorFlagged(log) ? <StatusBadge label="Flagged" tone="warning" /> : null}
+                </div>
                 <p className="text-xs text-neutral-500">
                   {formatDateTime(log.started_at)} – {formatDateTime(log.ended_at)}
                   {log.clock === "sensor"
@@ -50,6 +58,11 @@ export default function PyrolysisSensorLogs({
                     : " · Phone time. The sensor did not send GPS time."}
                 </p>
                 <p className="mt-1 text-sm text-neutral-900">{heatLabel(log)}</p>
+                {sensorFlagged(log) ? (
+                  <p className="text-sm text-status-warning">
+                    This run cannot be submitted for credit.
+                  </p>
+                ) : null}
                 <p className="text-xs text-neutral-500">
                   {log.point_count.toLocaleString()} readings in this window
                   {log.readings.length < log.point_count

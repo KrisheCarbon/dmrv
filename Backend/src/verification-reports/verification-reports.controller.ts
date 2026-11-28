@@ -13,7 +13,7 @@ import {
 import type { Response } from 'express';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   RainbowRecordsService,
   type EmissionPayload,
@@ -25,7 +25,7 @@ import {
 import { VerificationReportsService } from './verification-reports.service';
 
 @Controller('verification-reports')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class VerificationReportsController {
   constructor(
     private readonly verificationReportsService: VerificationReportsService,
@@ -48,6 +48,11 @@ export class VerificationReportsController {
   @Get('rainbow/inputs')
   rainbowInputs(@AuthUser() user: AuthenticatedUser) {
     return this.rainbowRecordsService.inputs(user);
+  }
+
+  @Get('rainbow/assessment')
+  rainbowAssessment(@AuthUser() user: AuthenticatedUser) {
+    return this.rainbowRecordsService.assessment(user);
   }
 
   @Get('rainbow')

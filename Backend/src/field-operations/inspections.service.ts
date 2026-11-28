@@ -5,11 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessNetwork, canAccessWebPortal } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import {
   INSPECTION_BUCKET,
   assertFiles,
@@ -36,13 +36,13 @@ export interface InspectionRecord {
 @Injectable()
 export class InspectionsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly files: ObjectStorageService,
   ) {}
 
   async list(user: AuthenticatedUser): Promise<InspectionRecord[]> {
     this.assertView(user);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('site_inspections')
       .select(
         `id, held_at, inspector_name, producer_id, created_at,
@@ -56,7 +56,7 @@ export class InspectionsService {
 
   async options(user: AuthenticatedUser) {
     this.assertView(user);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('id, name')
       .order('name', { ascending: true });
@@ -96,7 +96,7 @@ export class InspectionsService {
       exactlyOne: ['report'],
     });
 
-    const { data: producer, error: producerError } = await this.supabase
+    const { data: producer, error: producerError } = await this.db
       .from('biochar_producers')
       .select('id')
       .eq('id', producerId)
@@ -104,7 +104,7 @@ export class InspectionsService {
     if (producerError) throw new BadRequestException(producerError.message);
     if (!producer) throw new BadRequestException('That producer was not found.');
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('site_inspections')
       .insert({
         held_at: heldAt,
@@ -118,7 +118,7 @@ export class InspectionsService {
       throw new BadRequestException(error?.message ?? 'Could not save the inspection.');
     }
     const id = data.id as string;
-    const { error: fileError } = await this.supabase.from('site_inspection_files').insert(
+    const { error: fileError } = await this.db.from('site_inspection_files').insert(
       files.map((file) => ({
         inspection_id: id,
         kind: file.kind,
@@ -129,7 +129,7 @@ export class InspectionsService {
       })),
     );
     if (fileError) {
-      await this.supabase.from('site_inspections').delete().eq('id', id);
+      await this.db.from('site_inspections').delete().eq('id', id);
       throw new BadRequestException(fileError.message);
     }
 

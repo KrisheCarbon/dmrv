@@ -10,7 +10,6 @@ import {
 import { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
-import FormDateField from "../components/FormDateField";
 import PrimaryButton from "../components/PrimaryButton";
 import LocationPickerModal, {
   openMapPickerIfOnline,
@@ -34,11 +33,10 @@ import { isFarmerSyncing, processSyncQueue } from "../services/syncService";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
 import { CROP_OPTIONS } from "../constants/crops";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 import FarmerPhotoField from "../components/FarmerPhotoField";
 import { usePersistedForm } from "../hooks/usePersistedForm";
 import {
-  isHarvestAfterSowing,
   type ClusterVillageRecord,
   type FarmerCrop,
 } from "@krishecarbon/shared";
@@ -66,8 +64,6 @@ const EMPTY_FORM = {
   leased_land_size: "",
   crop_name: (CROP_OPTIONS[0] || "Cotton") as string,
   crop_area: "",
-  sowing_date: "",
-  harvest_date: "",
   interested_in_biochar: false,
   prior_biochar_exp: false,
   prior_biochar_acreage: "",
@@ -246,8 +242,6 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
             : "",
           crop_name: first?.crop_name || prev.crop_name,
           crop_area: first?.crop_area ? String(first.crop_area) : "",
-          sowing_date: first?.sowing_date || "",
-          harvest_date: first?.harvest_date || "",
           interested_in_biochar: Boolean(farmer.interested_in_biochar),
           prior_biochar_exp: Boolean(farmer.prior_biochar_exp),
           prior_biochar_acreage: farmer.prior_biochar_acreage
@@ -342,21 +336,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
       }
     }
     if (!form.crop_name.trim() || !(Number(form.crop_area) > 0)) {
-      Alert.alert(
-        "Required",
-        "Enter the major crop and its area. Sowing and harvest dates are saved with that crop.",
-      );
-      return;
-    }
-    if (!form.sowing_date.trim() || !form.harvest_date.trim()) {
-      Alert.alert("Required", "Sowing date and harvest date are required.");
-      return;
-    }
-    if (!isHarvestAfterSowing(form.sowing_date, form.harvest_date)) {
-      Alert.alert(
-        "Crop dates",
-        "Harvest date must be after the sowing date.",
-      );
+      Alert.alert("Required", "Enter the major crop and its area.");
       return;
     }
 
@@ -401,13 +381,17 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
         return;
       }
 
+      const keptCrop =
+        isEdit && existingCrops[0]?.crop_name === form.crop_name
+          ? existingCrops[0]
+          : null;
       const majorCrop: FarmerCrop | null =
         form.crop_name && cropArea > 0
           ? {
               crop_name: form.crop_name,
               crop_area: cropArea,
-              sowing_date: form.sowing_date,
-              harvest_date: form.harvest_date,
+              sowing_date: keptCrop?.sowing_date || "",
+              harvest_date: keptCrop?.harvest_date || "",
             }
           : null;
       const extraCrops = existingCrops.slice(1);
@@ -624,34 +608,6 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
           onChangeText={(t) => setField("crop_area", t)}
           keyboardType="decimal-pad"
         />
-        <FormDateField
-          label="Estimated sowing date *"
-          value={form.sowing_date}
-          onChange={(t) =>
-            setForm((prev) => ({
-              ...prev,
-              sowing_date: t,
-              harvest_date:
-                prev.harvest_date && prev.harvest_date <= t
-                  ? ""
-                  : prev.harvest_date,
-            }))
-          }
-          maximumDate={form.harvest_date || undefined}
-        />
-        <FormDateField
-          label="Estimated harvest date *"
-          value={form.harvest_date}
-          onChange={(t) => setField("harvest_date", t)}
-          afterDate={form.sowing_date || undefined}
-          error={
-            form.sowing_date &&
-            form.harvest_date &&
-            !isHarvestAfterSowing(form.sowing_date, form.harvest_date)
-              ? "Harvest date must be after sowing date."
-              : undefined
-          }
-        />
 
         <Text style={styles.section}>Biochar</Text>
         <ToggleRow
@@ -745,21 +701,21 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   title: {
-    fontSize: 22,
+    fontSize: typeScale.title,
     fontFamily: fonts.bold,
     color: colors.brunswick,
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: typeScale.label,
     fontFamily: fonts.regular,
-    color: colors.smoke,
+    color: colors.textSecondary,
     marginBottom: spacing.sm,
-    lineHeight: 16,
+    lineHeight: 18,
   },
   section: {
     marginTop: spacing.md,
     marginBottom: spacing.xs,
-    fontSize: 15,
+    fontSize: typeScale.bodySmall,
     fontFamily: fonts.bold,
     color: colors.brunswick,
   },
@@ -779,17 +735,17 @@ const styles = StyleSheet.create({
   locBtnText: {
     fontFamily: fonts.medium,
     color: colors.brunswick,
-    fontSize: 13,
+    fontSize: typeScale.label,
   },
   coords: {
     fontFamily: fonts.regular,
     color: colors.textSecondary,
-    fontSize: 13,
+    fontSize: typeScale.label,
   },
   hint: {
     fontFamily: fonts.regular,
-    color: colors.smoke,
-    fontSize: 12,
+    color: colors.textSecondary,
+    fontSize: typeScale.label,
   },
   toggleSection: {
     marginBottom: spacing.sm,

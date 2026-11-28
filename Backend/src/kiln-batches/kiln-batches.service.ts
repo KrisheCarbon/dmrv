@@ -6,9 +6,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessNetwork, isDmrvViewer } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import { kilnRunFitsProjectSites } from '../biochar-producers/site-boundary';
@@ -30,7 +30,7 @@ export interface SyncKilnBatchPayload {
 @Injectable()
 export class KilnBatchesService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly batchParser: KilnBatchParserService,
     private readonly mobileNetwork: MobileNetworkService,
   ) {}
@@ -64,7 +64,7 @@ export class KilnBatchesService {
       );
     }
 
-    const { data: existing, error: existingError } = await this.supabase
+    const { data: existing, error: existingError } = await this.db
       .from('kiln_batches')
       .select('id')
       .eq('source_filename', payload.sourceFilename)
@@ -87,7 +87,7 @@ export class KilnBatchesService {
     const startTime = new Date(batch.start_time_utc);
     const endedAt = new Date(startTime.getTime() + batch.duration_seconds * 1000);
 
-    const { data: insertedBatch, error: batchError } = await this.supabase
+    const { data: insertedBatch, error: batchError } = await this.db
       .from('kiln_batches')
       .insert({
         batch_name: batch.batch_name,
@@ -145,12 +145,12 @@ export class KilnBatchesService {
     const chunkSize = 500;
     for (let offset = 0; offset < readingRows.length; offset += chunkSize) {
       const chunk = readingRows.slice(offset, offset + chunkSize);
-      const { error: readingsError } = await this.supabase
+      const { error: readingsError } = await this.db
         .from('kiln_temperature_readings')
         .insert(chunk);
 
       if (readingsError) {
-        await this.supabase.from('kiln_batches').delete().eq('id', batchId);
+        await this.db.from('kiln_batches').delete().eq('id', batchId);
         throw new Error(
           `kiln_temperature_readings insert failed at offset ${offset}: ${readingsError.message}`,
         );
@@ -166,7 +166,7 @@ export class KilnBatchesService {
   }
 
   async listBatches(user: AuthenticatedUser) {
-    let query = this.supabase
+    let query = this.db
       .from('kiln_batches')
       .select(
         `
@@ -202,7 +202,7 @@ export class KilnBatchesService {
   }
 
   async getBatchWithReadings(user: AuthenticatedUser, batchId: string) {
-    const { data: batch, error: batchError } = await this.supabase
+    const { data: batch, error: batchError } = await this.db
       .from('kiln_batches')
       .select(
         `
@@ -275,7 +275,7 @@ export class KilnBatchesService {
     const rows: Array<Record<string, unknown>> = [];
     let select = zoneSelect;
     for (let from = 0; from < 500_000; from += pageSize) {
-      let result = await this.supabase
+      let result = await this.db
         .from('kiln_temperature_readings')
         .select(select)
         .eq('batch_id', batchId)
@@ -288,7 +288,7 @@ export class KilnBatchesService {
         /column|schema cache/i.test(result.error.message)
       ) {
         select = basicSelect;
-        result = await this.supabase
+        result = await this.db
           .from('kiln_temperature_readings')
           .select(select)
           .eq('batch_id', batchId)
@@ -358,7 +358,7 @@ export class KilnBatchesService {
   ) {
     if (!producerId) return;
 
-    const { data: producer, error: producerError } = await this.supabase
+    const { data: producer, error: producerError } = await this.db
       .from('biochar_producers')
       .select('operation_model')
       .eq('id', producerId)
@@ -371,7 +371,7 @@ export class KilnBatchesService {
     const model = producer?.operation_model;
     if (model !== 'hub' && model !== 'both') return;
 
-    const { data: sites, error: sitesError } = await this.supabase
+    const { data: sites, error: sitesError } = await this.db
       .from('producer_sites')
       .select('site_name, boundary_geojson')
       .eq('biochar_producer_id', producerId);

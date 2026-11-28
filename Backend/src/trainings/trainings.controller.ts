@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import {
   TrainingsService,
   type CreateTrainingPayload,
@@ -19,7 +19,7 @@ import {
 } from './trainings.service';
 
 @Controller('trainings')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class TrainingsController {
   constructor(private readonly trainingsService: TrainingsService) {}
 

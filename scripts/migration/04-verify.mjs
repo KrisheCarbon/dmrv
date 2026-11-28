@@ -4,7 +4,7 @@
  *
  * Checks, per row:
  *   • the batch exists and its kontikki / batch number / yield match the sheet
- *   • every photo URL points at Supabase storage (not still at Kobo, not the
+ *   • every photo URL points at S3 (not still at Kobo, not the
  *     placeholder) and actually resolves
  *   • moisture readings match
  *   • mixing links match the cited range minus genuinely-absent batches
@@ -18,12 +18,12 @@
 import {
   ARGS, ORG, banner, log, warn, tally, printTally,
   select, stableId, readJson, writeJson, readJsonIfExists,
-  requireSupabase, pool, loadConfig,
+  requireDatabase, pool, loadConfig,
 } from './lib/common.mjs';
 
 const CONFIG = await loadConfig();
 
-requireSupabase();
+requireDatabase();
 banner(`STEP 4 [${ORG}] — verification (read-only)`);
 
 const CHECK_URLS = ARGS.includes('--check-urls');

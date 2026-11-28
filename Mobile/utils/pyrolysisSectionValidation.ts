@@ -9,6 +9,7 @@ import {
 } from "@krishecarbon/shared";
 
 export function isInfoSectionComplete(data: PyrolysisKontikkiData): boolean {
+  if (!data.kiln_photo_local_uri && !data.kiln_photo_url) return false;
   if (!data.batch_number?.trim()) return false;
   if (!data.feedstock_id && !data.feedstock_name?.trim()) return false;
   return Boolean(data.feedstock_photo_local_uri || data.feedstock_photo_url);
@@ -33,8 +34,8 @@ export function isStageSectionComplete(
   return Boolean(photo?.local_uri || photo?.url);
 }
 
-export function isYieldSectionComplete(data: PyrolysisKontikkiData): boolean {
-  return data.yield_percent != null && !Number.isNaN(data.yield_percent);
+export function isYieldSectionComplete(_data: PyrolysisKontikkiData): boolean {
+  return true;
 }
 
 export function isSampleSectionComplete(data: PyrolysisKontikkiData): boolean {

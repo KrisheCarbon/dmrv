@@ -17,10 +17,29 @@ function defaultMethodForRole(role: string): UserOnboardingMethod {
 }
 
 function generatePassword() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = new Uint8Array(10);
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+  const bytes = new Uint8Array(12);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (value) => chars[value % chars.length]).join("");
+  const chars = [
+    upper[bytes[0] % upper.length],
+    lower[bytes[1] % lower.length],
+    digits[bytes[2] % digits.length],
+    symbols[bytes[3] % symbols.length],
+  ];
+  for (let index = 4; index < bytes.length; index += 1) {
+    chars.push(all[bytes[index] % all.length]);
+  }
+  for (let index = chars.length - 1; index > 0; index -= 1) {
+    const swap = bytes[index % bytes.length] % (index + 1);
+    const current = chars[index];
+    chars[index] = chars[swap];
+    chars[swap] = current;
+  }
+  return chars.join("");
 }
 
 export default function AddUserModal({
@@ -244,6 +263,9 @@ export default function AddUserModal({
                     Generate
                   </button>
                 </div>
+                <p className="text-sm text-gray-500">
+                  At least 8 characters, with upper and lower case, a number, and a symbol.
+                </p>
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"

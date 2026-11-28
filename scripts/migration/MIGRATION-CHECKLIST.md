@@ -1,6 +1,6 @@
 # Kobo → Portal Data Migration — Requirements Checklist
 
-**Purpose:** move the existing Kobo dataset (93 pyrolysis entries, 16 mixing entries, ~1,100 photos) into the live Supabase DB so the dashboard flow can be tested end to end.
+**Purpose:** move the existing Kobo dataset (93 pyrolysis entries, 16 mixing entries, ~1,100 photos) into the AWS database so the dashboard flow can be tested end to end.
 
 **Legend**
 
@@ -12,7 +12,7 @@
 | 🅼 | Mandatory (DB rejects the row without it) |
 | 🅞 | Optional (nice to have, row saves without it) |
 
-**Golden rule:** the Kobo submissions are the only copy of this data. Every script only ever *reads* from Kobo. Nothing gets deleted anywhere, in Kobo or in Supabase.
+**Golden rule:** the Kobo submissions are the only copy of this data. Every script only ever *reads* from Kobo. Nothing gets deleted anywhere, in Kobo or in the AWS database.
 
 ---
 
@@ -44,8 +44,7 @@ If a kiln doesn't exist, its batches can't be created. If a batch doesn't exist,
 
 | Item | Where it goes | Status |
 |---|---|:--:|
-| `SUPABASE_URL` | `Backend/.env` | ✅ already present |
-| `SUPABASE_SERVICE_ROLE_KEY` | `Backend/.env` | ✅ already present |
+| `POSTGREST_URL` | `Backend/.env` | ✅ already present |
 | `KOBO_API_TOKEN` | `Backend/.env` — **you must add this** | ❌ **BLOCKER** |
 
 Get the Kobo token: `kf.kobotoolbox.org` → Account Settings → Security → API Key.
@@ -209,7 +208,7 @@ One row is created per **biomass type × producer**.
 
 # REQUIREMENT 7 — Photos ⚠️ BLOCKED ON KOBO TOKEN
 
-**~1,103 attachments** to move from Kobo into Supabase storage.
+**~1,103 attachments** to move from Kobo into S3.
 
 | Bucket | What goes in it | Count |
 |---|---|---|
@@ -220,7 +219,7 @@ One row is created per **biomass type × producer**.
 
 1. Download from Kobo with `Authorization: Token <key>` — GET only, never modifies Kobo
 2. Cache to disk in `scripts/migration/photos/`, keyed by attachment ID
-3. Upload to Supabase at a path derived from the batch/entry ID
+3. Upload to the AWS database at a path derived from the batch/entry ID
 4. Record the mapping in `data/photo-map.json`
 
 **Safety properties (worth explaining):**
@@ -358,7 +357,7 @@ Checks every row against the spreadsheet:
 - [ ] `kontikki_code` matches the sheet
 - [ ] `yield_percent` matches the sheet
 - [ ] All 5 moisture readings match
-- [ ] Every photo URL points at Supabase, **not still at Kobo**
+- [ ] Every photo URL points at the AWS database, **not still at Kobo**
 - [ ] No photo silently fell back to the placeholder
 - [ ] Storage objects actually resolve
 - [ ] Every mixing entry exists
@@ -414,7 +413,7 @@ Every script is **re-runnable**. IDs are derived deterministically from the Kobo
 
 # SAFETY GUARANTEES
 
-- No script contains a DELETE against Supabase or Kobo. The shared library exposes no delete helper at all.
+- No script contains a DELETE against the AWS database or Kobo. The shared library exposes no delete helper at all.
 - Kobo is read-only throughout — GET requests only.
 - Nothing writes without an explicit `--apply` flag.
 - Every created row carries the marker `[MIGRATION-TEST-2026-08]`, so test data can be found and removed later without guesswork.

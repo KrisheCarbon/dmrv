@@ -3,18 +3,18 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   findLoginEmailForPhone,
   isIndianMobileLogin,
   toLocalIndianMobile,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 
 @Injectable()
 export class AuthLookupService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   async emailForPhone(phone: string): Promise<string | null> {
@@ -24,7 +24,7 @@ export class AuthLookupService {
       );
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('email, phone, status');
 

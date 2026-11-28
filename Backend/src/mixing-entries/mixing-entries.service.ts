@@ -5,15 +5,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessNetwork,
   isDmrvViewer,
   canReviewMixingEntries,
   isMixingEntryPhotoKey,
+  canonicalCode,
   isRainbowMixVolumeAllowed,
   MIXING_MATERIAL_TYPES,
+  rainbowDeliveryProblems,
   type AvailableMixingPyrolysisBatch,
   type CreateMixingEntryPayload,
   type MixingEntryPhotoFlag,
@@ -24,7 +26,7 @@ import {
   type MixingPyrolysisLinkRecord,
   type SubmitMixingEntryStatusPayload,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import {
@@ -88,6 +90,7 @@ function entrySelect(tables: MixTables, portal: boolean): string {
     substrate_photo_metadata,
     mixing_photo_url,
     mixing_photo_metadata,
+    ${tables.registry === 'rainbow' ? `bag_code, biochar_kg, buyer_name, production_batch_id, production_batch_code,` : ''}
     status,
     created_at,
     updated_at,
@@ -150,7 +153,7 @@ export interface MixingEntryPortalRecord extends MixingEntryRecord {
 @Injectable()
 export class MixingEntriesService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly mobileNetworkService: MobileNetworkService,
   ) {}
 
@@ -162,7 +165,7 @@ export class MixingEntriesService {
     }
 
     this.assertMobileAccess(user);
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
     return this.loadEntries(true, { operatorIds: peers ?? undefined });
   }
 
@@ -177,7 +180,7 @@ export class MixingEntriesService {
     }
 
     this.assertMobileAccess(user);
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
     const entry = await this.findEntry(id, true, peers ?? undefined);
     if (!entry) throw new NotFoundException('Mixing entry not found.');
     return entry;
@@ -195,7 +198,7 @@ export class MixingEntriesService {
 
     const alreadyMixedBatchIds = await this.getAlreadyMixedBatchIds();
 
-    let query = this.supabase
+    let query = this.db
       .from(CSI_MIX.batches)
       .select(availableBatchSelect(CSI_MIX.sessions))
       .eq('pyrolysis_completed', true)
@@ -225,9 +228,11 @@ export class MixingEntriesService {
     allowedKontikkiIds: Set<string>,
     alreadyMixedBatchIds: string[],
   ): Promise<AvailableMixingPyrolysisBatch[]> {
-    let query = this.supabase
+    let query = this.db
       .from(RAINBOW_MIX.batches)
-      .select(availableBatchSelect(RAINBOW_MIX.sessions))
+      .select(
+        `${availableBatchSelect(RAINBOW_MIX.sessions)}, production_batch_id, generated_batch_code`,
+      )
       .eq('submission_status', 'submitted')
       .in('kontikki_id', Array.from(allowedKontikkiIds));
 
@@ -247,7 +252,7 @@ export class MixingEntriesService {
   private async getAlreadyMixedBatchIds(): Promise<string[]> {
     const ids: string[] = [];
     for (const tables of MIX_TABLES) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from(tables.links)
         .select('pyrolysis_batch_id');
       if (error) throw new BadRequestException(error.message);
@@ -299,8 +304,12 @@ export class MixingEntriesService {
       tables.registry === 'rainbow'
         ? await this.fetchRainbowLinkMeta(batchIds)
         : await this.fetchLinkMeta(batchIds);
+    const delivery =
+      tables.registry === 'rainbow'
+        ? await this.rainbowDeliveryColumns(payload, batchIds)
+        : {};
 
-    const { data: entry, error: entryError } = await this.supabase
+    const { data: entry, error: entryError } = await this.db
       .from(tables.entries)
       .insert({
         operator_id: user.id,
@@ -320,11 +329,17 @@ export class MixingEntriesService {
         mixing_photo_url: payload.mixing_photo_url ?? null,
         mixing_photo_metadata: payload.mixing_photo_metadata ?? null,
         status: 'submitted',
+        ...delivery,
       })
       .select('id')
       .single();
 
     if (entryError || !entry) {
+      if (entryError?.code === '23505' && entryError.message.includes('bag_code')) {
+        throw new BadRequestException(
+          'This bag code has already been delivered and cannot be used again.',
+        );
+      }
       throw new BadRequestException(entryError?.message ?? 'Could not create mixing entry.');
     }
 
@@ -338,18 +353,18 @@ export class MixingEntriesService {
         producer_name: meta?.producer_name ?? null,
       };
     });
-    const { error: linkError } = await this.supabase.from(tables.links).insert(linkRows);
+    const { error: linkError } = await this.db.from(tables.links).insert(linkRows);
     if (linkError) {
-      await this.supabase.from(tables.entries).delete().eq('id', entry.id);
+      await this.db.from(tables.entries).delete().eq('id', entry.id);
       throw new BadRequestException(linkError.message);
     }
 
-    const { error: statusError } = await this.supabase.from(tables.status).insert({
+    const { error: statusError } = await this.db.from(tables.status).insert({
       entry_id: entry.id,
       status: 'pending_review',
     });
     if (statusError) {
-      await this.supabase.from(tables.entries).delete().eq('id', entry.id);
+      await this.db.from(tables.entries).delete().eq('id', entry.id);
       throw new BadRequestException(statusError.message);
     }
 
@@ -368,7 +383,7 @@ export class MixingEntriesService {
 
     const now = new Date().toISOString();
 
-    const { data: entryStatus, error: statusError } = await this.supabase
+    const { data: entryStatus, error: statusError } = await this.db
       .from(tables.status)
       .upsert(
         {
@@ -390,7 +405,7 @@ export class MixingEntriesService {
 
     const entryStatusId = entryStatus.id as string;
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from(tables.flags)
       .delete()
       .eq('entry_status_id', entryStatusId);
@@ -408,7 +423,7 @@ export class MixingEntriesService {
         flagged: true,
       }));
 
-      const { error: insertError } = await this.supabase
+      const { error: insertError } = await this.db
         .from(tables.flags)
         .insert(flagRows);
 
@@ -472,7 +487,7 @@ export class MixingEntriesService {
       );
     }
 
-    const { data: rainbowRows, error: rainbowError } = await this.supabase
+    const { data: rainbowRows, error: rainbowError } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select(
         `
@@ -504,7 +519,7 @@ export class MixingEntriesService {
     }
 
     if (csiIds.length > 0) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('csi_pyrolysis_batches')
         .select(
           `
@@ -539,9 +554,65 @@ export class MixingEntriesService {
     return { csiIds, rainbowIds };
   }
 
+  private async rainbowDeliveryColumns(
+    payload: CreateMixingEntryPayload,
+    batchIds: string[],
+  ): Promise<{
+    bag_code: string;
+    biochar_kg: number;
+    buyer_name: string;
+    production_batch_id: string;
+    production_batch_code: string | null;
+  }> {
+    const { data, error } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id, production_batch_id, generated_batch_code')
+      .in('id', batchIds);
+    if (error) throw new BadRequestException(error.message);
+
+    const runs = data ?? [];
+    const problems = rainbowDeliveryProblems({
+      bagCode: payload.bag_code,
+      biocharKg: payload.biochar_kg,
+      buyerName: payload.buyer_name,
+      address: payload.location_address,
+      productionBatchIds: batchIds.map((id) => {
+        const run = runs.find((row) => String(row.id) === id);
+        return (run?.production_batch_id as string | null) ?? null;
+      }),
+    });
+    if (problems.length > 0) {
+      throw new BadRequestException(problems[0]);
+    }
+
+    const bagCode = canonicalCode(payload.bag_code) as string;
+    if (!/[%_]/.test(bagCode)) {
+      const { data: used, error: usedError } = await this.db
+        .from('rainbow_mixing_entries')
+        .select('id')
+        .ilike('bag_code', bagCode)
+        .limit(1);
+      if (usedError) throw new BadRequestException(usedError.message);
+      if ((used ?? []).length > 0) {
+        throw new BadRequestException(
+          'This bag code has already been delivered and cannot be used again.',
+        );
+      }
+    }
+
+    const productionBatchId = String(runs[0]?.production_batch_id);
+    return {
+      bag_code: bagCode,
+      biochar_kg: Number(payload.biochar_kg),
+      buyer_name: payload.buyer_name?.trim() ?? '',
+      production_batch_id: productionBatchId,
+      production_batch_code: (runs[0]?.generated_batch_code as string | null) ?? null,
+    };
+  }
+
   private async fetchLinkMeta(batchIds: string[]) {
     if (batchIds.length === 0) return new Map();
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(
         `
@@ -581,7 +652,7 @@ export class MixingEntriesService {
 
   private async fetchRainbowLinkMeta(batchIds: string[]) {
     if (batchIds.length === 0) return new Map();
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select(
         `
@@ -638,7 +709,7 @@ export class MixingEntriesService {
     portal: boolean,
     options: { operatorIds?: string[]; ids?: string[] },
   ): Promise<Array<MixingEntryRecord | MixingEntryPortalRecord>> {
-    let query = this.supabase
+    let query = this.db
       .from(tables.entries)
       .select(entrySelect(tables, portal))
       .order('started_at', { ascending: false });
@@ -673,7 +744,7 @@ export class MixingEntriesService {
 
   private async registryForEntry(entryId: string): Promise<MixTables> {
     for (const tables of MIX_TABLES) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from(tables.entries)
         .select('id')
         .eq('id', entryId)
@@ -721,6 +792,11 @@ export class MixingEntriesService {
       mixing_photo_url: (row.mixing_photo_url as string) ?? null,
       mixing_photo_metadata:
         (row.mixing_photo_metadata as MixingEntryRecord['mixing_photo_metadata']) ?? null,
+      bag_code: (row.bag_code as string) ?? null,
+      biochar_kg: row.biochar_kg != null ? Number(row.biochar_kg) : null,
+      buyer_name: (row.buyer_name as string) ?? null,
+      production_batch_id: (row.production_batch_id as string) ?? null,
+      production_batch_code: (row.production_batch_code as string) ?? null,
       status: (row.status as MixingEntryRecord['status']) ?? 'submitted',
       entry_status: entryStatus,
       pyrolysis_links: links.map(
@@ -795,6 +871,8 @@ export class MixingEntriesService {
       producer_name: kontikki?.biochar_producer?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
+      production_batch_id: (row.production_batch_id as string) ?? null,
+      production_batch_code: (row.generated_batch_code as string) ?? null,
       protocol,
     };
   }

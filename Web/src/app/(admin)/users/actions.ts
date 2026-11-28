@@ -1,6 +1,5 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
 import {
   assertCanAssignRole,
   assertCanEditUser,
@@ -11,28 +10,13 @@ import {
   toLocalIndianMobile,
   type UserRole,
 } from "@krishecarbon/shared";
-import { getSignupRedirect, getSiteUrl } from "@/lib/siteUrl";
-import { getServiceRoleKey, supabaseUrl } from "@/lib/env";
 import { sendPasswordResetEmail } from "@/lib/passwordReset";
+import { backendFetch } from "@/lib/backendApi";
 import { serverData } from "@/lib/awsData";
+import { getSiteUrl } from "@/lib/siteUrl";
 import { fetchPortalProfile } from "@/lib/portalRole";
 import type { CreateUserResult, UserFormData } from "@/types";
-import { contactEmail, isPhoneLoginEmail, phoneLoginEmail } from "./contact";
-
-function createAdminClient() {
-  return createClient(supabaseUrl, getServiceRoleKey());
-}
-
-let adminClient: ReturnType<typeof createAdminClient> | null = null;
-
-/**
- * Created on first use, not when the file loads: a missing SUPABASE_SERVICE_ROLE_KEY
- * would otherwise fail every action here before asResult can report it.
- */
-function authAdmin() {
-  adminClient ??= createAdminClient();
-  return adminClient;
-}
+import { contactEmail, isPhoneLoginEmail } from "./contact";
 
 async function rows() {
   return serverData();
@@ -161,63 +145,28 @@ async function createUserOrThrow(form: UserFormData): Promise<CreateUserResult> 
     );
   }
 
-  const loginEmail = email ?? phoneLoginEmail(phone!);
   await assertPhoneAvailable(phone);
 
-  const activateNow = method === "password" ? Boolean(form.activateNow) : false;
-  const status = activateNow ? "active" : "pending_auth";
-
-  let authUserId: string | null = null;
-
-  try {
-    if (method === "password") {
-      const password = requirePassword(form.password);
-      const { data: authData, error: authError } =
-        await authAdmin().auth.admin.createUser({
-          email: loginEmail,
-          password,
-          email_confirm: true,
-          user_metadata: { role: form.role },
-        });
-
-      if (authError) throw new Error(authError.message);
-      authUserId = authData.user.id;
-    } else {
-      const { data: authData, error: authError } =
-        await authAdmin().auth.admin.inviteUserByEmail(loginEmail, {
-          data: { role: form.role },
-          redirectTo: getSignupRedirect(),
-        });
-
-      if (authError) throw new Error(authError.message);
-      authUserId = authData.user.id;
-    }
-
-    const { error: dbError } = await (await rows()).from("users").insert({
-      id: authUserId,
-      email: loginEmail,
+  const created = await backendFetch<CreateUserResult>("/auth/users", {
+    method: "POST",
+    body: JSON.stringify({
+      email,
       phone,
       role: form.role,
-      first_name: form.first_name,
-      middle_name: form.middle_name || null,
-      last_name: form.last_name,
-      status,
-    });
-
-    if (dbError) throw new Error(dbError.message);
-  } catch (err) {
-    if (authUserId) {
-      await authAdmin().auth.admin.deleteUser(authUserId);
-    }
-    throw err;
-  }
+      first_name: form.first_name.trim(),
+      middle_name: form.middle_name?.trim() || null,
+      last_name: form.last_name.trim(),
+      onboardingMethod: method,
+      password: method === "password" ? requirePassword(form.password) : undefined,
+      activateNow: method === "password" ? Boolean(form.activateNow) : false,
+    }),
+  });
 
   return {
+    ...created,
     email: email ?? "",
     phone: phone ?? undefined,
     signupUrl: `${getSiteUrl()}/signup`,
-    emailSent: method === "invite",
-    activated: status === "active",
     onboardingMethod: method,
   };
 }
@@ -237,11 +186,8 @@ async function resendSignupEmailOrThrow(id: string, _email: string) {
   const inbox = contactEmail(target.email);
   if (!inbox) throw new Error("This user has no email address.");
 
-  const { error } = await authAdmin().auth.admin.inviteUserByEmail(inbox, {
-    redirectTo: getSignupRedirect(),
-  });
-
-  if (error) throw new Error(error.message);
+  const resetError = await sendPasswordResetEmail(inbox);
+  if (resetError) throw new Error(resetError.message);
 
   await (await rows()).from("users").update({ status: "pending_auth" }).eq("id", id);
 
@@ -586,11 +532,6 @@ export async function disableUser(id: string) {
 
   if (!target) throw new Error("User not found.");
   assertCanEditUser(actorRole, target.role);
-
-  const { error: authError } = await authAdmin().auth.admin.updateUserById(id, {
-    ban_duration: "87600h",
-  });
-  if (authError) throw new Error(authError.message);
 
   const { error: dbError } = await (await rows())
     .from("users")

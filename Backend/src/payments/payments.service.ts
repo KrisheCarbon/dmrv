@@ -5,11 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import {
   buildClusterLedger,
   buildStatement,
@@ -108,7 +108,7 @@ function declaredArea(farm: FarmRow): number {
 @Injectable()
 export class PaymentsService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly files: ObjectStorageService,
   ) {}
 
@@ -116,7 +116,7 @@ export class PaymentsService {
     this.assertManager(user);
     const [producers, villages, clusters, producerClusters, payees] = await Promise.all([
       fetchAllPages<{ id: string; name: string | null }>((from, to) =>
-        this.supabase
+        this.db
           .from('biochar_producers')
           .select('id, name')
           .order('name')
@@ -127,17 +127,17 @@ export class PaymentsService {
         village_name: string | null;
         cluster_id: string;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('cluster_villages')
           .select('id, village_name, cluster_id')
           .order('village_name')
           .range(from, to),
       ),
       fetchAllPages<{ id: string; name: string | null }>((from, to) =>
-        this.supabase.from('clusters').select('id, name').range(from, to),
+        this.db.from('clusters').select('id, name').range(from, to),
       ),
       fetchAllPages<{ biochar_producer_id: string; cluster_id: string }>((from, to) =>
-        this.supabase
+        this.db
           .from('biochar_producer_clusters')
           .select('biochar_producer_id, cluster_id')
           .range(from, to),
@@ -211,7 +211,7 @@ export class PaymentsService {
   async createRateCard(user: AuthenticatedUser, body: unknown): Promise<RateCardRecord> {
     this.assertManager(user);
     const payload = this.parseCard(body);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('payment_rate_cards')
       .insert({
         name: payload.name,
@@ -230,7 +230,7 @@ export class PaymentsService {
     try {
       await this.replaceChildren(id, payload);
     } catch (err) {
-      await this.supabase.from('payment_rate_cards').delete().eq('id', id);
+      await this.db.from('payment_rate_cards').delete().eq('id', id);
       throw err;
     }
     return this.requireCard(id);
@@ -244,7 +244,7 @@ export class PaymentsService {
     this.assertManager(user);
     this.assertUuid(id);
     const payload = this.parseCard(body);
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('payment_rate_cards')
       .update({
         name: payload.name,
@@ -292,16 +292,16 @@ export class PaymentsService {
       this.calculate(payeeFilter),
       this.loadPayees(),
       fetchAllPages<{ id: string; name: string | null }>((start, end) =>
-        this.supabase.from('clusters').select('id, name').range(start, end),
+        this.db.from('clusters').select('id, name').range(start, end),
       ),
       fetchAllPages<{ cluster_id: string; climapreneur_id: string }>((start, end) =>
-        this.supabase
+        this.db
           .from('cluster_climapreneurs')
           .select('cluster_id, climapreneur_id')
           .range(start, end),
       ),
       fetchAllPages<{ cluster_id: string; supervisor_id: string }>((start, end) =>
-        this.supabase
+        this.db
           .from('cluster_supervisors')
           .select('cluster_id, supervisor_id')
           .range(start, end),
@@ -372,7 +372,7 @@ export class PaymentsService {
       throw new BadRequestException('Choose a climapreneur or a supervisor.');
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('payment_disbursements')
       .insert({
         payee_id: payload.payee_id,
@@ -421,7 +421,7 @@ export class PaymentsService {
       this.loadRateCards('active'),
       this.loadPayees(),
       fetchAllPages<FarmRow>((from, to) =>
-        this.supabase
+        this.db
           .from('farms')
           .select(
             'id, farmer_name, created_by, assigned_to, cluster_id, cluster_village_id, village, total_land_size, owned_land_size, leased_land_size, created_at',
@@ -429,7 +429,7 @@ export class PaymentsService {
           .range(from, to),
       ),
       fetchAllPages<FieldRow>((from, to) =>
-        this.supabase
+        this.db
           .from('farm_fields')
           .select('id, farm_id, field_code, calculated_area, status, created_at, created_by')
           .range(from, to),
@@ -442,16 +442,16 @@ export class PaymentsService {
         sample_date: string | null;
         created_at: string;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('soil_tests')
           .select('id, farm_id, collected_by, created_by, sample_date, created_at')
           .range(from, to),
       ),
       fetchAllPages<{ id: string; operator_id: string | null }>((from, to) =>
-        this.supabase.from('csi_pyrolysis_sessions').select('id, operator_id').range(from, to),
+        this.db.from('csi_pyrolysis_sessions').select('id, operator_id').range(from, to),
       ),
       fetchAllPages<{ id: string; operator_id: string | null }>((from, to) =>
-        this.supabase.from('rainbow_pyrolysis_sessions').select('id, operator_id').range(from, to),
+        this.db.from('rainbow_pyrolysis_sessions').select('id, operator_id').range(from, to),
       ),
       fetchAllPages<{
         id: string;
@@ -462,7 +462,7 @@ export class PaymentsService {
         created_at: string;
         yield_saved_at: string | null;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_pyrolysis_batches')
           .select(
             'id, session_id, kontikki_id, batch_number, submission_status, created_at, yield_saved_at',
@@ -478,7 +478,7 @@ export class PaymentsService {
         created_at: string;
         yield_saved_at: string | null;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_pyrolysis_batches')
           .select(
             'id, session_id, producer_id, batch_number, submission_status, created_at, yield_saved_at',
@@ -486,7 +486,7 @@ export class PaymentsService {
           .range(from, to),
       ),
       fetchAllPages<{ id: string; biochar_producer_id: string | null }>((from, to) =>
-        this.supabase.from('kontikkis').select('id, biochar_producer_id').range(from, to),
+        this.db.from('kontikkis').select('id, biochar_producer_id').range(from, to),
       ),
       fetchAllPages<{
         id: string;
@@ -495,7 +495,7 @@ export class PaymentsService {
         started_at: string;
         status: string | null;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('csi_mixing_entries')
           .select('id, operator_id, farm_id, started_at, status')
           .range(from, to),
@@ -507,7 +507,7 @@ export class PaymentsService {
         started_at: string;
         status: string | null;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('rainbow_mixing_entries')
           .select('id, operator_id, farm_id, started_at, status')
           .range(from, to),
@@ -519,7 +519,7 @@ export class PaymentsService {
         producer_id: string | null;
         loaded_at: string;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('biomass_collections')
           .select('id, operator_id, farm_id, producer_id, loaded_at')
           .range(from, to),
@@ -530,13 +530,13 @@ export class PaymentsService {
         farm_id: string | null;
         applied_at: string;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('application_entries')
           .select('id, operator_id, farm_id, applied_at')
           .range(from, to),
       ),
       fetchAllPages<{ biochar_producer_id: string; cluster_id: string }>((from, to) =>
-        this.supabase
+        this.db
           .from('biochar_producer_clusters')
           .select('biochar_producer_id, cluster_id')
           .range(from, to),
@@ -551,7 +551,7 @@ export class PaymentsService {
         proof_bucket: string | null;
         proof_path: string | null;
       }>((from, to) =>
-        this.supabase
+        this.db
           .from('payment_disbursements')
           .select('id, payee_id, amount_inr, paid_on, note, proof_name, proof_bucket, proof_path')
           .range(from, to),
@@ -570,10 +570,10 @@ export class PaymentsService {
     }
 
     const villages = await fetchAllPages<{ id: string; village_name: string | null }>((from, to) =>
-      this.supabase.from('cluster_villages').select('id, village_name').range(from, to),
+      this.db.from('cluster_villages').select('id, village_name').range(from, to),
     );
     const producers = await fetchAllPages<{ id: string; name: string | null }>((from, to) =>
-      this.supabase.from('biochar_producers').select('id, name').range(from, to),
+      this.db.from('biochar_producers').select('id, name').range(from, to),
     );
     const villageNames = new Map(villages.map((village) => [village.id, village.village_name?.trim() || '']));
     const producerNames = new Map(producers.map((producer) => [producer.id, producer.name?.trim() || 'Site']));
@@ -861,7 +861,7 @@ export class PaymentsService {
 
   private async loadPayees(): Promise<UserRow[]> {
     return fetchAllPages<UserRow>((from, to) =>
-      this.supabase
+      this.db
         .from('users')
         .select('id, full_name, first_name, last_name, role')
         .in('role', [...PAYEE_ROLES])
@@ -870,7 +870,7 @@ export class PaymentsService {
   }
 
   private async loadRateCards(status?: 'active' | 'archived'): Promise<RateCardRecord[]> {
-    let request = this.supabase
+    let request = this.db
       .from('payment_rate_cards')
       .select(
         'id, name, scope, effective_from, effective_to, notes, status, created_at, payment_rate_card_producers(producer_id), payment_rate_card_villages(cluster_village_id), payment_rates(activity, amount_inr, farm_basis)',
@@ -916,27 +916,27 @@ export class PaymentsService {
   }
 
   private async replaceChildren(id: string, payload: RateCardWrite) {
-    const { error: rateError } = await this.supabase.from('payment_rates').delete().eq('rate_card_id', id);
+    const { error: rateError } = await this.db.from('payment_rates').delete().eq('rate_card_id', id);
     if (rateError) throw new BadRequestException(rateError.message);
-    const { error: producerError } = await this.supabase
+    const { error: producerError } = await this.db
       .from('payment_rate_card_producers')
       .delete()
       .eq('rate_card_id', id);
     if (producerError) throw new BadRequestException(producerError.message);
-    const { error: villageError } = await this.supabase
+    const { error: villageError } = await this.db
       .from('payment_rate_card_villages')
       .delete()
       .eq('rate_card_id', id);
     if (villageError) throw new BadRequestException(villageError.message);
 
     if (payload.producer_ids.length > 0) {
-      const { error } = await this.supabase.from('payment_rate_card_producers').insert(
+      const { error } = await this.db.from('payment_rate_card_producers').insert(
         payload.producer_ids.map((producerId) => ({ rate_card_id: id, producer_id: producerId })),
       );
       if (error) throw new BadRequestException(error.message);
     }
     if (payload.village_ids.length > 0) {
-      const { error } = await this.supabase.from('payment_rate_card_villages').insert(
+      const { error } = await this.db.from('payment_rate_card_villages').insert(
         payload.village_ids.map((villageId) => ({
           rate_card_id: id,
           cluster_village_id: villageId,
@@ -944,7 +944,7 @@ export class PaymentsService {
       );
       if (error) throw new BadRequestException(error.message);
     }
-    const { error } = await this.supabase.from('payment_rates').insert(
+    const { error } = await this.db.from('payment_rates').insert(
       payload.rates.map((rate) => ({
         rate_card_id: id,
         activity: rate.activity,
@@ -958,7 +958,7 @@ export class PaymentsService {
   private async setStatus(user: AuthenticatedUser, id: string, status: 'active' | 'archived') {
     this.assertManager(user);
     this.assertUuid(id);
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('payment_rate_cards')
       .update({ status })
       .eq('id', id)

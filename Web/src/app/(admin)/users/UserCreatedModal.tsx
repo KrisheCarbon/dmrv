@@ -85,25 +85,17 @@ export default function UserCreatedModal({
         ) : (
           <>
             <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-md px-3 py-2">
-              A setup email was sent to{" "}
-              <span className="font-medium">{email}</span>. They click the link
-              in the email, then create their password.
+              A setup code was emailed to{" "}
+              <span className="font-medium">{email}</span>. On the reset page
+              they enter that code and choose a password. The code works for
+              one hour.
             </p>
             <p className="text-sm text-gray-500">
               This can go to Gmail and other personal inboxes. If it does not
-              arrive, edit the user, set a password here, and mark them Active.
+              arrive, check spam, then use Resend email on their row.
             </p>
           </>
         )}
-
-        {emailSent ? (
-          <p className="text-xs text-gray-500">
-            If the link in the email doesn&apos;t work, check Supabase → URL
-            Configuration: Site URL must be{" "}
-            <strong>https://app.krishecarbon.com</strong> (with https://). Then
-            click <strong>Resend email</strong> on the Users page.
-          </p>
-        ) : null}
 
         <div className="flex justify-end pt-2">
           <button

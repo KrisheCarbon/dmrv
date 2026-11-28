@@ -2,9 +2,9 @@ import type { PyrolysisBatchStatusValue } from "@krishecarbon/shared";
 
 const TONE_CLASSES = {
   neutral: "bg-neutral-100 text-neutral-700",
-  success: "bg-emerald-50 text-emerald-700",
-  warning: "bg-amber-50 text-amber-800",
-  danger: "bg-red-50 text-red-700",
+  success: "bg-status-success-bg text-status-success",
+  warning: "bg-status-warning-bg text-status-warning",
+  danger: "bg-status-error-bg text-status-error",
 } as const;
 
 export default function StatusBadge({

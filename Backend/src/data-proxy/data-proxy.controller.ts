@@ -10,7 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { canAccessWebPortal, canManageUsers } from '@krishecarbon/shared';
 import type { Request, Response } from 'express';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 const FORWARDED_REQUEST_HEADERS = [
@@ -36,7 +36,7 @@ const FORWARDED_RESPONSE_HEADERS = [
  * read their own users row. Field saves still go through the checked routes.
  */
 @Controller('data')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class DataProxyController {
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
 
@@ -56,19 +56,10 @@ export class DataProxyController {
     }
 
     const postgrestUrl = this.config.get<string>('POSTGREST_URL')?.trim();
-    let upstreamUrl: string;
-    if (postgrestUrl) {
-      upstreamUrl = `${postgrestUrl.replace(/\/$/, '')}${targetPath}`;
-    } else {
-      const supabaseUrl = this.config.get<string>('SUPABASE_URL')?.replace(/\/$/, '');
-      const key = this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
-      if (!supabaseUrl || !key) {
-        throw new ForbiddenException('Database is not configured.');
-      }
-      upstreamUrl = `${supabaseUrl}/rest/v1${targetPath}`;
-      headers.set('apikey', key);
-      headers.set('authorization', `Bearer ${key}`);
+    if (!postgrestUrl) {
+      throw new ForbiddenException('Database is not configured.');
     }
+    const upstreamUrl = `${postgrestUrl.replace(/\/$/, '')}${targetPath}`;
 
     const method = req.method.toUpperCase();
     const hasBody = method !== 'GET' && method !== 'HEAD';

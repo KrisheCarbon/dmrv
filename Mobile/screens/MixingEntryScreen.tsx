@@ -112,7 +112,6 @@ export default function MixingEntryScreen({ navigation, route }) {
         subtitle: [
           batch.protocol === "rainbow" ? "Rainbow" : null,
           batch.producer_name,
-          batch.yield_percent != null ? `Yield ${batch.yield_percent}%` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -156,6 +155,19 @@ export default function MixingEntryScreen({ navigation, route }) {
         );
         setPyrolysisBatches(batches);
         await loadEntry();
+        const current = await toMixingEntryView(await getMixingEntry(entryId));
+        const selected = current.pyrolysisLinks.map((link) =>
+          batches.find((batch) => batch.id === link.pyrolysisBatchServerId),
+        );
+        const needsRefresh = current.pyrolysisLinks.some((link) => {
+          const batch = batches.find((item) => item.id === link.pyrolysisBatchServerId);
+          if (batch?.protocol !== "rainbow") return false;
+          return link.protocol !== "rainbow" || !link.productionBatchId;
+        });
+        if (needsRefresh && selected.length > 0 && selected.every((batch) => batch != null)) {
+          await setMixingPyrolysisLinks(entryId, selected as SelectablePyrolysisBatch[]);
+          await loadEntry();
+        }
       } catch (err) {
         Alert.alert(
           "Load failed",
@@ -503,6 +515,44 @@ export default function MixingEntryScreen({ navigation, route }) {
             enabled={isEditable}
           />
         </View>
+
+        {pyrolysisBatches.some(
+          (batch) => selectedBatchIds.includes(batch.id) && batch.protocol === "rainbow",
+        ) || entry.pyrolysisLinks.some((link) => link.protocol === "rainbow") ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>Delivery</Text>
+            <Text style={styles.sectionHint}>
+              The bag code can be delivered once. These kiln runs must belong to one production batch.
+            </Text>
+            <FormInput
+              label="Biochar bag code *"
+              placeholder="Code from the bag"
+              value={entry.bagCode ?? ""}
+              onChangeText={(text) => queueAutoSave({ bagCode: text || null })}
+              editable={isEditable}
+            />
+            <FormInput
+              label="Biochar delivered (kg) *"
+              placeholder="0"
+              value={entry.biocharKg != null ? String(entry.biocharKg) : ""}
+              onChangeText={(text) => {
+                const parsed = text.trim() === "" ? null : Number(text);
+                queueAutoSave({
+                  biocharKg: parsed == null || Number.isNaN(parsed) ? null : parsed,
+                });
+              }}
+              editable={isEditable}
+              keyboardType="decimal-pad"
+            />
+            <FormInput
+              label="Buyer or user *"
+              placeholder="Who received the biochar"
+              value={entry.buyerName ?? ""}
+              onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+              editable={isEditable}
+            />
+          </View>
+        ) : null}
 
         <View style={styles.sectionCard}>
           <PyrolysisPhotoSlot

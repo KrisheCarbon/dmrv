@@ -17,7 +17,6 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import PyrolysisBatchMixingSection from "./PyrolysisBatchMixingSection";
 import StatusBadge from "./StatusBadge";
 import VolumePercentField from "./VolumePercentField";
-import YieldEditField from "./YieldEditField";
 import RainbowRunProofView from "./RainbowRunProofView";
 import {
   batchPhotoUrl,
@@ -91,10 +90,19 @@ export default function PyrolysisBatchDetailView({
           <DetailRow label="Session">{data.session_status}</DetailRow>
           {!canReview ? (
             <DetailRow label="Status">
-              <StatusBadge
-                label={formatReviewStatus(data.batch_status?.status ?? "pending")}
-                tone={reviewTone}
-              />
+              {data.temperature_flagged ? (
+                <div className="space-y-1">
+                  <StatusBadge label="Flagged" tone="warning" />
+                  <p className="text-sm text-status-warning">
+                    {data.temperature_block_message}
+                  </p>
+                </div>
+              ) : (
+                <StatusBadge
+                  label={formatReviewStatus(data.batch_status?.status ?? "pending")}
+                  tone={reviewTone}
+                />
+              )}
             </DetailRow>
           ) : null}
           {data.batch_status?.reviewed_at ? (
@@ -105,21 +113,13 @@ export default function PyrolysisBatchDetailView({
                 : ""}
             </DetailRow>
           ) : null}
-          <DetailRow label="Yield">
-            <YieldEditField
-              batchId={data.id}
-              yieldPercent={data.yield_percent}
-              canEdit={data.protocol !== "rainbow" && !readOnly}
-              onSaved={onYieldUpdated}
-            />
-          </DetailRow>
           {data.protocol === "rainbow" ? (
             <DetailRow label="Biochar">
               {data.estimated_biochar_mass_kg != null
                 ? `${data.estimated_biochar_mass_kg.toLocaleString(undefined, { maximumFractionDigits: 2 })} kg estimated`
                 : data.estimated_biochar_volume_liters != null
                   ? `${data.estimated_biochar_volume_liters.toLocaleString(undefined, { maximumFractionDigits: 2 })} L estimated`
-                  : "Set a volume percent in Yield"}
+                  : "Set a volume percent"}
             </DetailRow>
           ) : null}
         </dl>
@@ -228,14 +228,6 @@ export default function PyrolysisBatchDetailView({
 
             {section === "yield" ? (
               <dl className="mt-3">
-                <DetailRow label="Yield %">
-                  <YieldEditField
-                    batchId={data.id}
-                    yieldPercent={workflow.yield_percent}
-                    canEdit={data.protocol !== "rainbow" && !readOnly}
-                    onSaved={onYieldUpdated}
-                  />
-                </DetailRow>
                 {data.protocol === "rainbow" ? (
                   <DetailRow label="Volume %">
                     <VolumePercentField batch={data} readOnly={readOnly} onSaved={onYieldUpdated} />

@@ -103,7 +103,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         label: batch.batch_number
           ? `${batch.kontikki_code} · ${batch.batch_number}`
           : batch.kontikki_code,
-        subtitle: [batch.producer_name, batch.yield_percent != null ? `Yield ${batch.yield_percent}%` : null]
+        subtitle: [batch.producer_name]
           .filter(Boolean)
           .join(" · "),
       })),

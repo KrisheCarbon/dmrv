@@ -3,6 +3,8 @@ import type { PhotoWatermarkHandle } from "../components/PhotoWatermarkProcessor
 import { persistPyrolysisPhoto } from "../utils/pyrolysisLocalPhotos";
 import { savePhotoToGallery } from "./permissions";
 import { captureFieldPhotoFromCamera } from "./fieldPhoto";
+import { stampEvidenceFile } from "./evidenceFile";
+import { differenceHashOfPhoto } from "./photoFingerprint";
 
 let watermarkHandle: PhotoWatermarkHandle | null = null;
 
@@ -26,7 +28,8 @@ export async function watermarkAndPersistFieldPhoto(
   metadata: FieldPhotoMetadata,
 ): Promise<string> {
   const watermarkedUri = await watermarkFieldPhotoForReview(sourceUri, metadata);
-  return persistPyrolysisPhoto(watermarkedUri);
+  const stamped = await stampEvidenceFile(watermarkedUri, metadata);
+  return persistPyrolysisPhoto(stamped.uri);
 }
 
 export async function persistAcceptedFieldPhoto(sourceUri: string): Promise<string> {
@@ -65,8 +68,21 @@ export async function captureAndSaveFieldPhoto(options?: {
   if (!raw) return null;
   options?.validate?.(raw.metadata);
 
-  const watermarkedUri = await watermarkFieldPhotoForReview(raw.uri, raw.metadata);
-  const persistedUri = await persistAcceptedFieldPhoto(watermarkedUri);
+  const metadata = await metadataWithDifferenceHash(raw.uri, raw.metadata);
+  const watermarkedUri = await watermarkFieldPhotoForReview(raw.uri, metadata);
+  const stamped = await stampEvidenceFile(watermarkedUri, metadata);
+  const persistedUri = await persistAcceptedFieldPhoto(stamped.uri);
 
-  return { uri: persistedUri, metadata: raw.metadata };
+  return { uri: persistedUri, metadata: stamped.metadata };
+}
+
+async function metadataWithDifferenceHash(
+  uri: string,
+  metadata: FieldPhotoMetadata,
+): Promise<FieldPhotoMetadata> {
+  try {
+    return { ...metadata, dhash: await differenceHashOfPhoto(uri) };
+  } catch {
+    return metadata;
+  }
 }

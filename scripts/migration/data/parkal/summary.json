@@ -1,0 +1,43 @@
+{
+ "production_total": 93,
+ "production_flagged": 80,
+ "production_clean": 13,
+ "mixing_total": 16,
+ "kontikkis_all": {
+  "PP003": 12,
+  "PP002": 16,
+  "PP004": 9,
+  "PP001": 10,
+  "PP008": 5,
+  "PP009": 3,
+  "PP010": 5,
+  "GF001": 3,
+  "GF002": 9,
+  "PP007": 3,
+  "PP005": 6,
+  "PP006": 5,
+  "GF003": 4,
+  "GF004": 1,
+  "GF005": 1,
+  "GF006": 1
+ },
+ "kontikkis_clean": {
+  "PP003": 2,
+  "PP002": 9,
+  "PP004": 1,
+  "PP001": 1
+ },
+ "clusters": {
+  "Parkal": 74,
+  "Griffith": 19
+ },
+ "feedstocks": {
+  "Corn Cobs": 13,
+  "Cotton": 34,
+  "Chilli": 46
+ },
+ "photo_count_total": 1103,
+ "mix_referenced_batches": 123,
+ "mix_refs_resolvable_all": 93,
+ "mix_refs_resolvable_cleanonly": 13
+}

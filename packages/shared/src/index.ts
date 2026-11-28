@@ -15,6 +15,8 @@ export {
   findLoginEmailForPhone,
 } from "./authLogin";
 export type { LoginIdentifier } from "./authLogin";
+export { createDatabaseClient } from "./databaseClient";
+export type { DatabaseClient, DbError, DbQuery, DbResult } from "./databaseClient";
 export {
   OBJECT_STORAGE_BUCKETS,
   isObjectStorageBucket,

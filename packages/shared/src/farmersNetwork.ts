@@ -459,6 +459,8 @@ export interface ConsentPhotoCapture {
   latitude?: number | null;
   longitude?: number | null;
   captured_at?: string | null;
+  /** SHA-256 of the photo after GPS and time were written into the file. */
+  sha256?: string | null;
 }
 
 export interface FarmerConsentRecord {
@@ -506,6 +508,8 @@ export interface SoilSampleSite {
   latitude?: number | null;
   longitude?: number | null;
   captured_at?: string | null;
+  /** SHA-256 of the photo after GPS and time were written into the file. */
+  sha256?: string | null;
 }
 
 export function soilSampleSiteName(index: number): string {
@@ -553,6 +557,7 @@ export function parseSoilSampleSites(value: unknown): SoilSampleSite[] {
       latitude: Number.isFinite(latitude) ? latitude : null,
       longitude: Number.isFinite(longitude) ? longitude : null,
       captured_at: typeof site.captured_at === "string" ? site.captured_at : null,
+      sha256: evidenceSha256(site.sha256),
     });
   }
   return sites;
@@ -570,7 +575,15 @@ export function soilSampleSitesForApi(sites: SoilSampleSite[]): SoilSampleSite[]
     latitude: site.latitude ?? null,
     longitude: site.longitude ?? null,
     captured_at: site.captured_at ?? null,
+    sha256: site.sha256 ?? null,
   }));
+}
+
+/** A lowercase SHA-256 hex digest, or null when the value is not one. */
+export function evidenceSha256(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const hex = value.trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(hex) ? hex : null;
 }
 
 const EARTH_RADIUS_M = 6378137;

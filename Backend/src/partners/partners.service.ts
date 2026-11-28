@@ -5,14 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessNetwork,
   canViewNetwork,
   isDmrvViewer,
   withoutPeopleForDmrvViewer,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export type PartnerStatus = 'active' | 'inactive' | 'draft';
@@ -76,7 +76,7 @@ const PARTNER_DETAIL_SELECT = '*';
 @Injectable()
 export class PartnersService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanView(user: AuthenticatedUser): void {
@@ -98,7 +98,7 @@ export class PartnersService {
   async findAll(user: AuthenticatedUser): Promise<PartnerRecord[]> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('partner_organizations')
       .select(PARTNER_LIST_SELECT)
       .is('deleted_at', null)
@@ -114,7 +114,7 @@ export class PartnersService {
   async findById(user: AuthenticatedUser, id: string): Promise<PartnerRecord> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('partner_organizations')
       .select(PARTNER_DETAIL_SELECT)
       .eq('id', id)
@@ -139,7 +139,7 @@ export class PartnersService {
     this.assertCanManage(user);
     this.validatePartnerPayload(payload);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('partner_organizations')
       .insert({
         ...payload,
@@ -165,7 +165,7 @@ export class PartnersService {
     this.assertCanManage(user);
     await this.ensurePartnerExists(id);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('partner_organizations')
       .update({
         ...payload,
@@ -191,7 +191,7 @@ export class PartnersService {
     this.assertCanManage(user);
     await this.ensurePartnerExists(id);
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('partner_organizations')
       .update({ deleted_at: new Date().toISOString() })
       .eq('id', id)
@@ -218,7 +218,7 @@ export class PartnersService {
   }
 
   private async ensurePartnerExists(id: string): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('partner_organizations')
       .select('id')
       .eq('id', id)

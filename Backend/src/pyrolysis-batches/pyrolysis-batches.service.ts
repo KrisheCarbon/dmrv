@@ -3,9 +3,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessWebPortal,
   isDmrvViewer,
@@ -16,17 +17,22 @@ import {
   rainbowRequiredMoistureCount,
   isPyrolysisBatchStatusPhotoKey,
   isPyrolysisBatchStatusSectionKey,
+  PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+  temperatureCreditFlag,
+  type TemperatureCreditFlag,
   type MixingEntryReviewStatus,
   type MixingMaterialType,
   type PyrolysisBatchMixingEntrySummary,
   type PyrolysisBatchRecord,
   type PyrolysisBatchStatusFlag,
   type PyrolysisBatchStatusRecord,
+  type PhotoDuplicateMatch,
   type PyrolysisBatchStatusValue,
   type PyrolysisSessionStatus,
   type SubmitPyrolysisBatchStatusPayload,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { EvidenceFingerprintsService } from '../evidence-fingerprints/evidence-fingerprints.service';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export interface PyrolysisBatchListItem {
@@ -42,6 +48,7 @@ export interface PyrolysisBatchListItem {
   producer_id?: string | null;
   producer_name: string;
   yield_percent?: number | null;
+  volume_percent?: number | null;
   pyrolysis_completed: boolean;
   review_status: PyrolysisBatchStatusValue;
   reviewed_at?: string | null;
@@ -59,6 +66,10 @@ export interface PyrolysisBatchListItem {
   moisture_readings?: (number | null)[];
   created_at?: string;
   updated_at?: string;
+  /** True when sensor data shows this run fell below 350°C. */
+  temperature_flagged?: boolean;
+  temperature_lowest_c?: number | null;
+  temperature_block_message?: string | null;
 }
 
 export interface PyrolysisSensorReading {
@@ -83,6 +94,8 @@ export interface PyrolysisSensorLog {
   /** True when the first and last tenth of the window were left out of the 350°C check. */
   ends_excluded: boolean;
   stayed_at_or_above_350: boolean | null;
+  /** flagged = below 350°C. clear = stayed at or above. unknown = no usable points. */
+  credit_status: 'flagged' | 'clear' | 'unknown';
   readings: PyrolysisSensorReading[];
 }
 
@@ -135,6 +148,9 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   producer_name: string;
   protocol: 'csi' | 'rainbow';
   kiln_photo_url?: string | null;
+  kiln_photo_captured_at?: string | null;
+  /** Kontikki hardware id, for example Krishe-kiln-01-862288084397726. */
+  hardware_id?: string | null;
   sensor_logs: PyrolysisSensorLog[];
   run_proof: RainbowRunProof | null;
   volume_percent?: number | null;
@@ -154,6 +170,10 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   sample_collected_at?: string | null;
   batch_status: PyrolysisBatchStatusRecord | null;
   mixing_entries: PyrolysisBatchMixingEntrySummary[];
+  photo_matches: PhotoDuplicateMatch[];
+  temperature_flagged?: boolean;
+  temperature_lowest_c?: number | null;
+  temperature_block_message?: string | null;
 }
 
 const BATCH_LIST_SELECT = `
@@ -174,6 +194,11 @@ const BATCH_LIST_SELECT = `
   location_lng,
   location_address,
   comment,
+  info_saved_at,
+  moisture_saved_at,
+  pyrolysis_saved_at,
+  yield_saved_at,
+  sample_saved_at,
   moisture_reading_1,
   moisture_reading_2,
   moisture_reading_3,
@@ -225,6 +250,7 @@ const BATCH_DETAIL_SELECT = `
   ),
   kontikkis (
     id,
+    module_id,
     biochar_producer_id,
     biochar_producer:biochar_producers (
       id,
@@ -275,19 +301,26 @@ const MIXING_FOR_BATCH_SELECT = `
 
 @Injectable()
 export class PyrolysisBatchesService {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  private readonly logger = new Logger(PyrolysisBatchesService.name);
+
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
+    private readonly fingerprints: EvidenceFingerprintsService,
+  ) {}
 
   async list(user: AuthenticatedUser): Promise<PyrolysisBatchListItem[]> {
     this.assertPortalAccess(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(BATCH_LIST_SELECT)
       .order('updated_at', { ascending: false });
 
     if (error) throw new BadRequestException(error.message);
 
-    const csi = (data ?? []).map((row) => this.mapListItem(row));
+    const csi = await mapPool(data ?? [], 4, async (row) =>
+      this.withTemperatureCredit(this.mapListItem(row), row),
+    );
     const rainbow = await this.listRainbow();
     return [...csi, ...rainbow].sort((a, b) =>
       String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')),
@@ -297,7 +330,7 @@ export class PyrolysisBatchesService {
   async findById(user: AuthenticatedUser, id: string): Promise<PyrolysisBatchDetail> {
     this.assertPortalAccess(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(BATCH_DETAIL_SELECT)
       .eq('id', id)
@@ -314,6 +347,8 @@ export class PyrolysisBatchesService {
         sensor_logs,
         run_proof: null,
         mixing_entries,
+        photo_matches: await this.photoMatches('csi', id),
+        ...this.temperatureCreditFields(sensor_logs),
       };
     }
 
@@ -332,11 +367,17 @@ export class PyrolysisBatchesService {
         'Rainbow kiln photos are evidence on the batch. This review form is for CSI batches.',
       );
     }
+    if (existing.temperature_flagged) {
+      throw new BadRequestException(
+        existing.temperature_block_message ??
+          'Temperature dropped below 350°C. This run is flagged and cannot be submitted for credit.',
+      );
+    }
     this.validateBatchStatusPayload(payload);
 
     const now = new Date().toISOString();
 
-    const { data: batchStatus, error: statusError } = await this.supabase
+    const { data: batchStatus, error: statusError } = await this.db
       .from('csi_pyrolysis_batch_status')
       .upsert(
         {
@@ -356,7 +397,7 @@ export class PyrolysisBatchesService {
 
     const batchStatusId = batchStatus.id as string;
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('csi_pyrolysis_batch_status_flags')
       .delete()
       .eq('batch_status_id', batchStatusId);
@@ -372,7 +413,7 @@ export class PyrolysisBatchesService {
         notes: flag.notes ?? null,
       }));
 
-      const { error: insertError } = await this.supabase
+      const { error: insertError } = await this.db
         .from('csi_pyrolysis_batch_status_flags')
         .insert(flagRows);
 
@@ -402,7 +443,7 @@ export class PyrolysisBatchesService {
     }
 
     const now = new Date().toISOString();
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('csi_pyrolysis_batches')
       .update({
         yield_percent: value,
@@ -435,7 +476,7 @@ export class PyrolysisBatchesService {
       }
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .update({
         volume_percent: value,
@@ -463,7 +504,7 @@ export class PyrolysisBatchesService {
   }
 
   private async listRainbow(): Promise<PyrolysisBatchListItem[]> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select(`
         id,
@@ -473,6 +514,7 @@ export class PyrolysisBatchesService {
         kontikki_code,
         session_id,
         yield_percent,
+        volume_percent,
         production_completed,
         feedstock_name,
         feedstock_id,
@@ -486,6 +528,11 @@ export class PyrolysisBatchesService {
         producer_name,
         created_at,
         updated_at,
+        info_saved_at,
+        moisture_saved_at,
+        production_saved_at,
+        yield_saved_at,
+        sample_saved_at,
         rainbow_pyrolysis_sessions!inner (
           id,
           status,
@@ -509,13 +556,13 @@ export class PyrolysisBatchesService {
 
     if (error) throw new BadRequestException(error.message);
 
-    return (data ?? []).map((row) => {
+    return mapPool(data ?? [], 4, async (row) => {
       const session = this.unwrap(row.rainbow_pyrolysis_sessions);
       const operator = this.unwrap(session?.users);
       const kontikki = this.unwrap(row.kontikkis);
       const producer = this.unwrap(kontikki?.biochar_producer);
       const numeric = (value: unknown) => (value != null ? Number(value) : null);
-      return {
+      const item: PyrolysisBatchListItem = {
         id: row.id as string,
         batch_number: (row.batch_number as string) ?? null,
         generated_batch_code: (row.generated_batch_code as string) ?? null,
@@ -529,6 +576,7 @@ export class PyrolysisBatchesService {
         producer_name:
           (producer?.name as string) ?? (row.producer_name as string) ?? '—',
         yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
+        volume_percent: row.volume_percent != null ? Number(row.volume_percent) : null,
         pyrolysis_completed: Boolean(row.production_completed),
         review_status: 'pending' as PyrolysisBatchStatusValue,
         reviewed_at: null,
@@ -547,11 +595,12 @@ export class PyrolysisBatchesService {
         created_at: row.created_at as string | undefined,
         updated_at: row.updated_at as string | undefined,
       };
+      return this.withTemperatureCredit(item, row);
     });
   }
 
   private async findRainbowById(id: string): Promise<PyrolysisBatchDetail> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select(`
         *,
@@ -568,6 +617,7 @@ export class PyrolysisBatchesService {
         kontikkis (
           id,
           capacity,
+          module_id,
           biochar_producer_id,
           biochar_producer:biochar_producers (
             id,
@@ -603,6 +653,8 @@ export class PyrolysisBatchesService {
       producer_name: (producer?.name as string) ?? (data.producer_name as string) ?? '—',
       protocol: 'rainbow',
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
+      kiln_photo_captured_at: this.capturedAt(data.kiln_photo_metadata),
+      hardware_id: (kontikki?.module_id as string | null)?.trim() || null,
       sample_spots: Array.isArray(data.sample_spots) ? data.sample_spots : [],
       sample_pile_photo_url: (data.sample_pile_photo_url as string) ?? null,
       sample_bag_code: (data.sample_bag_code as string) ?? null,
@@ -614,7 +666,22 @@ export class PyrolysisBatchesService {
       sample_photo_url: (data.sample_photo_url as string) ?? null,
       batch_status: null,
       mixing_entries: [],
+      photo_matches: await this.photoMatches('rainbow', id),
+      ...this.temperatureCreditFields(sensor_logs),
     };
+  }
+
+  private async photoMatches(
+    registry: 'csi' | 'rainbow',
+    batchId: string,
+  ): Promise<PhotoDuplicateMatch[]> {
+    try {
+      return await this.fingerprints.matchesFor(registry, batchId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Photo duplicate lookup failed.';
+      this.logger.warn(`Photo duplicate lookup skipped for ${registry} ${batchId}: ${message}`);
+      return [];
+    }
   }
 
   private mapListItem(row: Record<string, unknown>): PyrolysisBatchListItem {
@@ -663,7 +730,9 @@ export class PyrolysisBatchesService {
     };
   }
 
-  private mapDetail(row: Record<string, unknown>): Omit<PyrolysisBatchDetail, 'mixing_entries'> {
+  private mapDetail(
+    row: Record<string, unknown>,
+  ): Omit<PyrolysisBatchDetail, 'mixing_entries' | 'photo_matches'> {
     const session = this.unwrap(row.csi_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(row.kontikkis);
@@ -705,6 +774,8 @@ export class PyrolysisBatchesService {
       producer_name: (producer?.name as string) ?? '—',
       protocol: 'csi',
       kiln_photo_url: null,
+      kiln_photo_captured_at: null,
+      hardware_id: (kontikki?.module_id as string | null)?.trim() || null,
       sensor_logs: [],
       run_proof: null,
       batch_status,
@@ -809,7 +880,7 @@ export class PyrolysisBatchesService {
   private async fetchMixingEntriesForBatch(
     batchId: string,
   ): Promise<PyrolysisBatchMixingEntrySummary[]> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_mixing_entries')
       .select(MIXING_FOR_BATCH_SELECT)
       .eq('csi_mixing_pyrolysis_links.pyrolysis_batch_id', batchId)
@@ -856,7 +927,7 @@ export class PyrolysisBatchesService {
     let density: number | null = null;
     const feedstockId = row.feedstock_id as string | null;
     if (feedstockId) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('feedstocks')
         .select('biochar_bulk_density_kg_m3')
         .eq('id', feedstockId)
@@ -889,12 +960,12 @@ export class PyrolysisBatchesService {
   ): Promise<RainbowRunProof> {
     const [{ data: moistureRows, error: moistureError }, { data: loadRows, error: loadError }] =
       await Promise.all([
-        this.supabase
+        this.db
           .from('rainbow_pyrolysis_moisture')
           .select('slot, reading, photo_url, photo_metadata')
           .eq('batch_id', batchId)
           .order('slot', { ascending: true }),
-        this.supabase
+        this.db
           .from('rainbow_pyrolysis_biomass_loads')
           .select('sequence, photo_url, captured_at, photo_metadata')
           .eq('batch_id', batchId)
@@ -1007,6 +1078,42 @@ export class PyrolysisBatchesService {
     return typeof value === 'string' ? value : null;
   }
 
+  /** Temperature credit flag for one kiln-run row. Used by credit assessment. */
+  async temperatureCreditForRow(row: Record<string, unknown>): Promise<TemperatureCreditFlag> {
+    const kontikkiId = String(row.kontikki_id ?? '');
+    if (!kontikkiId) return temperatureCreditFlag([]);
+    const logs = await this.sensorLogsForPyrolysis(kontikkiId, row);
+    return temperatureCreditFlag(logs);
+  }
+
+  private async withTemperatureCredit<T extends PyrolysisBatchListItem>(
+    item: T,
+    row: Record<string, unknown>,
+  ): Promise<T> {
+    try {
+      const flag = await this.temperatureCreditForRow(row);
+      return { ...item, ...this.temperatureCreditFieldsFromFlag(flag) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Temperature check failed.';
+      this.logger.warn(`Temperature check skipped for ${item.id}: ${message}`);
+      return item;
+    }
+  }
+
+  private temperatureCreditFields(
+    logs: Array<{ stayed_at_or_above_350: boolean | null; lowest_c: number | null }>,
+  ) {
+    return this.temperatureCreditFieldsFromFlag(temperatureCreditFlag(logs));
+  }
+
+  private temperatureCreditFieldsFromFlag(flag: TemperatureCreditFlag) {
+    return {
+      temperature_flagged: flag.flagged,
+      temperature_lowest_c: flag.lowest_c,
+      temperature_block_message: flag.message,
+    };
+  }
+
   /**
    * A sensor log belongs to a pyrolysis run when it is the same kontikki
    * (or the same hardware module) and its clock overlaps the run.
@@ -1024,14 +1131,14 @@ export class PyrolysisBatchesService {
     const searchStart = new Date(window.startMs - 12 * 60 * 60 * 1000).toISOString();
     const searchEnd = new Date(window.endMs + 12 * 60 * 60 * 1000).toISOString();
 
-    const { data: moduleRow } = await this.supabase
+    const { data: moduleRow } = await this.db
       .from('kontikkis')
       .select('module_id')
       .eq('id', kontikkiId)
       .maybeSingle();
     const moduleId = (moduleRow?.module_id as string | null)?.trim() || null;
 
-    const { data: byKontikki, error: kontikkiError } = await this.supabase
+    const { data: byKontikki, error: kontikkiError } = await this.db
       .from('kiln_batches')
       .select('id, batch_name, kiln_id, kontikki_id, start_time_utc, ended_at, duration_seconds')
       .eq('kontikki_id', kontikkiId)
@@ -1042,7 +1149,7 @@ export class PyrolysisBatchesService {
 
     let byModule: typeof byKontikki = [];
     if (moduleId) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('kiln_batches')
         .select('id, batch_name, kiln_id, kontikki_id, start_time_utc, ended_at, duration_seconds')
         .eq('kiln_id', moduleId)
@@ -1089,14 +1196,7 @@ export class PyrolysisBatchesService {
     window: { startMs: number; endMs: number },
     marginMs: number,
   ): Promise<PyrolysisSensorLog | null> {
-    const { data, error } = await this.supabase
-      .from('kiln_temperature_readings')
-      .select('time_offset_seconds, temperature, recorded_at, top_c, middle_c, bottom_c, utc_epoch')
-      .eq('batch_id', candidate.id as string)
-      .order('time_offset_seconds', { ascending: true });
-    if (error) throw new BadRequestException(error.message);
-
-    const readings = (data ?? []) as Array<Record<string, unknown>>;
+    const readings = await this.kilnReadingsForBatch(candidate.id as string);
     const sensorTimes = readings
       .map((reading) => this.epochMs(reading.utc_epoch))
       .filter((value): value is number => value != null);
@@ -1163,31 +1263,35 @@ export class PyrolysisBatchesService {
       point_count: mapped.length,
       lowest_c: lowest,
       ends_excluded: mapped.length >= 20,
-      stayed_at_or_above_350: lowest == null ? null : lowest >= 350,
-      readings: this.downsampleReadings(mapped, 360),
+      stayed_at_or_above_350:
+        lowest == null ? null : lowest >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+      credit_status:
+        lowest == null
+          ? 'unknown'
+          : lowest >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C
+            ? 'clear'
+            : 'flagged',
+      readings: mapped,
     };
   }
 
-  private downsampleReadings(readings: PyrolysisSensorReading[], max: number): PyrolysisSensorReading[] {
-    if (readings.length <= max) return readings;
-    const step = Math.ceil(readings.length / (max - 2));
-    const picked = new Map<number, PyrolysisSensorReading>();
-    readings.forEach((reading, index) => {
-      if (index % step === 0) picked.set(index, reading);
-    });
-    let minIndex = 0;
-    let maxIndex = 0;
-    readings.forEach((reading, index) => {
-      const value = reading.middle_c ?? reading.temperature;
-      const minValue = readings[minIndex].middle_c ?? readings[minIndex].temperature;
-      const maxValue = readings[maxIndex].middle_c ?? readings[maxIndex].temperature;
-      if (value < minValue) minIndex = index;
-      if (value > maxValue) maxIndex = index;
-    });
-    picked.set(minIndex, readings[minIndex]);
-    picked.set(maxIndex, readings[maxIndex]);
-    picked.set(readings.length - 1, readings[readings.length - 1]);
-    return [...picked.entries()].sort((a, b) => a[0] - b[0]).map(([, reading]) => reading);
+  private async kilnReadingsForBatch(batchId: string): Promise<Array<Record<string, unknown>>> {
+    const pageSize = 1000;
+    const rows: Array<Record<string, unknown>> = [];
+    for (let from = 0; from < 500_000; from += pageSize) {
+      const { data, error } = await this.db
+        .from('kiln_temperature_readings')
+        .select('time_offset_seconds, temperature, recorded_at, top_c, middle_c, bottom_c, utc_epoch')
+        .eq('batch_id', batchId)
+        .order('time_offset_seconds', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) throw new BadRequestException(error.message);
+      const page = (data ?? []) as Array<Record<string, unknown>>;
+      rows.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return rows;
   }
 
   private epochMs(value: unknown): number | null {
@@ -1232,4 +1336,25 @@ export class PyrolysisBatchesService {
       throw new ForbiddenException('Not allowed to review pyrolysis batches.');
     }
   }
+}
+
+async function mapPool<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index]);
+    }
+  }
+
+  const workers = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return results;
 }

@@ -11,8 +11,7 @@ Tech/
 ├── Backend/             # NestJS API (TypeScript)
 ├── packages/
 │   └── shared/          # Shared types, validation, constants
-└── supabase/
-    └── migrations/      # Shared database migrations
+└── Backend/db/migrations/   # SQL migrations for the AWS database
 ```
 
 ## Prerequisites
@@ -61,9 +60,7 @@ import { validateFarmerForm, CROP_OPTIONS } from "@krishecarbon/shared";
 
 ## Database
 
-All apps connect to the same Supabase project. Migrations live in `supabase/migrations/`.
-
-Apply migrations via the Supabase CLI or dashboard.
+The API, web portal, and field app use the AWS database through PostgREST. Sign-in is Cognito. Files are stored in S3. SQL migrations live in `Backend/db/migrations/`.
 
 ## Note on nested git repos
 

@@ -1,16 +1,9 @@
 #!/usr/bin/env node
 /**
- * Apply training_records migration to Supabase Postgres.
+ * Apply the training_records migration to the AWS Postgres database.
  *
- * Option A — Supabase Dashboard (no extra env vars):
- *   1. Open https://supabase.com/dashboard/project/smvbbyrlaegecfgzoisd/sql/new
- *   2. Paste the contents of Backend/supabase/migrations/015_training_records.sql
- *   3. Click Run
- *
- * Option B — CLI (requires direct Postgres URL):
- *   Add to Backend/.env:
- *     DATABASE_URL=postgresql://postgres.[ref]:[password]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres
- *   Then: node scripts/apply-training-records-migration.mjs
+ * Add DATABASE_URL to Backend/.env, then:
+ *   node scripts/apply-training-records-migration.mjs
  */
 
 import { readFileSync } from 'node:fs';
@@ -21,7 +14,7 @@ import pg from 'pg';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIGRATION = resolve(
   ROOT,
-  'Backend/supabase/migrations/015_training_records.sql',
+  'Backend/db/migrations/015_training_records.sql',
 );
 
 function loadEnv(path) {
@@ -46,10 +39,7 @@ const env = {
 const databaseUrl = env.DATABASE_URL;
 if (!databaseUrl) {
   console.error(
-    'Missing DATABASE_URL. Either add it to Backend/.env or run the SQL manually in Supabase Dashboard.',
-  );
-  console.error(
-    'Dashboard: https://supabase.com/dashboard/project/smvbbyrlaegecfgzoisd/sql/new',
+    'Missing DATABASE_URL. Add it to Backend/.env, then run this script.',
   );
   console.error(`Migration file: ${MIGRATION}`);
   process.exit(1);

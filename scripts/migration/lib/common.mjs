@@ -1,5 +1,5 @@
 /**
- * Shared helpers: env loading, Supabase REST/storage wrappers, deterministic
+ * Shared helpers: env loading, PostgREST wrappers, deterministic
  * IDs, dry-run guard, logging.
  *
  * SAFETY: this module exposes no DELETE helper. Nothing in the migration can
@@ -57,12 +57,11 @@ export const ENV = {
   ...process.env,
 };
 
-export const SUPABASE_URL = ENV.SUPABASE_URL;
-export const SERVICE_KEY = ENV.SUPABASE_SERVICE_ROLE_KEY;
+export const POSTGREST_URL = (ENV.POSTGREST_URL ?? '').replace(/\/$/, '');
 
-export function requireSupabase() {
-  if (!SUPABASE_URL || !SERVICE_KEY) {
-    fail('Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (checked Backend/.env).');
+export function requireDatabase() {
+  if (!POSTGREST_URL) {
+    fail('Missing POSTGREST_URL (checked Backend/.env).');
   }
 }
 
@@ -76,7 +75,7 @@ export const VERBOSE = ARGS.includes('--verbose');
 export function banner(title) {
   console.log(`\n${'═'.repeat(72)}`);
   console.log(`  ${title}`);
-  console.log(`  ${DRY_RUN ? 'DRY RUN — nothing will be written. Add --apply to write.' : 'APPLY MODE — writing to ' + SUPABASE_URL}`);
+  console.log(`  ${DRY_RUN ? 'DRY RUN — nothing will be written. Add --apply to write.' : 'APPLY MODE — writing to ' + POSTGREST_URL}`);
   console.log(`${'═'.repeat(72)}\n`);
 }
 
@@ -130,19 +129,17 @@ export function stableId(kind, key) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-// ── Supabase REST ────────────────────────────────────────────────────────────
+// ── Database REST ────────────────────────────────────────────────────────────
 
 function restHeaders(extra = {}) {
   return {
-    apikey: SERVICE_KEY,
-    Authorization: `Bearer ${SERVICE_KEY}`,
     'Content-Type': 'application/json',
     ...extra,
   };
 }
 
 export async function select(table, query = 'select=*') {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+  const res = await fetch(`${POSTGREST_URL}/${table}?${query}`, {
     headers: restHeaders(),
   });
   const text = await res.text();
@@ -165,7 +162,7 @@ export async function upsert(table, rows, { onConflict = 'id' } = {}) {
   }
 
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/${table}?on_conflict=${encodeURIComponent(onConflict)}`,
+    `${POSTGREST_URL}/${table}?on_conflict=${encodeURIComponent(onConflict)}`,
     {
       method: 'POST',
       headers: restHeaders({
@@ -188,7 +185,7 @@ export async function patch(table, query, body) {
     tally(`would patch → ${table}`);
     return [];
   }
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+  const res = await fetch(`${POSTGREST_URL}/${table}?${query}`, {
     method: 'PATCH',
     headers: restHeaders({ Prefer: 'return=representation' }),
     body: JSON.stringify(body),
@@ -199,42 +196,17 @@ export async function patch(table, query, body) {
   return JSON.parse(text || '[]');
 }
 
-// ── Supabase storage ─────────────────────────────────────────────────────────
-
 export async function listBuckets() {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
-  });
-  if (!res.ok) return [];
-  return res.json();
+  return [];
 }
 
-/** Uploads with upsert:true. Returns the public-format URL (matches Mobile). */
-export async function uploadObject(bucket, path, bytes, contentType = 'image/jpeg') {
-  if (DRY_RUN) {
-    tally(`would upload → ${bucket}`);
-    return publicUrl(bucket, path);
-  }
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
-    method: 'POST',
-    headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
-      'Content-Type': contentType,
-      'x-upsert': 'true',
-    },
-    body: bytes,
-  });
-  if (!res.ok) {
-    const t = await res.text();
-    throw new Error(`UPLOAD ${bucket}/${path}: ${res.status} ${t.slice(0, 300)}`);
-  }
-  tally(`uploaded → ${bucket}`);
-  return publicUrl(bucket, path);
+/** Photos and documents are stored in S3. This importer no longer uploads them. */
+export async function uploadObject() {
+  fail('Photos are stored in S3. This import step no longer uploads files.');
 }
 
 export function publicUrl(bucket, path) {
-  return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
+  return `${bucket}/${path}`;
 }
 
 // ── json helpers ─────────────────────────────────────────────────────────────

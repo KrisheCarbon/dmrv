@@ -54,6 +54,11 @@ export interface MixingEntryRecord {
   substrate_photo_metadata?: FieldPhotoMetadata | null;
   mixing_photo_url?: string | null;
   mixing_photo_metadata?: FieldPhotoMetadata | null;
+  bag_code?: string | null;
+  biochar_kg?: number | null;
+  buyer_name?: string | null;
+  production_batch_id?: string | null;
+  production_batch_code?: string | null;
   status: MixingEntrySubmissionStatus;
   entry_status?: MixingEntryStatusRecord | null;
   pyrolysis_links: MixingPyrolysisLinkRecord[];
@@ -70,6 +75,8 @@ export interface AvailableMixingPyrolysisBatch {
   producer_name?: string | null;
   session_completed_at?: string | null;
   yield_percent?: number | null;
+  production_batch_id?: string | null;
+  production_batch_code?: string | null;
   /** Which production table this batch came from. */
   protocol?: "csi" | "rainbow";
 }
@@ -89,6 +96,42 @@ export function isRainbowMixVolumeAllowed(
   const value = Number(ratio);
   if (ratio == null || Number.isNaN(value) || value < 0) return false;
   return biocharShareOfMix(value) < 0.5;
+}
+
+/** Trimmed code, or null when the field is blank. */
+export function canonicalCode(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** What a Rainbow mixing entry still needs before it can be the delivery. */
+export function rainbowDeliveryProblems(input: {
+  bagCode?: string | null;
+  biocharKg?: number | null;
+  buyerName?: string | null;
+  address?: string | null;
+  productionBatchIds: Array<string | null | undefined>;
+}): string[] {
+  const problems: string[] = [];
+  if (!canonicalCode(input.bagCode)) {
+    problems.push("Enter the biochar bag code.");
+  }
+  const kg = Number(input.biocharKg);
+  if (input.biocharKg == null || Number.isNaN(kg) || kg <= 0) {
+    problems.push("Enter how many kilograms of biochar were delivered.");
+  }
+  if (!input.buyerName?.trim()) {
+    problems.push("Enter the buyer or user who received the biochar.");
+  }
+  if (!input.address?.trim()) {
+    problems.push("A delivery needs an address.");
+  }
+  if (input.productionBatchIds.length === 0 || input.productionBatchIds.some((id) => !id)) {
+    problems.push("These kiln runs do not have a production batch yet.");
+  } else if (new Set(input.productionBatchIds).size !== 1) {
+    problems.push("A delivery can include kiln runs from only one production batch.");
+  }
+  return problems;
 }
 
 /** Mixing entry row shown on a pyrolysis batch detail page. */
@@ -119,5 +162,8 @@ export interface CreateMixingEntryPayload {
   substrate_photo_metadata?: FieldPhotoMetadata | null;
   mixing_photo_url?: string | null;
   mixing_photo_metadata?: FieldPhotoMetadata | null;
+  bag_code?: string | null;
+  biochar_kg?: number | null;
+  buyer_name?: string | null;
   pyrolysis_batch_ids: string[];
 }

@@ -29,13 +29,6 @@ export async function submitPyrolysisBatchStatus(
   });
 }
 
-export async function updatePyrolysisBatchYield(id: string, yieldPercent: number) {
-  return backendFetch<PyrolysisBatchDetail>(`/pyrolysis-batches/${id}/yield`, {
-    method: "PATCH",
-    body: JSON.stringify({ yield_percent: yieldPercent }),
-  });
-}
-
 export async function updatePyrolysisBatchVolumePercent(
   id: string,
   volumePercent: number | null,

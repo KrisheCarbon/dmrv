@@ -1,5 +1,5 @@
 /**
- * All tunable / real values for the AKRSP → Supabase migration.
+ * All tunable / real values for the AKRSP → the AWS database migration.
  * Edit this file; the scripts read from it. Nothing else needs changing.
  *
  * SCOPE: migrates the "AKRSP" data from AKRSP_data.xlsx — 19 production

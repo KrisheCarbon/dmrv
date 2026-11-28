@@ -1,9 +1,14 @@
 /** Rainbow open-kiln credit maths (RBW distributed biochar, 100-year pathway). */
 
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "./pyrolysisTemperature";
+
 export const CO2_PER_CARBON = 44 / 12;
 /** Biogenic methane, 100-year GWP, from the Rainbow GHG quantification. */
 export const BIOGENIC_METHANE_GWP_100 = 27;
 export const RAINBOW_BUFFER_SHARE = 0.02;
+/** Shown wherever an internal Rainbow tonne figure is displayed. */
+export const RAINBOW_NOT_CERTIFIED_NOTICE =
+  "These figures are not certified. Arc remains the source of truth for certified results.";
 export const MIN_BIOMASS_SEQUESTRATION = 0.005;
 /** Kiln-run lab result. Not the feedstock-catalog H/C limit of 0.4. */
 export const RAINBOW_HCORG_MAX = 0.7;
@@ -78,6 +83,8 @@ export interface RainbowCreditRun {
   producedAt: string | null;
   organicCarbonPercent: number | null;
   hcorg: number | null;
+  /** True when sensor data shows the kiln fell below 350°C. Blocks credit. */
+  temperatureFlagged?: boolean;
 }
 
 export interface RainbowCreditDelivery {
@@ -288,6 +295,11 @@ function lineForGroup(
 
   for (const run of group) {
     const label = run.batchNumber || run.id;
+    if (run.temperatureFlagged) {
+      reasons.push(
+        `${label} is flagged because the kiln temperature dropped below ${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C. This run cannot be submitted for credit.`,
+      );
+    }
     const runDry = dryBiocharTonnes(run.feedstockKg, run.yieldPercent);
     if (runDry == null) {
       reasons.push(`${label} has no feedstock quantity and yield, so dry biochar mass is unknown.`);

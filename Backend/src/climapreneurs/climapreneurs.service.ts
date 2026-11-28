@@ -5,9 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import { canAccessNetwork } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export interface ClimapreneurBankAccountRecord {
@@ -84,7 +84,7 @@ const BANK_ACCOUNT_SELECT = `
 @Injectable()
 export class ClimapreneursService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanManage(user: AuthenticatedUser): void {
@@ -96,7 +96,7 @@ export class ClimapreneursService {
   async findAll(user: AuthenticatedUser): Promise<ClimapreneurRecord[]> {
     this.assertCanManage(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select(CLIMAPRENEUR_USER_SELECT)
       .eq('role', 'climapreneur')
@@ -122,7 +122,7 @@ export class ClimapreneursService {
   ): Promise<ClimapreneurRecord> {
     this.assertCanManage(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select(CLIMAPRENEUR_USER_SELECT)
       .eq('id', id)
@@ -154,7 +154,7 @@ export class ClimapreneursService {
     this.validateBankAccountPayload(payload);
     await this.ensureClimapreneurExists(climapreneurId);
 
-    const { data: existing, error: existingError } = await this.supabase
+    const { data: existing, error: existingError } = await this.db
       .from('climapreneur_bank_accounts')
       .select('id')
       .eq('user_id', climapreneurId)
@@ -175,7 +175,7 @@ export class ClimapreneursService {
     };
 
     if (existing) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.db
         .from('climapreneur_bank_accounts')
         .update(bankPayload)
         .eq('user_id', climapreneurId)
@@ -189,7 +189,7 @@ export class ClimapreneursService {
       return data as ClimapreneurBankAccountRecord;
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('climapreneur_bank_accounts')
       .insert({
         user_id: climapreneurId,
@@ -233,7 +233,7 @@ export class ClimapreneursService {
       return bankByUserId;
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('climapreneur_bank_accounts')
       .select(BANK_ACCOUNT_SELECT)
       .in('user_id', userIds);
@@ -285,7 +285,7 @@ export class ClimapreneursService {
   }
 
   private async ensureClimapreneurExists(id: string): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('id')
       .eq('id', id)

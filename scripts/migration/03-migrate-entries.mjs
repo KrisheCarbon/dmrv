@@ -23,12 +23,12 @@ import {
   DRY_RUN, ORG,
   banner, log, warn, fail, vlog, tally, printTally,
   select, upsert, stableId, readJson, writeJson, readJsonIfExists,
-  requireSupabase, combineDateTime, toIso, photoMeta, loadConfig,
+  requireDatabase, combineDateTime, toIso, photoMeta, loadConfig,
 } from './lib/common.mjs';
 
 const CONFIG = await loadConfig();
 
-requireSupabase();
+requireDatabase();
 banner(`STEP 3 [${ORG}] — pyrolysis + mixing entries`);
 
 const production = readJson('production_entries.json');
@@ -44,7 +44,7 @@ if (!Object.keys(photoMap).length) {
   warn('photo-map.json is empty — run 02-migrate-photos.mjs first, or every photo will fall back to the placeholder.');
 }
 
-/** Resolve a Kobo URL to its migrated Supabase URL, or the placeholder. */
+/** Resolve a Kobo URL to its migrated the AWS database URL, or the placeholder. */
 let missingPhotos = 0;
 function url(photo) {
   if (!photo?.kobo_url) return null;

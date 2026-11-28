@@ -330,6 +330,9 @@ export async function createPyrolysisSessionLocal(
         locationLat: null,
         locationLng: null,
         locationAddress: null,
+        kilnPhotoLocalUri: null,
+        kilnPhotoUrl: null,
+        kilnPhotoMetadataJson: null,
         feedstockPhotoLocalUri: null,
         feedstockPhotoUrl: null,
         feedstockSizePhotoLocalUri: null,
@@ -551,10 +554,9 @@ async function maybeAdvanceSessionStep(sessionId: string) {
 }
 
 /**
- * Marks the given kontikki entries as submitted (queuing them for sync) and
- * leaves everything else untouched. Kontikkis left out of `batchRowIds`
- * (e.g. missing a photo) stay as drafts — still reserved for this session,
- * still editable, and can be submitted later or deleted instead.
+ * Marks the given kontikki entries as submitted (queuing them for sync).
+ * A final submit passes every draft in the session, including ones that are
+ * not fully completed. Once submitted, those entries can no longer be changed.
  */
 export async function submitSelectedKontikkisLocal(
   sessionId: string,
@@ -606,103 +608,24 @@ export async function submitSelectedKontikkisLocal(
 }
 
 /**
- * Permanently removes a kontikki entry from a batch before it's submitted,
- * freeing that kontikki up immediately (e.g. skipped/abandoned entries).
- * Already-submitted entries can't be deleted this way.
+ * Removes a pyrolysis session that never received a kontikki.
+ * A session that has a kontikki is a started run and cannot be deleted —
+ * failed and incomplete runs are submitted with the rest.
  */
-export async function deleteSessionKontikkiLocal(
-  sessionId: string,
-  batchRowId: string,
-): Promise<{ sessionDeleted: boolean }> {
-  const db = await getDb();
-  const csiRow = await db.getFirstAsync<any>(
-    "SELECT * FROM pyrolysis_batches WHERE id = ?",
-    [batchRowId],
-  );
-  const rainbowRow = csiRow
-    ? null
-    : await db.getFirstAsync<any>(
-        "SELECT * FROM rainbow_pyrolysis_batches WHERE id = ?",
-        [batchRowId],
-      );
-
-  if (!csiRow && !rainbowRow) {
-    throw new Error(`Pyrolysis batch with id ${batchRowId} not found`);
-  }
-
-  const sessionMatch = (csiRow?.session_id ?? rainbowRow?.session_id) === sessionId;
-  if (!sessionMatch) {
-    throw new Error("This kontikki does not belong to this batch.");
-  }
-  const submissionStatus = csiRow?.submission_status ?? rainbowRow?.submission_status;
-  if (submissionStatus === "submitted") {
-    throw new Error("This kontikki has already been submitted and can't be deleted.");
-  }
-
-  const serverId = csiRow?.server_id ?? rainbowRow?.server_id;
-  if (serverId) {
-    try {
-      const session = await findSessionOrThrow(sessionId);
-      if (session.serverId) {
-        const path = csiRow
-          ? `/pyrolysis-sessions/${session.serverId}/batches/${serverId}`
-          : `/pyrolysis-sessions/${session.serverId}/rainbow-batches/${serverId}`;
-        await backendFetch(path, { method: "DELETE" });
-      }
-    } catch {
-      // Best-effort — the kontikki is freed locally either way.
-    }
-  }
-
-  if (csiRow) {
-    await db.runAsync("DELETE FROM pyrolysis_batches WHERE id = ?", [batchRowId]);
-  } else {
-    await db.runAsync("DELETE FROM rainbow_pyrolysis_moisture WHERE batch_id = ?", [batchRowId]);
-    await db.runAsync("DELETE FROM rainbow_pyrolysis_biomass_loads WHERE batch_id = ?", [batchRowId]);
-    await db.runAsync("DELETE FROM rainbow_pyrolysis_batches WHERE id = ?", [batchRowId]);
-  }
-
-  const remainingCsi = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM pyrolysis_batches WHERE session_id = ?",
-    [sessionId],
-  );
-  const remainingRainbow = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM rainbow_pyrolysis_batches WHERE session_id = ?",
-    [sessionId],
-  );
-
-  if ((remainingCsi?.count ?? 0) + (remainingRainbow?.count ?? 0) === 0) {
-    await db.runAsync(
-      "DELETE FROM sync_queue WHERE entity_local_id = ? AND entity_type = ?",
-      [sessionId, "pyrolysis_session"],
-    );
-    await db.runAsync("DELETE FROM pyrolysis_sessions WHERE id = ?", [sessionId]);
-    return { sessionDeleted: true };
-  }
-
-  return { sessionDeleted: false };
-}
-
-/** Removes a pyrolysis session that has not had any kontikki submitted. */
 export async function deletePyrolysisDraftSession(sessionId: string) {
   const kontikkis = await getSessionKontikkis(sessionId);
-  if (kontikkis.some((row) => row.submissionStatus === "submitted")) {
-    throw new Error("Part of this batch has already been submitted.");
-  }
-
-  if (kontikkis.length === 0) {
-    const db = await getDb();
-    await db.runAsync(
-      "DELETE FROM sync_queue WHERE entity_local_id = ? AND entity_type = ?",
-      [sessionId, "pyrolysis_session"],
+  if (kontikkis.length > 0) {
+    throw new Error(
+      "A started run cannot be deleted. Submit the session, including failed or incomplete runs.",
     );
-    await db.runAsync("DELETE FROM pyrolysis_sessions WHERE id = ?", [sessionId]);
-    return;
   }
 
-  for (const row of kontikkis) {
-    await deleteSessionKontikkiLocal(sessionId, row.id);
-  }
+  const db = await getDb();
+  await db.runAsync(
+    "DELETE FROM sync_queue WHERE entity_local_id = ? AND entity_type = ?",
+    [sessionId, "pyrolysis_session"],
+  );
+  await db.runAsync("DELETE FROM pyrolysis_sessions WHERE id = ?", [sessionId]);
 }
 
 export function isKontikkiReadyToSubmit(row: SessionKontikkiView): boolean {
@@ -1008,7 +931,15 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
 
     const refreshed = await loadRainbowDraft(localBatch.id);
     const apiRecord = toRainbowApiRecord(refreshed);
-    apiRecord.submission_status = "submitted";
+    if (apiRecord.kiln_photo_url) {
+      apiRecord.submission_status = "submitted";
+    } else {
+      // The live API rejects a submitted Rainbow run that has no kiln photo.
+      // Save the partial entry, keep it locked on the phone, and close the
+      // session so it cannot be edited.
+      apiRecord.submission_status = "draft";
+      apiRecord.info_completed = false;
+    }
     let serverUploadedAtValue: string | null = null;
 
     try {

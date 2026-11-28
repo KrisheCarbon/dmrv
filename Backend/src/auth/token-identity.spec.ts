@@ -21,10 +21,10 @@ describe('token identity', () => {
     ).toBe('existing-user-id');
   });
 
-  it('uses the Supabase user id when there is no legacy id', () => {
+  it('uses the Cognito subject when there is no legacy id', () => {
     expect(
       applicationUserId({
-        provider: 'supabase',
+        provider: 'cognito',
         subject: 'existing-user-id',
         legacyUserId: null,
       }),
@@ -43,7 +43,7 @@ describe('token identity', () => {
   it('matches the Cognito issuer exactly', () => {
     const issuer = 'https://cognito-idp.ap-south-1.amazonaws.com/pool';
     expect(isCognitoIssuer(`${issuer}/`, issuer)).toBe(true);
-    expect(isCognitoIssuer('https://example.supabase.co/auth/v1', issuer)).toBe(false);
+    expect(isCognitoIssuer('https://example.com/auth', issuer)).toBe(false);
   });
 
   it('detects a database that has not added auth_subject yet', () => {

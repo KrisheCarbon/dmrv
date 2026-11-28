@@ -4,7 +4,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessNetwork,
@@ -18,8 +18,8 @@ import {
   type GeoPoint,
   type UserRole,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
-import { fetchAllPages } from '../supabase/fetch-all-pages';
+import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   assignedFieldClusterIds,
@@ -165,7 +165,7 @@ const FARM_LIST_SELECT =
 @Injectable()
 export class MobileNetworkService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   /** Onboarded farms that have a mapped plot, scoped the same way as the network overview. */
@@ -236,7 +236,11 @@ export class MobileNetworkService {
     return fields.get(farmId) ?? [];
   }
 
-  /** Dropping sites on the producers linked to this person's clusters. */
+  /**
+   * Every production site on the producers this person can work.
+   * A supervisor assigned to a producer gets all of that producer's sites,
+   * not only the site that matches their cluster.
+   */
   async listDropSites(user: AuthenticatedUser): Promise<MobileNetworkSite[]> {
     if (!canAccessMobileApp(user.role)) {
       throw new ForbiddenException('Not allowed to view network assignments');
@@ -318,7 +322,7 @@ export class MobileNetworkService {
       ? ''
       : farmVisibilityFilter(
           user.id,
-          await assignedFieldClusterIds(this.supabase, user),
+          await assignedFieldClusterIds(this.db, user),
         );
     const rows = await fetchAllPages<{
       id: string;
@@ -329,7 +333,7 @@ export class MobileNetworkService {
       created_by: string | null;
       cluster_id: string | null;
     }>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farms')
         .select('id, farmer_name, village, district, mobile_number, created_by, cluster_id')
         .order('farmer_name', { ascending: true })
@@ -373,7 +377,7 @@ export class MobileNetworkService {
       farm_id: string;
       calculated_area: number | null;
     }>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farm_fields')
         .select('id, farm_id, calculated_area')
         .order('id', { ascending: true })
@@ -414,7 +418,7 @@ export class MobileNetworkService {
     if (!kontikkiIds && producerIds && producerIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('kontikkis')
         .select(
           `
@@ -572,7 +576,7 @@ export class MobileNetworkService {
   private async fetchProducerIdsForSupervisor(
     supervisorId: string,
   ): Promise<string[]> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producer_supervisors')
       .select('biochar_producer_id')
       .eq('supervisor_id', supervisorId);
@@ -584,7 +588,7 @@ export class MobileNetworkService {
   private async fetchKontikkiIdsForOperator(
     operatorId: string,
   ): Promise<string[]> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikki_operators')
       .select('kontikki_id')
       .eq('operator_id', operatorId);
@@ -603,7 +607,7 @@ export class MobileNetworkService {
     const kontikkiIds = await this.fetchKontikkiIdsForOperator(operatorId);
     if (kontikkiIds.length === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikkis')
       .select('biochar_producer_id')
       .in('id', kontikkiIds);
@@ -617,7 +621,7 @@ export class MobileNetworkService {
   private async fetchProducerIdsForClusters(clusterIds: string[]): Promise<string[]> {
     if (clusterIds.length === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producer_clusters')
       .select('biochar_producer_id')
       .in('cluster_id', clusterIds);
@@ -632,7 +636,7 @@ export class MobileNetworkService {
     if (producerIds && producerIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('producer_sites')
         .select(
           `
@@ -674,7 +678,7 @@ export class MobileNetworkService {
     if (ids && ids.length === 0) return [];
 
     return fetchAllPages<MobileNetworkProducer>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('biochar_producers')
         .select(PRODUCER_SELECT)
         .order('name', { ascending: true })
@@ -696,7 +700,7 @@ export class MobileNetworkService {
     if (!kontikkiIds && producerIds && producerIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('kontikkis')
         .select(KONTIKKI_SELECT)
         .order('kontikki_code', { ascending: true })
@@ -774,7 +778,7 @@ export class MobileNetworkService {
   ): Promise<MobileNetworkPerson[]> {
     if (producerIds.length === 0) return [];
 
-    const { data: links, error } = await this.supabase
+    const { data: links, error } = await this.db
       .from('biochar_producer_supervisors')
       .select('supervisor_id')
       .in('biochar_producer_id', producerIds);
@@ -790,7 +794,7 @@ export class MobileNetworkService {
 
   private async fetchUsersByRole(role: UserRole): Promise<MobileNetworkPerson[]> {
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-      this.supabase
+      this.db
         .from('users')
         .select('id, full_name, role, email, phone')
         .eq('role', role)
@@ -810,7 +814,7 @@ export class MobileNetworkService {
   private async fetchUsersByIds(ids: string[]): Promise<MobileNetworkPerson[]> {
     if (ids.length === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('id, full_name, role, email, phone')
       .in('id', ids)
@@ -874,7 +878,7 @@ export class MobileNetworkService {
     const table =
       user.role === 'supervisor' ? 'cluster_supervisors' : 'cluster_climapreneurs';
     const column = user.role === 'supervisor' ? 'supervisor_id' : 'climapreneur_id';
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from(table)
       .select('cluster_id')
       .eq(column, user.id);
@@ -899,7 +903,7 @@ export class MobileNetworkService {
     for (let offset = 0; offset < ids.length; offset += chunkSize) {
       const chunk = ids.slice(offset, offset + chunkSize);
       const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-        this.supabase
+        this.db
           .from('farm_fields')
           .select('farm_id, boundary_geojson')
           .eq('status', 'active')
@@ -938,7 +942,7 @@ export class MobileNetworkService {
 
   private async pickerCanSeeFarm(user: AuthenticatedUser, farmId: string): Promise<boolean> {
     if (canAccessNetwork(user.role)) return true;
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('farms')
       .select('id, cluster_id, created_by, assigned_to')
       .eq('id', farmId)
@@ -954,7 +958,7 @@ export class MobileNetworkService {
   private async mappedFarmIdSet(): Promise<Set<string>> {
     const found = new Set<string>();
     const rows = await fetchAllPages<{ farm_id: string | null }>((from, to) =>
-      this.supabase
+      this.db
         .from('farm_fields')
         .select('farm_id')
         .eq('status', 'active')
@@ -977,7 +981,7 @@ export class MobileNetworkService {
     for (let offset = 0; offset < ids.length; offset += chunkSize) {
       const chunk = ids.slice(offset, offset + chunkSize);
       const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-        this.supabase
+        this.db
           .from('farm_fields')
           .select('id, farm_id, field_code, boundary_geojson')
           .eq('status', 'active')
@@ -1013,7 +1017,7 @@ export class MobileNetworkService {
   ): Promise<MobileNetworkFarm[]> {
     if (producerIds.length === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producer_clusters')
       .select('cluster_id')
       .in('biochar_producer_id', producerIds);
@@ -1034,7 +1038,7 @@ export class MobileNetworkService {
 
   private async fetchFarmsOwnedBy(userId: string): Promise<MobileNetworkFarm[]> {
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-      this.supabase
+      this.db
         .from('farms')
         .select(FARM_LIST_SELECT)
         .or(`created_by.eq.${userId},assigned_to.eq.${userId}`)
@@ -1048,7 +1052,7 @@ export class MobileNetworkService {
     if (clusterIds && clusterIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('farms')
         .select(FARM_LIST_SELECT)
         .order('farmer_name', { ascending: true })
@@ -1087,7 +1091,7 @@ export class MobileNetworkService {
     if (producerIds && producerIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.supabase
+      let query = this.db
         .from('feedstocks')
         .select(
           `

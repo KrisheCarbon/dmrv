@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessNetwork,
   canViewNetwork,
@@ -13,7 +13,7 @@ import {
   pyrolysisProtocolForRegistry,
   withoutPeopleForDmrvViewer,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export type KontikkiStatus = 'active' | 'inactive';
@@ -138,7 +138,7 @@ const KONTIKKI_DETAIL_SELECT = `
 @Injectable()
 export class KontikkisService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanView(user: AuthenticatedUser): void {
@@ -164,7 +164,7 @@ export class KontikkisService {
   ): Promise<KontikkiRecord[]> {
     this.assertCanView(user);
 
-    let query = this.supabase
+    let query = this.db
       .from('kontikkis')
       .select(KONTIKKI_LIST_SELECT)
       .order('created_at', { ascending: false });
@@ -174,7 +174,7 @@ export class KontikkisService {
     }
 
     if (operatorId) {
-      const { data: links, error: linkError } = await this.supabase
+      const { data: links, error: linkError } = await this.db
         .from('kontikki_operators')
         .select('kontikki_id')
         .eq('operator_id', operatorId);
@@ -203,7 +203,7 @@ export class KontikkisService {
   async findById(user: AuthenticatedUser, id: string): Promise<KontikkiRecord> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikkis')
       .select(KONTIKKI_DETAIL_SELECT)
       .eq('id', id)
@@ -226,6 +226,7 @@ export class KontikkisService {
   ): Promise<KontikkiRecord> {
     this.assertCanManage(user);
     this.validateCoreFields(payload);
+    await this.assertKilnCodeFree(payload.kontikki_code);
     await this.assertRainbowModuleId(
       payload.biochar_producer_id,
       payload.module_id,
@@ -239,7 +240,7 @@ export class KontikkisService {
       ...row
     } = payload;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikkis')
       .insert({
         ...row,
@@ -253,6 +254,9 @@ export class KontikkisService {
       .single();
 
     if (error) {
+      if (error.code === '23505' && error.message.includes('kontikkis_code')) {
+        throw new BadRequestException('This kiln code is already registered.');
+      }
       throw new BadRequestException(error.message);
     }
 
@@ -267,7 +271,7 @@ export class KontikkisService {
     }
 
     if (plan_pdf_url) {
-      const { error: planError } = await this.supabase
+      const { error: planError } = await this.db
         .from('kontikkis')
         .update({ plan_pdf_url })
         .eq('id', data.id);
@@ -302,6 +306,9 @@ export class KontikkisService {
     if (nextProducerId) {
       await this.assertRainbowModuleId(nextProducerId, nextModuleId);
     }
+    if (row.kontikki_code?.trim()) {
+      await this.assertKilnCodeFree(row.kontikki_code, id);
+    }
 
     if (Object.keys(row).length > 0) {
       const updateRow = { ...row };
@@ -309,12 +316,15 @@ export class KontikkisService {
         updateRow.module_id = this.normalizeModuleId(updateRow.module_id);
       }
 
-      const { error } = await this.supabase
+      const { error } = await this.db
         .from('kontikkis')
         .update(updateRow)
         .eq('id', id);
 
       if (error) {
+        if (error.code === '23505' && error.message.includes('kontikkis_code')) {
+          throw new BadRequestException('This kiln code is already registered.');
+        }
         throw new BadRequestException(error.message);
       }
     }
@@ -338,7 +348,7 @@ export class KontikkisService {
     this.assertCanManage(user);
     await this.ensureKontikkiExists(id);
 
-    const { error: rpcError } = await this.supabase.rpc('delete_kontikki', {
+    const { error: rpcError } = await this.db.rpc('delete_kontikki', {
       kontikki_id: id,
     });
 
@@ -346,7 +356,7 @@ export class KontikkisService {
       return;
     }
 
-    const { error: operatorDeleteError } = await this.supabase
+    const { error: operatorDeleteError } = await this.db
       .from('kontikki_operators')
       .delete()
       .eq('kontikki_id', id);
@@ -355,7 +365,7 @@ export class KontikkisService {
       throw new BadRequestException(operatorDeleteError.message);
     }
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('kontikkis')
       .delete()
       .eq('id', id);
@@ -393,7 +403,7 @@ export class KontikkisService {
     biochar_producer_id: string | null;
     module_id: string | null;
   }> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('kontikkis')
       .select('id, biochar_producer_id, module_id')
       .eq('id', id)
@@ -413,11 +423,41 @@ export class KontikkisService {
     };
   }
 
+  private async assertKilnCodeFree(code: string, exceptId?: string): Promise<void> {
+    const normalized = code.trim();
+    if (!normalized || /[%_]/.test(normalized)) {
+      const { data, error } = await this.db
+        .from('kontikkis')
+        .select('id, kontikki_code');
+      if (error) throw new BadRequestException(error.message);
+      const taken = (data ?? []).some((row) => {
+        if (exceptId && String(row.id) === exceptId) return false;
+        return String(row.kontikki_code).trim().toLowerCase() === normalized.toLowerCase();
+      });
+      if (taken) {
+        throw new BadRequestException('This kiln code is already registered.');
+      }
+      return;
+    }
+
+    let query = this.db
+      .from('kontikkis')
+      .select('id')
+      .ilike('kontikki_code', normalized)
+      .limit(1);
+    if (exceptId) query = query.neq('id', exceptId);
+    const { data, error } = await query;
+    if (error) throw new BadRequestException(error.message);
+    if ((data ?? []).length > 0) {
+      throw new BadRequestException('This kiln code is already registered.');
+    }
+  }
+
   private async assertRainbowModuleId(
     producerId: string,
     moduleId: string | null | undefined,
   ): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producers')
       .select('registry')
       .eq('id', producerId)
@@ -438,7 +478,7 @@ export class KontikkisService {
     kontikkiId: string,
     operatorIds: string[],
   ): Promise<void> {
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('kontikki_operators')
       .delete()
       .eq('kontikki_id', kontikkiId);
@@ -451,7 +491,7 @@ export class KontikkisService {
       return;
     }
 
-    const { error: insertError } = await this.supabase
+    const { error: insertError } = await this.db
       .from('kontikki_operators')
       .insert(
         operatorIds.map((operator_id) => ({
@@ -481,7 +521,7 @@ export class KontikkisService {
       bottom_photo_urls: bottomPhotoUrls,
     };
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('kontikkis')
       .update(fullPayload)
       .eq('id', kontikkiId);
@@ -496,7 +536,7 @@ export class KontikkisService {
       message.includes('bottom_photo_urls') ||
       message.includes('schema cache')
     ) {
-      const { error: legacyError } = await this.supabase
+      const { error: legacyError } = await this.db
         .from('kontikkis')
         .update(legacyPayload)
         .eq('id', kontikkiId);

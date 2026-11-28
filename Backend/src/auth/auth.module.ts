@@ -2,12 +2,13 @@ import { Global, Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthLookupService } from './auth-lookup.service';
 import { CognitoTokenService } from './cognito-token.service';
-import { SupabaseAuthGuard } from './supabase-auth.guard';
+import { AuthGuard } from './auth.guard';
+import { UserProvisionService } from './user-provision.service';
 
 @Global()
 @Module({
   controllers: [AuthController],
-  providers: [SupabaseAuthGuard, AuthLookupService, CognitoTokenService],
-  exports: [SupabaseAuthGuard, CognitoTokenService],
+  providers: [AuthGuard, AuthLookupService, CognitoTokenService, UserProvisionService],
+  exports: [AuthGuard, CognitoTokenService],
 })
 export class AuthModule {}

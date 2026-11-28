@@ -21,8 +21,7 @@ export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
   const pathname = req.nextUrl.pathname;
 
-  // These pages must render with no session. Do not call Supabase here:
-  // that host is gone, and the request hangs until it times out.
+  // These pages must render with no session.
   if (
     isPublicRoute(pathname) ||
     pathname === "/api/auth/cognito" ||

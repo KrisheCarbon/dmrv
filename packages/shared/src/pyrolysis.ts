@@ -58,7 +58,7 @@ export interface FieldPhotoMetadata {
   sha256?: string | null;
   /**
    * 64-bit difference hash of the camera photo, taken before the watermark.
-   * Sixteen lowercase hex characters. Used to find a near-duplicate scene.
+   * Sixteen lowercase hex characters. Kept on the photo record. Duplicate checks do not use it.
    */
   dhash?: string | null;
   /** device = phone clock. server = anchored after login. gnss = kiln GPS clock. */
@@ -96,7 +96,7 @@ export interface PyrolysisKontikkiData {
   /** Rainbow only: woody biomass uses a 20% mean moisture limit, anything else 15%. */
   feedstock_class?: "woody" | "other" | null;
   location?: LocationValue | null;
-  /** Rainbow only: the kiln mark and cone, taken before this run. */
+  /** Photo of the kontikki, taken before anything else in this run. */
   kiln_photo_local_uri?: string | null;
   kiln_photo_url?: string | null;
   kiln_photo_metadata?: FieldPhotoMetadata | null;
@@ -306,13 +306,13 @@ export function pyrolysisWorkflowSectionSubtitle(
   section: PyrolysisKontikkiWorkflowSection,
 ): string {
   if (section === "info") {
-    return "Batch number, feedstock, location & photos";
+    return "Kontikki photo first, then batch number, feedstock, and location";
   }
   if (section === "moisture") {
     return "5 moisture photos with readings";
   }
   if (section === "yield") {
-    return "Yield percent and optional comment";
+    return "Optional comment. Volume percent is entered in the portal.";
   }
   if (section === "sample") {
     return "Sample ID and photo";
@@ -328,12 +328,14 @@ export function isKontikkiWorkflowSectionCompleted(
   data: PyrolysisKontikkiData | undefined,
   section: PyrolysisKontikkiWorkflowSection,
 ): boolean {
+  const savedAt = normalizeStageSavedAt(data?.stage_saved_at);
   if (section === "info") return flags.infoCompleted;
   if (section === "moisture") return flags.moistureCompleted;
-  if (section === "yield") return flags.pyrolysisCompleted;
+  if (section === "yield") {
+    return flags.pyrolysisCompleted || Boolean(savedAt.quenching);
+  }
   if (section === "sample") return flags.sampleCompleted;
 
-  const savedAt = normalizeStageSavedAt(data?.stage_saved_at);
   return Boolean(savedAt[section]);
 }
 
@@ -353,7 +355,7 @@ export function isKontikkiWorkflowSectionUnlocked(
   }
 
   if (section === "sample") {
-    return flags.pyrolysisCompleted;
+    return flags.pyrolysisCompleted || Boolean(savedAt.quenching);
   }
 
   if (isPyrolysisStageKey(section)) {

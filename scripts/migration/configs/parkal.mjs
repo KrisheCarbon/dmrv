@@ -1,5 +1,5 @@
 /**
- * All tunable / real values for the Parkal + Griffith → Supabase migration.
+ * All tunable / real values for the Parkal + Griffith → the AWS database migration.
  * Edit this file; the scripts read from it. Nothing else needs changing.
  *
  * SCOPE: this run migrates ONLY the "Parkal" cluster from

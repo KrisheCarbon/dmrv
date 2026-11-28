@@ -9,7 +9,11 @@ import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import BiomassCollectionPanel from "./BiomassCollectionPanel";
-import { listBiomassCollections } from "./actions";
+import {
+  listBiomassCollections,
+  listBiomassDropSites,
+  type BiomassDropSiteOption,
+} from "./actions";
 import {
   biomassCollectionSearchIndex,
   farmDistanceFlagText,
@@ -24,6 +28,7 @@ import {
 export default function BiomassCollectionPage() {
   const router = useRouter();
   const [rows, setRows] = useState<BiomassCollectionTableRow[]>([]);
+  const [dropSites, setDropSites] = useState<BiomassDropSiteOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -42,7 +47,11 @@ export default function BiomassCollectionPage() {
     setError(null);
 
     try {
-      const data = await listBiomassCollections();
+      const [data, sites] = await Promise.all([
+        listBiomassCollections(),
+        listBiomassDropSites().catch(() => [] as BiomassDropSiteOption[]),
+      ]);
+      setDropSites(sites);
       setRows(
         data.map((record) => {
           const distance = farmDistanceSummary(record);
@@ -78,6 +87,7 @@ export default function BiomassCollectionPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load biomass collections");
+      setDropSites([]);
       setRows([]);
     }
 
@@ -90,12 +100,21 @@ export default function BiomassCollectionPage() {
 
   const siteOptions = useMemo(() => {
     const byProducer = new Map<string, Map<string, string>>();
-    for (const row of rows) {
-      if (!row.producer_site_id || row.site_name === "—") continue;
-      const producer = row.producer_name !== "—" ? row.producer_name : "Producer";
+    const addSite = (producerName: string, siteId: string, siteName: string) => {
+      const name = siteName.trim();
+      if (!siteId || !name || name === "—") return;
+      const producer = producerName.trim() && producerName.trim() !== "—"
+        ? producerName.trim()
+        : "Producer";
       const sites = byProducer.get(producer) ?? new Map<string, string>();
-      sites.set(row.producer_site_id, row.site_name);
+      sites.set(siteId, name);
       byProducer.set(producer, sites);
+    };
+    for (const site of dropSites) {
+      addSite(site.producer_name ?? "", site.id, site.site_name);
+    }
+    for (const row of rows) {
+      addSite(row.producer_name, row.producer_site_id, row.site_name);
     }
     return [...byProducer.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -104,7 +123,7 @@ export default function BiomassCollectionPage() {
           .sort((a, b) => a[1].localeCompare(b[1]))
           .map(([value, label]) => ({ value, label, group: producer })),
       );
-  }, [rows]);
+  }, [dropSites, rows]);
 
   const filteredRows = useMemo(
     () =>

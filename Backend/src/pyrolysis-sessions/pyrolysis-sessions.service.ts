@@ -4,9 +4,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   isRainbowMoistureComplete,
@@ -20,8 +21,9 @@ import {
   type StartPyrolysisSessionPayload,
 } from '@krishecarbon/shared';
 import { randomUUID } from 'crypto';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { EvidenceFingerprintsService } from '../evidence-fingerprints/evidence-fingerprints.service';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import {
   assertSupervisorCannotEnter,
@@ -37,6 +39,8 @@ const BATCH_UPDATABLE_FIELDS = [
   'location_lat',
   'location_lng',
   'location_address',
+  'kiln_photo_url',
+  'kiln_photo_metadata',
   'feedstock_photo_url',
   'feedstock_size_photo_url',
   'feedstock_photo_metadata',
@@ -94,18 +98,21 @@ export type UpdatePyrolysisBatchPayload = Partial<
 
 @Injectable()
 export class PyrolysisSessionsService {
+  private readonly logger = new Logger(PyrolysisSessionsService.name);
+
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly mobileNetworkService: MobileNetworkService,
+    private readonly fingerprints: EvidenceFingerprintsService,
   ) {}
 
   async listSessions(user: AuthenticatedUser): Promise<PyrolysisSessionRecord[]> {
     this.assertMobileAccess(user);
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
 
     const rows: Array<{ id: string; created_at?: string }> = [];
     for (const table of this.sessionTables) {
-      let query = this.supabase.from(table).select('id, created_at');
+      let query = this.db.from(table).select('id, created_at');
       if (peers) query = query.in('operator_id', peers);
       const { data, error } = await query;
       if (error) throw new BadRequestException(error.message);
@@ -144,7 +151,7 @@ export class PyrolysisSessionsService {
       return resumed;
     }
 
-    const { data: kontikkis, error: kontikkiError } = await this.supabase
+    const { data: kontikkis, error: kontikkiError } = await this.db
       .from('kontikkis')
       .select(
         `
@@ -201,13 +208,13 @@ export class PyrolysisSessionsService {
       current_step: 'info',
     };
     if (csiRows.length > 0) {
-      const { error: sessionError } = await this.supabase
+      const { error: sessionError } = await this.db
         .from('csi_pyrolysis_sessions')
         .insert(sessionRow);
       if (sessionError) throw new BadRequestException(sessionError.message);
     }
     if (rainbowRows.length > 0) {
-      const { error: sessionError } = await this.supabase
+      const { error: sessionError } = await this.db
         .from('rainbow_pyrolysis_sessions')
         .insert(sessionRow);
       if (sessionError) {
@@ -217,7 +224,7 @@ export class PyrolysisSessionsService {
     }
 
     if (csiRows.length > 0) {
-      const { error: batchError } = await this.supabase
+      const { error: batchError } = await this.db
         .from('csi_pyrolysis_batches')
         .insert(csiRows);
       if (batchError) {
@@ -227,7 +234,7 @@ export class PyrolysisSessionsService {
     }
 
     if (rainbowRows.length > 0) {
-      const { data: rainbowBatches, error: rainbowError } = await this.supabase
+      const { data: rainbowBatches, error: rainbowError } = await this.db
         .from('rainbow_pyrolysis_batches')
         .insert(rainbowRows)
         .select('id');
@@ -242,7 +249,7 @@ export class PyrolysisSessionsService {
         })),
       );
       if (moistureRows.length > 0) {
-        const { error: moistureError } = await this.supabase
+        const { error: moistureError } = await this.db
           .from('rainbow_pyrolysis_moisture')
           .insert(moistureRows);
         if (moistureError) {
@@ -266,7 +273,7 @@ export class PyrolysisSessionsService {
     if (!data) throw new NotFoundException('Pyrolysis session not found.');
     const peers =
       knownPeers === undefined
-        ? await clusterPeerIds(this.supabase, user)
+        ? await clusterPeerIds(this.db, user)
         : knownPeers;
     const operatorId = String(data.operator_id ?? '');
     if (operatorId !== user.id && peers !== null && !peers.includes(operatorId)) {
@@ -316,6 +323,14 @@ export class PyrolysisSessionsService {
       throw new ConflictException('This kiln run is uploaded and can no longer be changed.');
     }
 
+    const kilnPhoto =
+      payload.kiln_photo_url !== undefined ? payload.kiln_photo_url : existing.kiln_photo_url;
+    if ((payload.info_completed || payload.submission_status === 'submitted') && !kilnPhoto) {
+      throw new BadRequestException(
+        'Take a photo of the kontikki before completing this batch.',
+      );
+    }
+
     const batchUpdates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -327,7 +342,7 @@ export class PyrolysisSessionsService {
       if (payload[field] !== undefined) batchUpdates[field] = payload[field];
     }
 
-    const { error: batchError } = await this.supabase
+    const { error: batchError } = await this.db
       .from('csi_pyrolysis_batches')
       .update(batchUpdates)
       .eq('id', batchId)
@@ -336,7 +351,7 @@ export class PyrolysisSessionsService {
     if (batchError) throw new BadRequestException(batchError.message);
 
     if (payload.batch_number !== undefined) {
-      const { error: sampleError } = await this.supabase
+      const { error: sampleError } = await this.db
         .from('csi_pyrolysis_batches')
         .update({ sample_id: payload.batch_number })
         .eq('id', batchId)
@@ -349,6 +364,7 @@ export class PyrolysisSessionsService {
       batchId,
       payload.submission_status === 'submitted',
     );
+    await this.rememberFingerprints('csi', batchId);
     return this.getSession(user, sessionId);
   }
 
@@ -366,17 +382,18 @@ export class PyrolysisSessionsService {
     }
     if (batch.submission_status === 'submitted') {
       throw new BadRequestException(
-        'Only unsubmitted kontikki entries can be deleted.',
+        'This kiln run has been submitted. Project records are kept for 10 years after the final monitoring period and cannot be deleted.',
       );
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('csi_pyrolysis_batches')
       .delete()
       .eq('id', batchId)
       .eq('session_id', sessionId);
 
     if (error) throw new BadRequestException(error.message);
+    await this.forgetFingerprints('csi', batchId);
 
     const remaining = session.batches.filter((row) => row.id !== batchId);
     const rainbowRemaining = session.rainbow_batches ?? [];
@@ -415,10 +432,10 @@ export class PyrolysisSessionsService {
   > {
     this.assertMobileAccess(user);
 
-    const peers = await clusterPeerIds(this.supabase, user);
+    const peers = await clusterPeerIds(this.db, user);
     const sessionIds: string[] = [];
     for (const table of this.sessionTables) {
-      let query = this.supabase.from(table).select('id');
+      let query = this.db.from(table).select('id');
       if (peers) query = query.in('operator_id', peers);
       const { data: sessions, error: sessionError } = await query;
       if (sessionError) throw new BadRequestException(sessionError.message);
@@ -426,7 +443,7 @@ export class PyrolysisSessionsService {
     }
     if (sessionIds.length === 0) return [];
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select('id, csi_pyrolysis_batch_status ( status, reviewer_notes )')
       .in('session_id', sessionIds);
@@ -444,7 +461,7 @@ export class PyrolysisSessionsService {
   }
 
   private async loadBatchesForSession(sessionId: string): Promise<PyrolysisBatchRecord[]> {
-    const { data: batches, error } = await this.supabase
+    const { data: batches, error } = await this.db
       .from('csi_pyrolysis_batches')
       .select(
         `
@@ -484,6 +501,9 @@ export class PyrolysisSessionsService {
       location_lat: numeric(row.location_lat),
       location_lng: numeric(row.location_lng),
       location_address: (row.location_address as string) ?? null,
+      kiln_photo_url: (row.kiln_photo_url as string) ?? null,
+      kiln_photo_metadata:
+        (row.kiln_photo_metadata as PyrolysisBatchRecord['kiln_photo_metadata']) ?? null,
       feedstock_photo_url: (row.feedstock_photo_url as string) ?? null,
       feedstock_size_photo_url: (row.feedstock_size_photo_url as string) ?? null,
       feedstock_photo_metadata: (row.feedstock_photo_metadata as PyrolysisBatchRecord['feedstock_photo_metadata']) ?? null,
@@ -592,13 +612,13 @@ export class PyrolysisSessionsService {
     for (const table of this.sessionTables) {
       const columns =
         'id, operator_id, status, current_step, created_at, updated_at, uploaded_at';
-      let { data, error } = await this.supabase
+      let { data, error } = await this.db
         .from(table)
         .select(columns)
         .eq('id', sessionId)
         .maybeSingle();
       if (error && /uploaded_at/i.test(error.message)) {
-        ({ data, error } = await this.supabase
+        ({ data, error } = await this.db
           .from(table)
           .select('id, operator_id, status, current_step, created_at, updated_at')
           .eq('id', sessionId)
@@ -616,7 +636,7 @@ export class PyrolysisSessionsService {
     onlyActive = false,
   ) {
     for (const table of this.sessionTables) {
-      let query = this.supabase.from(table).update(patch).eq('id', sessionId);
+      let query = this.db.from(table).update(patch).eq('id', sessionId);
       if (onlyActive) query = query.eq('status', 'active');
       const { error } = await query;
       if (error) throw new BadRequestException(error.message);
@@ -625,7 +645,7 @@ export class PyrolysisSessionsService {
 
   private async deleteSessions(sessionId: string) {
     for (const table of this.sessionTables) {
-      const { error } = await this.supabase.from(table).delete().eq('id', sessionId);
+      const { error } = await this.db.from(table).delete().eq('id', sessionId);
       if (error) throw new BadRequestException(error.message);
     }
   }
@@ -648,7 +668,7 @@ export class PyrolysisSessionsService {
     // Only draft (not-yet-submitted) batches keep a kontikki reserved —
     // once an entry is submitted it no longer blocks starting a new batch
     // for that kontikki, even while the rest of its session is still active.
-    const { data: csiUse, error: activeError } = await this.supabase
+    const { data: csiUse, error: activeError } = await this.db
       .from('csi_pyrolysis_batches')
       .select(
         'kontikki_id, kontikki_code, session_id, csi_pyrolysis_sessions!inner(id, status, operator_id)',
@@ -659,7 +679,7 @@ export class PyrolysisSessionsService {
 
     if (activeError) throw new BadRequestException(activeError.message);
 
-    const { data: rainbowUse, error: rainbowActiveError } = await this.supabase
+    const { data: rainbowUse, error: rainbowActiveError } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select(
         'kontikki_id, kontikki_code, session_id, rainbow_pyrolysis_sessions!inner(id, status, operator_id)',
@@ -741,7 +761,7 @@ export class PyrolysisSessionsService {
       }
     }
 
-    const { data: stillLocked, error: lockedError } = await this.supabase
+    const { data: stillLocked, error: lockedError } = await this.db
       .from('csi_pyrolysis_batches')
       .select('kontikki_code, csi_pyrolysis_sessions!inner(status, operator_id)')
       .in('kontikki_id', kontikkiIds)
@@ -750,7 +770,7 @@ export class PyrolysisSessionsService {
 
     if (lockedError) throw new BadRequestException(lockedError.message);
 
-    const { data: rainbowLocked, error: rainbowLockedError } = await this.supabase
+    const { data: rainbowLocked, error: rainbowLockedError } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select('kontikki_code, rainbow_pyrolysis_sessions!inner(status)')
       .in('kontikki_id', kontikkiIds)
@@ -780,7 +800,7 @@ export class PyrolysisSessionsService {
   private async loadRainbowBatchesForSession(
     sessionId: string,
   ): Promise<RainbowPyrolysisBatchRecord[]> {
-    const { data: batches, error } = await this.supabase
+    const { data: batches, error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select('*')
       .eq('session_id', sessionId)
@@ -790,14 +810,14 @@ export class PyrolysisSessionsService {
     if (!batches?.length) return [];
 
     const batchIds = batches.map((row) => row.id as string);
-    const { data: moisture, error: moistureError } = await this.supabase
+    const { data: moisture, error: moistureError } = await this.db
       .from('rainbow_pyrolysis_moisture')
       .select('*')
       .in('batch_id', batchIds)
       .order('slot', { ascending: true });
     if (moistureError) throw new BadRequestException(moistureError.message);
 
-    const { data: loads, error: loadsError } = await this.supabase
+    const { data: loads, error: loadsError } = await this.db
       .from('rainbow_pyrolysis_biomass_loads')
       .select('*')
       .in('batch_id', batchIds)
@@ -986,6 +1006,11 @@ export class PyrolysisSessionsService {
       'quench_video_metadata',
       'quench_video_duration_seconds',
       'submission_status',
+      'sample_bag_code',
+      'sample_bag_photo_url',
+      'sample_bag_photo_metadata',
+      'sample_bag_not_used',
+      'sample_collected_at',
     ] as const;
 
     const existing = (session.rainbow_batches ?? []).find((row) => row.id === batchId);
@@ -1056,21 +1081,56 @@ export class PyrolysisSessionsService {
     for (const field of headerFields) {
       if (payload[field] !== undefined) header[field] = payload[field];
     }
+    const bagNotUsed =
+      payload.sample_bag_not_used !== undefined
+        ? Boolean(payload.sample_bag_not_used)
+        : Boolean(existing.sample_bag_not_used);
+    const bagCode =
+      payload.sample_bag_code !== undefined
+        ? payload.sample_bag_code
+        : existing.sample_bag_code;
+    const bagPhoto =
+      payload.sample_bag_photo_url !== undefined
+        ? payload.sample_bag_photo_url
+        : existing.sample_bag_photo_url;
+    if (payload.sample_bag_code !== undefined || payload.sample_bag_not_used !== undefined) {
+      header.sample_bag_code = bagNotUsed ? null : bagCode?.trim() || null;
+      header.sample_bag_not_used = bagNotUsed;
+    }
+    const finishingSample =
+      payload.sample_completed === true || payload.submission_status === 'submitted';
+    if (finishingSample && !bagNotUsed) {
+      if (!bagCode?.trim() || !bagPhoto) {
+        throw new BadRequestException(
+          'Scan or enter the original sample bag code and photograph the bag.',
+        );
+      }
+    }
+    if (!bagNotUsed && bagCode?.trim()) {
+      await this.assertSampleBagFree(bagCode.trim(), batchId);
+    }
     if (payload.submission_status === 'submitted') {
       header.uploaded_at = new Date().toISOString();
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .update(header)
       .eq('id', batchId)
       .eq('session_id', sessionId);
-    if (error) throw new BadRequestException(error.message);
+    if (error) {
+      if (error.code === '23505' && error.message.includes('sample_bag')) {
+        throw new BadRequestException(
+          'This sample bag code is already on another kiln run.',
+        );
+      }
+      throw new BadRequestException(error.message);
+    }
 
     const fieldBatchNumber =
       payload.batch_number !== undefined ? payload.batch_number : existing?.batch_number;
     if (fieldBatchNumber) {
-      const { error: sampleError } = await this.supabase
+      const { error: sampleError } = await this.db
         .from('rainbow_pyrolysis_batches')
         .update({ sample_id: fieldBatchNumber })
         .eq('id', batchId)
@@ -1083,10 +1143,11 @@ export class PyrolysisSessionsService {
       batchId,
       payload.submission_status === 'submitted',
     );
+
     if (payload.moisture) {
       for (let index = 0; index < payload.moisture.length; index += 1) {
         const reading = payload.moisture[index];
-        const { error: moistureError } = await this.supabase
+        const { error: moistureError } = await this.db
           .from('rainbow_pyrolysis_moisture')
           .upsert(
             {
@@ -1104,12 +1165,12 @@ export class PyrolysisSessionsService {
     }
 
     if (payload.biomass_loads) {
-      await this.supabase
+      await this.db
         .from('rainbow_pyrolysis_biomass_loads')
         .delete()
         .eq('batch_id', batchId);
       if (payload.biomass_loads.length > 0) {
-        const { error: loadsError } = await this.supabase
+        const { error: loadsError } = await this.db
           .from('rainbow_pyrolysis_biomass_loads')
           .insert(
             payload.biomass_loads.map((load, index) => ({
@@ -1126,6 +1187,7 @@ export class PyrolysisSessionsService {
       }
     }
 
+    await this.rememberFingerprints('rainbow', batchId);
     return this.getSession(user, sessionId);
   }
 
@@ -1139,15 +1201,18 @@ export class PyrolysisSessionsService {
     const batch = (session.rainbow_batches ?? []).find((row) => row.id === batchId);
     if (!batch) throw new NotFoundException('Rainbow batch not found in this session.');
     if (batch.submission_status === 'submitted') {
-      throw new BadRequestException('Only unsubmitted kontikki entries can be deleted.');
+      throw new BadRequestException(
+        'This kiln run has been submitted. Project records are kept for 10 years after the final monitoring period and cannot be deleted.',
+      );
     }
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .delete()
       .eq('id', batchId)
       .eq('session_id', sessionId);
     if (error) throw new BadRequestException(error.message);
+    await this.forgetFingerprints('rainbow', batchId);
 
     const remainingCsi = session.batches.length;
     const remainingRainbow = (session.rainbow_batches ?? []).filter((row) => row.id !== batchId);
@@ -1159,12 +1224,45 @@ export class PyrolysisSessionsService {
     return { session: await this.getSession(user, sessionId) };
   }
 
+  private async assertSampleBagFree(code: string, exceptBatchId: string): Promise<void> {
+    if (/[%_]/.test(code)) return;
+    const { data, error } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id')
+      .eq('sample_bag_not_used', false)
+      .ilike('sample_bag_code', code)
+      .neq('id', exceptBatchId)
+      .limit(1);
+    if (error) throw new BadRequestException(error.message);
+    if ((data ?? []).length > 0) {
+      throw new BadRequestException('This sample bag code is already on another kiln run.');
+    }
+  }
+
+  private async rememberFingerprints(registry: 'csi' | 'rainbow', batchId: string) {
+    try {
+      await this.fingerprints.recordRun(registry, batchId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Photo duplicate check failed.';
+      this.logger.warn(`Photo duplicate check skipped for ${registry} ${batchId}: ${message}`);
+    }
+  }
+
+  private async forgetFingerprints(registry: 'csi' | 'rainbow', batchId: string) {
+    try {
+      await this.fingerprints.clearRun(registry, batchId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Photo duplicate check failed.';
+      this.logger.warn(`Photo duplicate check could not drop ${registry} ${batchId}: ${message}`);
+    }
+  }
+
   private async assignGeneratedBatchCode(
     registry: 'csi' | 'rainbow',
     batchId: string,
     submitted = false,
   ) {
-    const { error } = await this.supabase.rpc('assign_generated_batch_code_if_missing', {
+    const { error } = await this.db.rpc('assign_generated_batch_code_if_missing', {
       p_registry: registry,
       p_batch_id: batchId,
     });
@@ -1175,7 +1273,7 @@ export class PyrolysisSessionsService {
     if (submitted) {
       const table =
         registry === 'rainbow' ? 'rainbow_pyrolysis_batches' : 'csi_pyrolysis_batches';
-      await this.supabase
+      await this.db
         .from(table)
         .update({
           submission_status: 'draft',

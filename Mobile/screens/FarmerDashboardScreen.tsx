@@ -297,7 +297,13 @@ export default function FarmerDashboardScreen({ navigation, route }) {
 
         <TouchableOpacity
           style={styles.addBtn}
-          onPress={() => navigation.navigate("NewFarmerOnboarding")}
+          onPress={() =>
+            navigation.navigate({
+              name: "NewFarmerOnboarding",
+              params: {},
+              merge: false,
+            })
+          }
           activeOpacity={0.85}
           accessibilityLabel="Onboard farmer"
         >

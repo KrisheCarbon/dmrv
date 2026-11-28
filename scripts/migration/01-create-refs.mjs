@@ -34,7 +34,7 @@ import {
   log,
   warn,
   fail,
-  requireSupabase,
+  requireDatabase,
   stableId,
   select,
   upsert,
@@ -49,7 +49,7 @@ import {
 const CONFIG = await loadConfig();
 import { dummyImageUrl, dummyPdfUrl } from './lib/placeholders.mjs';
 
-requireSupabase();
+requireDatabase();
 
 const productionEntries = readJson('production_entries.json');
 const mixingEntries = readJson('mixing_entries.json');

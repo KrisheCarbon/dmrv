@@ -41,6 +41,7 @@ import {
   type RainbowKontikkiWorkflowSection,
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
+import PrimaryButton from "../components/PrimaryButton";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
 import KeyboardSafeScroll from "../components/KeyboardSafeScroll";
@@ -51,6 +52,8 @@ import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
 import {
   autoSaveKontikkiSectionLocal,
   getSessionKontikkis,
+  isKontikkiReadyToSubmit,
+  submitSelectedKontikkisLocal,
 } from "../services/pyrolysisService";
 import {
   saveRainbowBiomassLoadsLocal,
@@ -220,6 +223,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const [savingSection, setSavingSection] =
     useState<PyrolysisKontikkiWorkflowSection | RainbowKontikkiWorkflowSection | null>(null);
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [feedstockOptions, setFeedstockOptions] = useState<NetworkFeedstock[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
@@ -240,10 +244,18 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     sample_photo_local_uri: null as string | null,
     sample_photo_url: null as string | null,
     sample_photo_metadata: null as FieldPhotoMetadata | null,
+    sample_bag_code: "",
+    sample_bag_photo_local_uri: null as string | null,
+    sample_bag_photo_url: null as string | null,
+    sample_bag_photo_metadata: null as FieldPhotoMetadata | null,
+    sample_bag_not_used: false,
   });
 
   const draftLoadedFor = useRef<string | null>(null);
+  const submittedLockRef = useRef(false);
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pendingPersist = useRef<Record<string, () => Promise<void>>>({});
+  const inflightSaves = useRef<Promise<void>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const sampleIdManuallyEdited = useRef(false);
 
@@ -391,6 +403,11 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       sample_photo_local_uri: payload.sample_photo_local_uri ?? null,
       sample_photo_url: payload.sample_photo_url ?? null,
       sample_photo_metadata: payload.sample_photo_metadata ?? null,
+      sample_bag_code: payload.sample_bag_code ?? "",
+      sample_bag_photo_local_uri: payload.sample_bag_photo_local_uri ?? null,
+      sample_bag_photo_url: payload.sample_bag_photo_url ?? null,
+      sample_bag_photo_metadata: payload.sample_bag_photo_metadata ?? null,
+      sample_bag_not_used: Boolean(payload.sample_bag_not_used),
     });
     sampleIdManuallyEdited.current = Boolean(
       payload.sample_id?.trim() && payload.sample_id.trim() !== payload.batch_number?.trim(),
@@ -401,6 +418,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
   useEffect(() => {
     if (!kontikki) return;
+    if (kontikki.submissionStatus === "submitted") return;
     if (kontikki.payload?.location) return;
 
     let cancelled = false;
@@ -450,17 +468,20 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     return kontikkiWorkflowProgress(kontikkiFlags(kontikki), kontikki.payload);
   }, [kontikki, biomassLoads, infoDraft, moistureDraft]);
 
+  submittedLockRef.current = kontikki?.submissionStatus === "submitted";
+
   const queueAutoSave = useCallback(
     (
       section: PyrolysisKontikkiWorkflowSection | RainbowKontikkiWorkflowSection,
       payload: Partial<PyrolysisKontikkiData>,
       loads?: RainbowBiomassLoad[],
     ) => {
+      if (submittedLockRef.current) return;
       if (saveTimers.current[section]) {
         clearTimeout(saveTimers.current[section]);
       }
 
-      saveTimers.current[section] = setTimeout(async () => {
+      const run = async () => {
         try {
           setSavingSection(section);
           if (isRainbow) {
@@ -531,6 +552,16 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         } finally {
           setSavingSection((current) => (current === section ? null : current));
         }
+      };
+
+      pendingPersist.current[section] = run;
+      saveTimers.current[section] = setTimeout(() => {
+        delete pendingPersist.current[section];
+        const job = run();
+        inflightSaves.current.push(job);
+        void job.finally(() => {
+          inflightSaves.current = inflightSaves.current.filter((item) => item !== job);
+        });
       }, 450);
     },
     [
@@ -545,6 +576,69 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       sampleDraft,
     ],
   );
+
+  async function flushPendingSaves() {
+    const timers = saveTimers.current;
+    saveTimers.current = {};
+    Object.values(timers).forEach((timer) => clearTimeout(timer));
+    const jobs = Object.values(pendingPersist.current);
+    pendingPersist.current = {};
+    const previous = [...inflightSaves.current];
+    const started = jobs.map((job) => {
+      const promise = job();
+      inflightSaves.current.push(promise);
+      void promise.finally(() => {
+        inflightSaves.current = inflightSaves.current.filter((item) => item !== promise);
+      });
+      return promise;
+    });
+    await Promise.all([...previous, ...started]);
+  }
+
+  async function confirmSubmitSession() {
+    try {
+      setSubmitting(true);
+      await flushPendingSaves();
+      const rows = await getSessionKontikkis(sessionId);
+      const draftIds = rows
+        .filter((row) => row.submissionStatus !== "submitted")
+        .map((row) => row.id);
+      if (draftIds.length === 0) return;
+      await submitSelectedKontikkisLocal(sessionId, draftIds);
+      Alert.alert(
+        "Session submitted",
+        "This session is saved on your device and will sync to the cloud when online. The entries can no longer be changed.",
+        [{ text: "OK", onPress: () => navigation.navigate("PyrolysisDashboard") }],
+      );
+    } catch (err) {
+      Alert.alert(
+        "Cannot submit",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleSubmitSession() {
+    void (async () => {
+      const rows = await getSessionKontikkis(sessionId);
+      const startedCount = rows.length;
+      const completedCount = rows.filter(
+        (row) => row.submissionStatus === "submitted" || isKontikkiReadyToSubmit(row),
+      ).length;
+      const batchWord = startedCount === 1 ? "batch" : "batches";
+      const completedVerb = completedCount === 1 ? "is" : "are";
+      const allComplete = startedCount > 0 && completedCount === startedCount;
+      const message = allComplete
+        ? `You have started ${startedCount} ${batchWord} in this session and all of them are fully completed. Submit keeps every run on record. Once submitted, the entries cannot be changed.`
+        : `You have started ${startedCount} ${batchWord} in this session. Only ${completedCount} of them ${completedVerb} fully completed. Incomplete and failed runs are submitted with the rest. Once submitted, the entries cannot be changed.`;
+      Alert.alert("Submit", message, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Submit", onPress: () => void confirmSubmitSession() },
+      ]);
+    })();
+  }
 
   const reviewCapturedPhoto = useCallback(
     async (
@@ -883,6 +977,20 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     });
   }
 
+  async function handleSampleBagPhoto() {
+    await reviewCapturedPhoto("sample-bag", async (photo) => {
+      const next = {
+        ...sampleDraft,
+        sample_id: infoDraft.batch_number?.trim() || sampleDraft.sample_id,
+        sample_bag_photo_local_uri: photo.uri,
+        sample_bag_photo_metadata: photo.metadata,
+        sample_bag_not_used: false,
+      };
+      setSampleDraft(next);
+      queueAutoSave("sample", next);
+    });
+  }
+
   function handleRemoveFeedstockPhoto(kind: "feedstock" | "feedstock_size") {
     if (kind === "feedstock") {
       const nextInfo = {
@@ -953,6 +1061,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   }
 
   function updateInfoDraft(patch: Partial<PyrolysisKontikkiData>) {
+    if (submittedLockRef.current) return;
     setInfoDraft((prev) => {
       const next = { ...prev, ...patch };
       queueAutoSave("info", next);
@@ -1013,7 +1122,11 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     <ScreenShell>
       <ScreenHeader
         title={kontikkiCode ?? kontikki.kontikkiCode}
-        subtitle={`${progress}% complete for this kontikki`}
+        subtitle={
+          kontikki.submissionStatus === "submitted"
+            ? "Submitted · cannot be changed"
+            : `${progress}% complete for this kontikki`
+        }
         onBack={() => navigation.goBack()}
       />
 
@@ -1022,6 +1135,17 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         style={styles.scroll}
         contentContainerStyle={styles.content}
       >
+        {kontikki.submissionStatus === "submitted" ? (
+          <View style={styles.lockedBanner}>
+            <Text style={styles.lockedBannerText}>
+              This batch has been submitted and can no longer be changed.
+            </Text>
+          </View>
+        ) : null}
+        <View
+          pointerEvents={kontikki.submissionStatus === "submitted" ? "none" : "auto"}
+          style={styles.formLock}
+        >
         <View style={styles.metaCard}>
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>Date & time</Text>
@@ -1127,20 +1251,16 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             >
               {section === "info" ? (
                 <View style={styles.form}>
-                  {isRainbow ? (
-                    <>
-                      <PyrolysisPhotoSlot
-                        label="Kiln photo"
-                        required
-                        localUri={infoDraft.kiln_photo_local_uri}
-                        remoteUrl={infoDraft.kiln_photo_url}
-                        metadata={infoDraft.kiln_photo_metadata}
-                        capturing={capturingKey === "kiln"}
-                        onCapture={() => void handleKilnPhoto()}
-                        onRemove={handleRemoveKilnPhoto}
-                      />
-                    </>
-                  ) : null}
+                  <PyrolysisPhotoSlot
+                    label="Kontikki photo"
+                    required
+                    localUri={infoDraft.kiln_photo_local_uri}
+                    remoteUrl={infoDraft.kiln_photo_url}
+                    metadata={infoDraft.kiln_photo_metadata}
+                    capturing={capturingKey === "kiln"}
+                    onCapture={() => void handleKilnPhoto()}
+                    onRemove={handleRemoveKilnPhoto}
+                  />
                   <FormInput
                     label="Batch number"
                     value={infoDraft.batch_number ?? ""}
@@ -1502,27 +1622,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
               {section === "yield" ? (
                 <View style={styles.form}>
                   <FormInput
-                    label="Yield percent"
-                    keyboardType="decimal-pad"
-                    value={
-                      yieldDraft.yield_percent != null
-                        ? String(yieldDraft.yield_percent)
-                        : ""
-                    }
-                    onChangeText={(text) => {
-                      const next = {
-                        ...yieldDraft,
-                        yield_percent: text ? Number(text) : null,
-                      };
-                      setYieldDraft(next);
-                      queueAutoSave("yield", next);
-                    }}
-                  />
-                  <FormInput
                     label="Comment"
                     value={yieldDraft.comment ?? ""}
                     onChangeText={(text) => {
-                      const next = { ...yieldDraft, comment: text };
+                      const next = { ...yieldDraft, comment: text, yield_percent: null };
                       setYieldDraft(next);
                       queueAutoSave("yield", next);
                     }}
@@ -1565,6 +1668,66 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     onCapture={handleSamplePhoto}
                     onRemove={handleRemoveSamplePhoto}
                   />
+                  {isRainbow ? (
+                    <>
+                      <FormInput
+                        label="Original bag code"
+                        placeholder="Code printed on the sample bag"
+                        value={sampleDraft.sample_bag_code}
+                        editable={!sampleDraft.sample_bag_not_used}
+                        onChangeText={(text) => {
+                          const next = {
+                            ...sampleDraft,
+                            sample_bag_code: text,
+                            sample_bag_not_used: false,
+                          };
+                          setSampleDraft(next);
+                          queueAutoSave("sample", next);
+                        }}
+                      />
+                      {sampleDraft.sample_bag_not_used ? null : (
+                        <PyrolysisPhotoSlot
+                          label="Bag photo"
+                          required
+                          localUri={sampleDraft.sample_bag_photo_local_uri}
+                          remoteUrl={sampleDraft.sample_bag_photo_url}
+                          metadata={sampleDraft.sample_bag_photo_metadata}
+                          capturing={capturingKey === "sample-bag"}
+                          onCapture={handleSampleBagPhoto}
+                          onRemove={() => {
+                            const next = {
+                              ...sampleDraft,
+                              sample_bag_photo_local_uri: null,
+                              sample_bag_photo_url: null,
+                              sample_bag_photo_metadata: null,
+                            };
+                            setSampleDraft(next);
+                            queueAutoSave("sample", next);
+                          }}
+                        />
+                      )}
+                      <TouchableOpacity
+                        onPress={() => {
+                          const next = {
+                            ...sampleDraft,
+                            sample_bag_not_used: !sampleDraft.sample_bag_not_used,
+                            sample_bag_code: "",
+                            sample_bag_photo_local_uri: null,
+                            sample_bag_photo_url: null,
+                            sample_bag_photo_metadata: null,
+                          };
+                          setSampleDraft(next);
+                          queueAutoSave("sample", next);
+                        }}
+                      >
+                        <Text style={styles.savedAt}>
+                          {sampleDraft.sample_bag_not_used
+                            ? "No sample bag was used. Tap to enter a bag code."
+                            : "No sample bag for this run"}
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : null}
 
                   {savedAt ? (
                     <Text style={styles.savedAt}>
@@ -1576,17 +1739,49 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             </PyrolysisCollapsibleSection>
           );
         })}
+        </View>
       </KeyboardSafeScroll>
+
+      {kontikki.submissionStatus !== "submitted" ? (
+        <View style={styles.footer}>
+          <PrimaryButton
+            title="Submit"
+            onPress={handleSubmitSession}
+            loading={submitting}
+          />
+        </View>
+      ) : null}
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
+  formLock: { gap: spacing.sm },
+  lockedBanner: {
+    backgroundColor: colors.warningBg,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  lockedBannerText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.warning,
+  },
   content: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.md,
     gap: spacing.sm,
+  },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.white,
   },
   centered: {
     flex: 1,

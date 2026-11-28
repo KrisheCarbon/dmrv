@@ -2,16 +2,10 @@
 
 import { getBackendUrl } from "@/lib/env";
 import { readCognitoIdToken } from "@/lib/cognitoSession";
-import { supabase } from "@/lib/supabase";
 import { createAwsDataClient } from "@/lib/awsDataClient";
 
 async function browserAccessToken(): Promise<string | null> {
-  const cognito = readCognitoIdToken();
-  if (cognito) return cognito;
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  return session?.access_token ?? null;
+  return readCognitoIdToken();
 }
 
 export async function fetchOwnProfile<T>(): Promise<T | null> {

@@ -2,15 +2,15 @@
 /**
  * STEP 0 — READ ONLY. Writes nothing. Deletes nothing.
  *
- * Dumps the live Supabase schema + existing reference rows so the migration
+ * Dumps the live AWS database schema + existing reference rows so the migration
  * script can be written against reality (the base schema for kontikkis /
  * biochar_producers / producer_sites / farms / users / feedstocks is NOT in
- * Backend/supabase/migrations — it only exists in the live DB).
+ * Backend/db/migrations — it only exists in the live DB).
  *
  * Run from repo root:
  *   node scripts/migration/00-inspect-db.mjs
  *
- * Reads SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from Backend/.env.
+ * Reads POSTGREST_URL from Backend/.env.
  * Output: scripts/migration/data/db-snapshot.json
  */
 
@@ -40,15 +40,14 @@ function loadEnv(path) {
 }
 
 const env = { ...loadEnv(resolve(ROOT, 'Backend/.env')), ...process.env };
-const URL_BASE = env.SUPABASE_URL;
-const KEY = env.SUPABASE_SERVICE_ROLE_KEY;
+const URL_BASE = (env.POSTGREST_URL ?? '').replace(/\/$/, '');
 
-if (!URL_BASE || !KEY) {
-  console.error('Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (looked in Backend/.env)');
+if (!URL_BASE) {
+  console.error('Missing POSTGREST_URL (looked in Backend/.env)');
   process.exit(1);
 }
 
-const headers = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+const headers = { Accept: 'application/json' };
 
 async function get(path) {
   const res = await fetch(`${URL_BASE}${path}`, { headers });
@@ -95,7 +94,7 @@ const main = async () => {
   console.log(`Inspecting ${URL_BASE} (read-only)\n`);
 
   // 1. PostgREST OpenAPI spec → column names, types, required/NOT NULL fields.
-  const spec = await get('/rest/v1/');
+  const spec = await get('/');
   const defs = spec?.definitions ?? {};
 
   const schema = {};
@@ -124,7 +123,7 @@ const main = async () => {
   const counts = {};
   for (const t of TABLES) {
     if (schema[t].__missing) continue;
-    const res = await fetch(`${URL_BASE}/rest/v1/${t}?select=*&limit=1`, {
+    const res = await fetch(`${URL_BASE}/${t}?select=*&limit=1`, {
       headers: { ...headers, Prefer: 'count=exact', Range: '0-0' },
     });
     counts[t] = res.headers.get('content-range')?.split('/')?.[1] ?? '?';
@@ -135,26 +134,14 @@ const main = async () => {
   for (const t of TABLES) {
     if (schema[t].__missing) continue;
     const limit = DUMP_FULL.includes(t) ? 1000 : 2;
-    data[t] = await get(`/rest/v1/${t}?select=*&limit=${limit}`);
+    data[t] = await get(`/${t}?select=*&limit=${limit}`);
   }
 
-  // 4. Storage buckets.
-  const buckets = await get('/storage/v1/bucket');
-
-  // 5. Enum-ish check constraints we care about, inferred from spec descriptions.
   const snapshot = {
     generated_at: new Date().toISOString(),
-    supabase_url: URL_BASE,
+    postgrest_url: URL_BASE,
     counts,
     schema,
-    buckets: Array.isArray(buckets)
-      ? buckets.map((b) => ({
-          id: b.id,
-          public: b.public,
-          allowed_mime_types: b.allowed_mime_types,
-          file_size_limit: b.file_size_limit,
-        }))
-      : buckets,
     data,
   };
 
@@ -166,7 +153,6 @@ const main = async () => {
   for (const [t, c] of Object.entries(counts)) console.log(`  ${t.padEnd(32)} ${c}`);
   const missing = TABLES.filter((t) => schema[t].__missing);
   if (missing.length) console.log(`\nNot found: ${missing.join(', ')}`);
-  console.log(`\nBuckets: ${Array.isArray(buckets) ? buckets.map((b) => b.id).join(', ') : 'n/a'}`);
   console.log(`\nWrote ${outPath}`);
   console.log('\nNOTE: this file contains real operator names/emails. Do not commit it.');
 };

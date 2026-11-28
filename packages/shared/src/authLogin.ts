@@ -6,7 +6,7 @@ export const KRISHECARBON_OTP_DOMAIN = "krishecarbon.com";
  */
 export const PHONE_LOGIN_EMAIL_DOMAIN = "phone.krishecarbon.invalid";
 
-/** Digits in an email sign-in code. Must match Supabase Auth → Email OTP Length. */
+/** Digits in an email sign-in code. */
 export const EMAIL_OTP_LENGTH = 6;
 
 export const OTP_EMAIL_REQUIRED_ERROR =

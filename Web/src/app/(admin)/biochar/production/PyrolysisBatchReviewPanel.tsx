@@ -121,6 +121,13 @@ export default function PyrolysisBatchReviewPanel({
   }, [photoFlags]);
 
   async function handleSubmit() {
+    if (data?.temperature_flagged) {
+      setError(
+        data.temperature_block_message ??
+          "Temperature dropped below 350°C. This run is flagged and cannot be submitted for credit.",
+      );
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -184,10 +191,14 @@ export default function PyrolysisBatchReviewPanel({
               >
                 {formatBatchLabel(data)}
               </h2>
-              <StatusBadge
-                label={formatReviewStatus(currentStatus)}
-                tone={reviewStatusTone(currentStatus)}
-              />
+              {data.temperature_flagged ? (
+                <StatusBadge label="Flagged" tone="warning" />
+              ) : (
+                <StatusBadge
+                  label={formatReviewStatus(currentStatus)}
+                  tone={reviewStatusTone(currentStatus)}
+                />
+              )}
             </div>
             <p className="mt-0.5 text-xs text-neutral-500">
               {data.kontikki_code} · {data.operator_name}
@@ -232,7 +243,12 @@ export default function PyrolysisBatchReviewPanel({
           </div>
         </div>
 
-        {reviewEnabled ? (
+        {data.temperature_flagged ? (
+          <div className="border-t border-status-warning-bg bg-status-warning-bg px-4 py-2 text-sm text-status-warning">
+            {data.temperature_block_message ??
+              "Temperature dropped below 350°C. This run is flagged and cannot be submitted for credit."}
+          </div>
+        ) : reviewEnabled ? (
           <ProductionReviewDecisionBar
             decision={batchStatus}
             reviewerNotes={reviewerNotes}

@@ -1,11 +1,11 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { MobileNetworkService } from './mobile-network.service';
 
 @Controller('mobile-network')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class MobileNetworkController {
   constructor(private readonly mobileNetworkService: MobileNetworkService) {}
 

@@ -7,7 +7,6 @@ import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import SignedStorageLink from "@/components/SignedStorageLink";
 import { BIOCHAR_PRODUCER_DOCS_BUCKET, ORGANIZATION_DOCUMENT_ACCEPT } from "@/lib/privateStorage";
 import { browserData } from "@/lib/awsDataBrowser";
-import { supabase } from "@/lib/supabase";
 import {
   deleteBiocharProducerDoc,
   fileNameFromBiocharProducerDocPath,

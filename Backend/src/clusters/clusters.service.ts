@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseClient } from '@supabase/supabase-js';
+import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessNetwork,
@@ -16,7 +16,7 @@ import {
   type ClusterVillageInput,
   type ClusterVillageRecord,
 } from '@krishecarbon/shared';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module';
+import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export interface ClusterPerson {
@@ -74,7 +74,7 @@ const VILLAGE_SELECT =
 @Injectable()
 export class ClustersService {
   constructor(
-    @Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient,
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanView(user: AuthenticatedUser): void {
@@ -112,7 +112,7 @@ export class ClustersService {
     const clusterIds = await this.assignedClusterIds(user);
     if (clusterIds && clusterIds.length === 0) return [];
 
-    let query = this.supabase
+    let query = this.db
       .from('cluster_villages')
       .select(
         `${VILLAGE_SELECT}, cluster:clusters ( id, name )`,
@@ -139,7 +139,7 @@ export class ClustersService {
   async findAll(user: AuthenticatedUser): Promise<ClusterRecord[]> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('clusters')
       .select(CLUSTER_SELECT)
       .order('created_at', { ascending: false });
@@ -178,7 +178,7 @@ export class ClustersService {
   async findById(user: AuthenticatedUser, id: string): Promise<ClusterRecord> {
     this.assertCanView(user);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('clusters')
       .select(CLUSTER_SELECT)
       .eq('id', id)
@@ -209,7 +209,7 @@ export class ClustersService {
     this.assertCanManage(user);
     const parsed = await this.parsePayload(payload);
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('clusters')
       .insert({
         name: parsed.name,
@@ -223,7 +223,7 @@ export class ClustersService {
     try {
       await this.replaceRelations(data.id, parsed);
     } catch (err) {
-      await this.supabase.from('clusters').delete().eq('id', data.id);
+      await this.db.from('clusters').delete().eq('id', data.id);
       throw err;
     }
 
@@ -239,7 +239,7 @@ export class ClustersService {
     await this.ensureExists(id);
     const parsed = await this.parsePayload(payload);
 
-    const { error } = await this.supabase
+    const { error } = await this.db
       .from('clusters')
       .update({ name: parsed.name })
       .eq('id', id);
@@ -254,7 +254,7 @@ export class ClustersService {
     this.assertCanManage(user);
     await this.ensureExists(id);
 
-    const { error } = await this.supabase.from('clusters').delete().eq('id', id);
+    const { error } = await this.db.from('clusters').delete().eq('id', id);
     if (error) throw new BadRequestException(error.message);
   }
 
@@ -326,7 +326,7 @@ export class ClustersService {
   ): Promise<void> {
     await this.replaceVillages(clusterId, parsed.villages);
 
-    const { error: deleteSupervisorsError } = await this.supabase
+    const { error: deleteSupervisorsError } = await this.db
       .from('cluster_supervisors')
       .delete()
       .eq('cluster_id', clusterId);
@@ -334,7 +334,7 @@ export class ClustersService {
       throw new BadRequestException(deleteSupervisorsError.message);
     }
 
-    const { error: deleteClimapreneursError } = await this.supabase
+    const { error: deleteClimapreneursError } = await this.db
       .from('cluster_climapreneurs')
       .delete()
       .eq('cluster_id', clusterId);
@@ -343,7 +343,7 @@ export class ClustersService {
     }
 
     if (parsed.supervisorIds.length > 0) {
-      const { error } = await this.supabase.from('cluster_supervisors').insert(
+      const { error } = await this.db.from('cluster_supervisors').insert(
         parsed.supervisorIds.map((supervisor_id) => ({
           cluster_id: clusterId,
           supervisor_id,
@@ -353,7 +353,7 @@ export class ClustersService {
     }
 
     if (parsed.climapreneurIds.length > 0) {
-      const { error } = await this.supabase.from('cluster_climapreneurs').insert(
+      const { error } = await this.db.from('cluster_climapreneurs').insert(
         parsed.climapreneurIds.map((climapreneur_id) => ({
           cluster_id: clusterId,
           climapreneur_id,
@@ -367,7 +367,7 @@ export class ClustersService {
     clusterId: string,
     villages: ParsedVillage[],
   ): Promise<void> {
-    const { data: existing, error: existingError } = await this.supabase
+    const { data: existing, error: existingError } = await this.db
       .from('cluster_villages')
       .select('id, village_name')
       .eq('cluster_id', clusterId);
@@ -387,7 +387,7 @@ export class ClustersService {
 
       if (matched) {
         keepIds.add(matched.id);
-        const { error } = await this.supabase
+        const { error } = await this.db
           .from('cluster_villages')
           .update({
             village_name: village.village_name,
@@ -400,7 +400,7 @@ export class ClustersService {
         continue;
       }
 
-      const { data: inserted, error } = await this.supabase
+      const { data: inserted, error } = await this.db
         .from('cluster_villages')
         .insert({
           cluster_id: clusterId,
@@ -420,7 +420,7 @@ export class ClustersService {
       .filter((id) => !keepIds.has(id));
     if (toDelete.length === 0) return;
 
-    const { error: deleteError } = await this.supabase
+    const { error: deleteError } = await this.db
       .from('cluster_villages')
       .delete()
       .in('id', toDelete);
@@ -428,7 +428,7 @@ export class ClustersService {
   }
 
   private async ensureExists(id: string): Promise<void> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('clusters')
       .select('id')
       .eq('id', id)
@@ -454,7 +454,7 @@ export class ClustersService {
       return [];
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from(table)
       .select('cluster_id')
       .eq(column, user.id);
@@ -465,7 +465,7 @@ export class ClustersService {
   private async fetchPeopleByRole(
     role: 'supervisor' | 'climapreneur',
   ): Promise<ClusterPerson[]> {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select(PERSON_SELECT)
       .eq('role', role)
@@ -482,7 +482,7 @@ export class ClustersService {
     const map = new Map<string, ClusterVillage[]>();
     if (clusterIds.length === 0) return map;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('cluster_villages')
       .select(VILLAGE_SELECT)
       .in('cluster_id', clusterIds)
@@ -517,7 +517,7 @@ export class ClustersService {
     const userColumn =
       role === 'supervisor' ? 'supervisor_id' : 'climapreneur_id';
 
-    const { data: links, error: linksError } = await this.supabase
+    const { data: links, error: linksError } = await this.db
       .from(table)
       .select(`cluster_id, ${userColumn}`)
       .in('cluster_id', clusterIds);
@@ -534,7 +534,7 @@ export class ClustersService {
 
     const peopleById = new Map<string, ClusterPerson>();
     if (userIds.length > 0) {
-      const { data: users, error: usersError } = await this.supabase
+      const { data: users, error: usersError } = await this.db
         .from('users')
         .select(PERSON_SELECT)
         .in('id', userIds);
@@ -567,7 +567,7 @@ export class ClustersService {
   ): Promise<void> {
     if (ids.length === 0) return;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('users')
       .select('id, role')
       .in('id', ids);
@@ -591,7 +591,7 @@ export class ClustersService {
     const map = new Map<string, string | null>();
     if (clusterIds.length === 0) return map;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.db
       .from('biochar_producer_clusters')
       .select('cluster_id, biochar_producers(registry)')
       .in('cluster_id', clusterIds);

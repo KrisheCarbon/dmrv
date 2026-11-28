@@ -9,9 +9,6 @@ import {
   formatRoleLabel,
   isPhoneLoginEmail,
 } from "@krishecarbon/shared";
-import { fetchOwnProfile } from "@/lib/awsDataBrowser";
-import { supabase } from "@/lib/supabase";
-import { establishSessionFromUrl } from "@/lib/parseAuthHash";
 import { resolvePasswordLoginEmail } from "@/lib/loginIdentifier";
 import { useRouter } from "next/navigation";
 
@@ -69,38 +66,14 @@ function AuthForm() {
 
       if (!hash.includes("access_token")) return;
 
-      // A reset link that lands here must finish on the reset form, not sign in.
       if (params.get("type") === "recovery") {
-        window.location.replace(`/reset-password#${hash}`);
+        window.location.replace("/forgot-password");
         return;
       }
 
-      setProcessingInvite(true);
-
-      try {
-        const session = await establishSessionFromUrl(supabase);
-        const type = params.get("type");
-
-        if (session && type === "invite") {
-          router.replace("/signup");
-          return;
-        }
-
-        if (session) {
-          const profile = await fetchOwnProfile<{ status?: string }>();
-
-          if (profile?.status === "pending_auth") {
-            router.replace("/signup");
-            return;
-          }
-
-          router.replace("/");
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error");
-      }
-
       setProcessingInvite(false);
+      setError("That link is no longer valid. Sign in with your email and password.");
+      window.history.replaceState(null, "", "/auth");
     }
 
     handleHash();
@@ -111,7 +84,7 @@ function AuthForm() {
     setError("");
 
     try {
-      const loginEmail = await resolvePasswordLoginEmail(supabase, email);
+      const loginEmail = await resolvePasswordLoginEmail(email);
       const response = await fetch("/api/auth/cognito", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -142,7 +115,7 @@ function AuthForm() {
     setError("");
 
     try {
-      const loginEmail = await resolvePasswordLoginEmail(supabase, email);
+      const loginEmail = await resolvePasswordLoginEmail(email);
       if (isPhoneLoginEmail(loginEmail)) {
         setError(OTP_EMAIL_REQUIRED_ERROR);
         setOtpLoading(false);

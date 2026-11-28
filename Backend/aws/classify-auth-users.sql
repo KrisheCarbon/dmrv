@@ -1,4 +1,4 @@
--- Run in the Supabase SQL editor before the Cognito cutover.
+-- Group each auth user before the Cognito cutover.
 -- Groups each auth user. Does not print password hashes.
 
 select

@@ -27,6 +27,8 @@ import {
 
 type ProductionTableRow = PyrolysisBatchTableRow & {
   review_status_raw: PyrolysisBatchStatusValue;
+  temperature_flagged: boolean;
+  temperature_block_message: string | null;
 };
 
 export default function ProductionPage() {
@@ -61,10 +63,14 @@ export default function ProductionPage() {
           producer_id: batch.producer_id,
           operator_name: batch.operator_name,
           session_status: batch.session_status,
-          review_status: formatReviewStatus(batch.review_status),
+          review_status: batch.temperature_flagged
+            ? "Flagged"
+            : formatReviewStatus(batch.review_status),
           review_status_raw: batch.review_status,
-          yield_percent:
-            batch.yield_percent != null ? `${batch.yield_percent}%` : "—",
+          temperature_flagged: batch.temperature_flagged === true,
+          temperature_block_message: batch.temperature_block_message ?? null,
+          volume_percent:
+            batch.volume_percent != null ? `${batch.volume_percent}%` : "—",
           search_index: productionBatchSearchIndex(batch),
         })),
       );
@@ -119,8 +125,8 @@ export default function ProductionPage() {
               ...row,
               review_status: formatReviewStatus(status),
               review_status_raw: status,
-              yield_percent:
-                batch.yield_percent != null ? `${batch.yield_percent}%` : "—",
+              volume_percent:
+                batch.volume_percent != null ? `${batch.volume_percent}%` : "—",
             }
           : row,
       ),
@@ -213,16 +219,24 @@ export default function ProductionPage() {
           {
             key: "review_status",
             label: "Status",
-            render: (_value, row) => (
-              <StatusBadge
-                label={row.review_status}
-                tone={reviewStatusTone(
-                  (row as ProductionTableRow).review_status_raw,
-                )}
-              />
-            ),
+            render: (_value, row) => {
+              const item = row as ProductionTableRow;
+              if (item.temperature_flagged) {
+                return (
+                  <span title={item.temperature_block_message ?? undefined}>
+                    <StatusBadge label="Flagged" tone="warning" />
+                  </span>
+                );
+              }
+              return (
+                <StatusBadge
+                  label={row.review_status}
+                  tone={reviewStatusTone(item.review_status_raw)}
+                />
+              );
+            },
           },
-          { key: "yield_percent", label: "Yield" },
+          { key: "volume_percent", label: "Volume %" },
         ]}
         rows={filteredRows}
         actions={(row) => (

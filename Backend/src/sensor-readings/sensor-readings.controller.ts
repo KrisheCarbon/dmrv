@@ -1,9 +1,9 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { SensorReadingsService } from './sensor-readings.service';
 
 @Controller('sensor-readings')
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(AuthGuard)
 export class SensorReadingsController {
   constructor(private readonly sensorReadings: SensorReadingsService) {}
 
