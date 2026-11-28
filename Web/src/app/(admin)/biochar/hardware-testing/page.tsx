@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -11,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import PageHeader from "@/components/PageHeader";
-import { loadHardwareTest, type HardwareTestLoad } from "./actions";
+import { listHardwareImeis, loadHardwareTest, type HardwareTestLoad } from "./actions";
 import {
   HARDWARE_PORTS,
   payloadHasPortFields,
@@ -19,28 +20,64 @@ import {
   type HardwarePort,
 } from "./ports";
 
+const PORT_STROKE: Record<HardwarePort, string> = {
+  T1: "var(--brand-dark)",
+  T2: "var(--brand-green)",
+  T3: "var(--series-middle)",
+  T4: "var(--series-bottom)",
+};
+
 const POLL_MS = 5_000;
 const CHART_POINTS = 800;
 const RAW_PAGE = 25;
+const SAVED_IMEI_KEY = "krishe-hardware-test-imeis";
 const IST = "Asia/Kolkata";
 const AXIS = { fontSize: 12, fill: "var(--text-secondary)" };
+
+const IST_DATE = new Intl.DateTimeFormat("en-GB", {
+  timeZone: IST,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const IST_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: IST,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
 
 function formatWhen(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("en-IN", { timeZone: IST });
+  return `${IST_DATE.format(date)} IST`;
 }
 
 function formatClock(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleTimeString("en-IN", {
-    timeZone: IST,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return IST_CLOCK.format(date);
+}
+
+function readSavedImeis() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SAVED_IMEI_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0))];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedImeis(imeis: string[]) {
+  window.localStorage.setItem(SAVED_IMEI_KEY, JSON.stringify(imeis));
 }
 
 function sample<T>(rows: T[], maxPoints: number) {
@@ -59,14 +96,33 @@ function sample<T>(rows: T[], maxPoints: number) {
 
 export default function HardwareTestingPage() {
   const [hardwareId, setHardwareId] = useState("");
-  const [port, setPort] = useState<HardwarePort>("T1");
+  const [savedImeis, setSavedImeis] = useState<string[]>([]);
+  const [imeiOptions, setImeiOptions] = useState<{ imei: string; live: boolean; last_at: string | null }[]>([]);
+  const [selectedPorts, setSelectedPorts] = useState<HardwarePort[]>([...HARDWARE_PORTS]);
   const [query, setQuery] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<HardwareTestLoad | null>(null);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [showRaw, setShowRaw] = useState(false);
   const [rawPage, setRawPage] = useState(0);
+
+  useEffect(() => {
+    setSavedImeis(readSavedImeis());
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOptions() {
+      const options = await listHardwareImeis();
+      if (!cancelled) setImeiOptions(options);
+    }
+    void loadOptions();
+    const timer = window.setInterval(() => void loadOptions(), POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!query) return;
@@ -91,20 +147,52 @@ export default function HardwareTestingPage() {
     };
   }, [attempt, query]);
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = hardwareId.trim();
+  function startTest(id: string) {
+    const trimmed = id.trim();
     if (!trimmed) {
-      setFormError("Enter a hardware module ID or IMEI.");
+      setFormError("Choose or enter an IMEI.");
       return;
     }
+    setHardwareId(trimmed);
     setFormError(null);
     setRawPage(0);
-    setShowRaw(false);
     setResult(null);
     setLoading(true);
     setQuery(trimmed);
     setAttempt((current) => current + 1);
+    setSavedImeis((current) => {
+      if (current.includes(trimmed)) return current;
+      const next = [trimmed, ...current];
+      writeSavedImeis(next);
+      return next;
+    });
+  }
+
+  function removeImei(id: string) {
+    setSavedImeis((current) => {
+      const next = current.filter((item) => item !== id);
+      writeSavedImeis(next);
+      return next;
+    });
+    if (query === id) {
+      setQuery(null);
+      setResult(null);
+      setHardwareId("");
+      setLoading(false);
+    }
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    startTest(hardwareId);
+  }
+
+  function togglePort(port: HardwarePort) {
+    setSelectedPorts((current) =>
+      current.includes(port)
+        ? current.filter((item) => item !== port)
+        : HARDWARE_PORTS.filter((item) => item === port || current.includes(item)),
+    );
   }
 
   const readings = result?.readings ?? [];
@@ -112,15 +200,27 @@ export default function HardwareTestingPage() {
     () => readings.some((reading) => payloadHasPortFields(reading.payload)),
     [readings],
   );
-  const allowSingleTemperature = port === "T1" && !hasPortFields;
 
   const plotted = useMemo(() => {
     return readings.flatMap((reading) => {
-      const value = readPort(reading.payload, port, allowSingleTemperature);
-      if (value.celsius == null) return [];
-      return [{ at: reading.received_at, label: formatClock(reading.received_at), value: value.celsius }];
+      const point: { label: string; at: string } & Record<HardwarePort, number | null> = {
+        label: formatClock(reading.received_at),
+        at: reading.received_at,
+        T1: null,
+        T2: null,
+        T3: null,
+        T4: null,
+      };
+      let any = false;
+      for (const item of HARDWARE_PORTS) {
+        const value = readPort(reading.payload, item, item === "T1" && !hasPortFields);
+        const plottedValue = value.celsius ?? (value.outOfRange ? Number(value.raw) : null);
+        point[item] = Number.isFinite(plottedValue) ? plottedValue : null;
+        if (selectedPorts.includes(item) && point[item] != null) any = true;
+      }
+      return any ? [point] : [];
     });
-  }, [allowSingleTemperature, port, readings]);
+  }, [hasPortFields, readings, selectedPorts]);
 
   const chartRows = sample(plotted, CHART_POINTS);
   const newestFirst = [...readings].reverse();
@@ -128,10 +228,11 @@ export default function HardwareTestingPage() {
   const safeRawPage = Math.min(rawPage, rawPages - 1);
   const rawRows = newestFirst.slice(safeRawPage * RAW_PAGE, safeRawPage * RAW_PAGE + RAW_PAGE);
   const latest = readings.at(-1);
-  const latestPort = latest ? readPort(latest.payload, port, allowSingleTemperature) : null;
-  const usingSingleTemperature =
-    allowSingleTemperature &&
-    readings.some((reading) => readPort(reading.payload, port, true).usedSingleTemperature);
+  const latestPorts = selectedPorts.map((item) => ({
+    port: item,
+    reading: latest ? readPort(latest.payload, item, item === "T1" && !hasPortFields) : null,
+  }));
+  const usingSingleTemperature = latestPorts.some((item) => item.reading?.usedSingleTemperature);
 
   const error = formError || result?.error || null;
 
@@ -139,7 +240,7 @@ export default function HardwareTestingPage() {
     <div className="space-y-8">
       <PageHeader
         title="Hardware testing"
-        description="Enter a sensor box ID and a port. The graph shows temperatures stored for that box over the last two hours. Raw payloads sit beside the graph."
+        description="Type an IMEI and test it. A tested IMEI stays in the list until you remove it. Choose one or more ports to plot together."
       />
 
       <form
@@ -148,7 +249,41 @@ export default function HardwareTestingPage() {
       >
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <label className="flex flex-col gap-2.5">
-            <span className="text-xs font-medium text-text-secondary">Hardware module ID or IMEI</span>
+            <span className="text-xs font-medium text-text-secondary">IMEI</span>
+            {savedImeis.length > 0 ? (
+              <ul className="flex flex-wrap gap-2.5">
+                {savedImeis.map((imei) => {
+                  const known = imeiOptions.find((option) => option.imei === imei);
+                  const active = query === imei;
+                  return (
+                    <li key={imei} className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => startTest(imei)}
+                        className={`min-h-12 rounded-xl border px-4 text-sm ${
+                          active
+                            ? "border-brand-dark bg-brand-dark text-white"
+                            : "border-border bg-white text-brand-dark"
+                        }`}
+                      >
+                        {active ? `Testing ${imei}` : imei}
+                        {known ? ` · ${known.live ? "Online" : "Offline"}` : ""}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${imei}`}
+                        onClick={() => removeImei(imei)}
+                        className="min-h-12 min-w-12 rounded-xl border border-border bg-white px-3 text-sm text-brand-dark"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-text-secondary">No IMEI saved yet. Test one to keep it here.</p>
+            )}
             <input
               value={hardwareId}
               onChange={(event) => setHardwareId(event.target.value)}
@@ -167,26 +302,23 @@ export default function HardwareTestingPage() {
           </button>
         </div>
         <fieldset className="space-y-2.5">
-          <legend className="text-xs font-medium text-text-secondary">Port</legend>
+          <legend className="text-xs font-medium text-text-secondary">Ports</legend>
           <div className="flex flex-wrap gap-2.5">
             {HARDWARE_PORTS.map((item) => {
-              const active = item === port;
+              const active = selectedPorts.includes(item);
               return (
                 <button
                   key={item}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => {
-                    setPort(item);
-                    setRawPage(0);
-                  }}
-                  className={`min-h-12 min-w-14 rounded-xl border px-4 text-sm ${
+                  onClick={() => togglePort(item)}
+                  className={`min-h-12 min-w-16 rounded-xl border px-4 text-sm ${
                     active
                       ? "border-brand-dark bg-brand-dark text-white"
                       : "border-border bg-white text-brand-dark"
                   }`}
                 >
-                  {item}
+                  {active ? `Selected ${item}` : item}
                 </button>
               );
             })}
@@ -202,7 +334,7 @@ export default function HardwareTestingPage() {
 
       {!query ? (
         <div className="rounded-2xl border border-dashed border-border bg-brand-surface p-8 text-center text-sm text-text-secondary">
-          Enter the ID printed for the sensor box, pick T1, T2, T3, or T4, then test.
+          Enter the ID printed for the sensor box, choose one or more ports, then test.
         </div>
       ) : loading && !result ? (
         <div className="rounded-2xl border border-border bg-white p-8 text-center text-sm text-text-secondary">
@@ -210,16 +342,24 @@ export default function HardwareTestingPage() {
         </div>
       ) : result && !result.error ? (
         <section className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <Metric label="Sensor" value={result.device_id ?? "—"} />
-            <Metric label="Status" value={result.live ? "Live" : "Offline"} />
+            <ConnectionStatus online={result.live} lastAt={result.last_at} />
             <Metric label="Readings in window" value={String(readings.length)} />
-            <Metric label="Latest" value={latestPortText(port, latestPort)} />
           </div>
+          {selectedPorts.length === 0 ? (
+            <p className="text-sm text-text-secondary">Select at least one port.</p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {latestPorts.map((item) => (
+                <Metric key={item.port} label={item.port} value={portValueText(item.reading)} />
+              ))}
+            </div>
+          )}
           <p className="text-sm text-text-secondary">
             {formatWhen(result.window_from)} to {formatWhen(result.window_to)}
             {result.last_at ? ` · last stored ${formatWhen(result.last_at)}` : ""}
-            {` · ${result.stored_count.toLocaleString("en-IN")} stored in total`}
+            {` · ${result.stored_count.toLocaleString("en-IN")} stored in total · times are IST`}
           </p>
           {usingSingleTemperature ? (
             <p className="text-sm text-text-secondary">
@@ -228,32 +368,25 @@ export default function HardwareTestingPage() {
             </p>
           ) : null}
 
-          <div className={showRaw ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]" : "space-y-4"}>
+          <div className="space-y-4">
             <div className="min-w-0 space-y-2.5">
-              <div className="flex items-center justify-between gap-2.5">
-                <h2 className="text-sm uppercase tracking-wide text-text-secondary">
-                  {port} temperature
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowRaw((current) => !current)}
-                  className="min-h-12 rounded-xl border border-brand-dark px-4 text-sm text-brand-dark"
-                >
-                  {showRaw ? "Hide raw values" : "Raw values"}
-                </button>
-              </div>
+              <h2 className="text-sm uppercase tracking-wide text-text-secondary">
+                {selectedPorts.length > 0 ? `${selectedPorts.join(", ")} temperature` : "Temperature"}
+              </h2>
               {chartRows.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border bg-brand-surface p-8 text-center text-sm text-text-secondary">
-                  {readings.length === 0
-                    ? "No readings stored for this box in the last two hours."
-                    : `No usable ${port} temperature in these readings. Open the raw values to see what arrived.`}
+                  {selectedPorts.length === 0
+                    ? "Select at least one port."
+                    : readings.length === 0
+                      ? "No readings stored for this box in the last two hours."
+                      : "No usable temperatures for the selected ports. Open the raw values to see what arrived."}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-border bg-white p-4">
                   {chartRows.length < plotted.length ? (
                     <p className="mb-2 text-xs text-text-secondary">
                       Graph plots {chartRows.length.toLocaleString("en-IN")} evenly spaced points from{" "}
-                      {plotted.length.toLocaleString("en-IN")} temperatures.
+                      {plotted.length.toLocaleString("en-IN")} readings.
                     </p>
                   ) : null}
                   <ResponsiveContainer width="100%" height={320}>
@@ -270,56 +403,69 @@ export default function HardwareTestingPage() {
                           style: { fill: "var(--text-secondary)", fontSize: 12 },
                         }}
                       />
-                      <Tooltip formatter={(value) => [`${value ?? "—"} °C`, port]} />
-                      <Line
-                        type="monotone"
-                        dataKey="value"
-                        name={port}
-                        stroke="var(--brand-dark)"
-                        dot={false}
-                        connectNulls
-                        isAnimationActive={false}
-                        strokeWidth={2}
+                      <Tooltip
+                        formatter={(value, name) => [`${value ?? "—"} °C`, name]}
+                        labelFormatter={(_, payload) => {
+                          const at = (payload?.[0]?.payload as { at?: string } | undefined)?.at;
+                          return at ? formatWhen(at) : "Reading";
+                        }}
                       />
+                      <Legend />
+                      {selectedPorts.map((item) => (
+                        <Line
+                          key={item}
+                          type="monotone"
+                          dataKey={item}
+                          name={item}
+                          stroke={PORT_STROKE[item]}
+                          dot={false}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                          strokeWidth={2}
+                        />
+                      ))}
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               )}
             </div>
 
-            {showRaw ? (
-              <aside className="min-w-0 space-y-2.5">
-                <h2 className="text-sm uppercase tracking-wide text-text-secondary">Raw values</h2>
+            <section className="min-w-0 space-y-2.5">
+                <h2 className="text-sm uppercase tracking-wide text-text-secondary">Raw entries</h2>
+                <p className="text-sm text-foreground">
+                  Latest packet {latest ? formatWhen(latest.received_at) : "—"}
+                </p>
                 <pre className="max-h-64 overflow-auto rounded-2xl border border-border bg-white p-4 text-xs text-foreground">
                   {latest ? JSON.stringify(latest.payload, null, 2) : "No payload"}
                 </pre>
                 <p className="text-xs text-text-secondary">
-                  Latest payload. The table lists every reading in this window, newest first.
+                  Every stored packet for this IMEI in the window, newest first. Times are IST.
                 </p>
-                <div className="max-h-80 overflow-auto rounded-2xl border border-border bg-white">
+                <div className="max-h-[32rem] overflow-auto rounded-2xl border border-border bg-white">
                   <table className="min-w-full text-left text-sm">
                     <thead className="sticky top-0 bg-brand-surface text-xs uppercase tracking-wide text-text-secondary">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Time</th>
+                        <th className="px-3 py-2 font-medium">Time (IST)</th>
                         {HARDWARE_PORTS.map((item) => (
                           <th key={item} className="px-3 py-2 font-medium">
                             {item}
                           </th>
                         ))}
+                        <th className="px-3 py-2 font-medium">Raw payload</th>
                       </tr>
                     </thead>
                     <tbody>
                       {rawRows.length === 0 ? (
                         <tr>
-                          <td className="px-3 py-6 text-text-secondary" colSpan={5}>
-                            No readings in this window.
+                          <td className="px-3 py-6 text-text-secondary" colSpan={6}>
+                            No raw entries in this window.
                           </td>
                         </tr>
                       ) : (
                         rawRows.map((reading) => (
-                          <tr key={reading.id} className="border-t border-border">
+                          <tr key={reading.id} className="border-t border-border align-top">
                             <td className="whitespace-nowrap px-3 py-2 text-foreground">
-                              {formatClock(reading.received_at)}
+                              {formatWhen(reading.received_at)}
                             </td>
                             {HARDWARE_PORTS.map((item) => {
                               const cell = readPort(reading.payload, item, item === "T1" && !hasPortFields);
@@ -329,6 +475,11 @@ export default function HardwareTestingPage() {
                                 </td>
                               );
                             })}
+                            <td className="px-3 py-2 text-foreground">
+                              <pre className="max-w-xl whitespace-pre-wrap text-xs">
+                                {JSON.stringify(reading.payload)}
+                              </pre>
+                            </td>
                           </tr>
                         ))
                       )}
@@ -360,8 +511,7 @@ export default function HardwareTestingPage() {
                     </button>
                   </div>
                 </div>
-              </aside>
-            ) : null}
+            </section>
           </div>
         </section>
       ) : null}
@@ -369,14 +519,35 @@ export default function HardwareTestingPage() {
   );
 }
 
-function latestPortText(
-  port: HardwarePort,
+function portValueText(
   reading: { raw: string | null; celsius: number | null; outOfRange: boolean } | null,
 ) {
-  if (!reading || reading.raw == null) return `${port} —`;
-  if (reading.celsius != null) return `${port} ${reading.celsius.toFixed(1)} °C`;
-  if (reading.outOfRange) return `${port} ${reading.raw} out of range`;
-  return `${port} ${reading.raw}`;
+  if (!reading || reading.raw == null) return "—";
+  if (reading.celsius != null) return `${reading.celsius.toFixed(1)} °C`;
+  if (reading.outOfRange) return `${reading.raw} out of range`;
+  return reading.raw;
+}
+
+function ConnectionStatus({ online, lastAt }: { online: boolean; lastAt: string | null }) {
+  return (
+    <div
+      className={`rounded-2xl border px-4 py-3 ${
+        online ? "border-status-success/30 bg-status-success-bg" : "border-border bg-white"
+      }`}
+    >
+      <p className="text-xs uppercase tracking-wide text-text-secondary">Status</p>
+      <p className={`mt-1 text-sm ${online ? "text-status-success" : "text-foreground"}`}>
+        {online ? "Online" : "Offline"}
+      </p>
+      <p className="mt-1 text-xs text-text-secondary">
+        {online
+          ? "A reading arrived in the last 30 seconds."
+          : lastAt
+            ? `Last reading ${formatWhen(lastAt)}`
+            : "No reading stored."}
+      </p>
+    </div>
+  );
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
