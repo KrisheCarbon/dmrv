@@ -20,6 +20,7 @@ import { SensorAnalysisTable } from "./SensorAnalysisView";
 import { type PyrolysisBatchDetail } from "./productionLib";
 import {
   hardwareChartSeries,
+  hardwareDeviceName,
   hardwareImei,
   marksInsideWindow,
   openProductionPhoto,
@@ -220,6 +221,7 @@ export default function ProductionHardwareChart({
   const height = compact ? 200 : 300;
   const kilnTimeKnown = marks.some((mark) => mark.role === "kiln");
   const imei = hardwareId ? hardwareImei(hardwareId) : null;
+  const deviceName = hardwareId ? hardwareDeviceName(hardwareId) : null;
 
   const kilnMark = marks.find((mark) => mark.role === "kiln");
   const quenchMark = marks.reduce<ProductionPhotoMark | null>((latest, mark) => {
@@ -249,7 +251,9 @@ export default function ProductionHardwareChart({
   } else if (error) {
     note = error;
   } else if (!loading && !deviceId) {
-    note = `No stored sensor uses IMEI ${imei}.`;
+    note = deviceName
+      ? `No stored readings for ${deviceName}. The hardware module is ${hardwareId}.`
+      : `No stored sensor uses IMEI ${imei}.`;
   } else if (!loading && deviceId && model.points.length === 0) {
     const span = kilnTimeKnown ? "the kiln photo and the quenching photo" : "the first timestamped photo and the quenching photo";
     const searched = windowLabel ? ` (${windowLabel})` : "";

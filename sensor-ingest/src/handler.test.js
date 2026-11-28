@@ -270,9 +270,26 @@ test('a kiln window returns every reading in the batch', async () => {
   const body = JSON.parse(result.body);
   assert.equal(result.statusCode, 200);
   assert.equal(body.total, 5);
-  assert.equal(body.readings.length, 5);
+  assert.equal(body.readings.length, 2);
   assert.equal(body.readings[0].id, 'row-0');
-  assert.equal(body.readings[4].id, 'row-4');
+  assert.equal(body.readings[1].id, 'row-1');
+
+  const next = await handle(
+    {
+      krishe_admin: true,
+      action: 'readings',
+      deviceId: 'sensor-1',
+      from: '2026-11-13T05:00:00.000Z',
+      to: '2026-11-13T06:00:00.000Z',
+      limit: 2,
+      offset: 2,
+    },
+    db,
+  );
+  const rest = JSON.parse(next.body);
+  assert.equal(rest.total, 5);
+  assert.equal(rest.readings.length, 2);
+  assert.equal(rest.readings[0].id, 'row-2');
 });
 
 test('an mqtt message is not treated as an admin read', async () => {

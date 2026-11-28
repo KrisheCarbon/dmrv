@@ -66,6 +66,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/biochar/fuel", label: "Fuel" },
       { href: "/biochar/feedstock", label: "Feedstock" },
       { href: "/biochar/sensor-data", label: "Sensor data" },
+      { href: "/biochar/hardware-testing", label: "Hardware testing" },
     ],
   },
   {
@@ -129,7 +130,7 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "biochar",
     title: "Biochar",
-    description: "Biomass collection, production runs, mixing, application, feedstock, and sensor data.",
+    description: "Biomass collection, production runs, mixing, application, feedstock, sensor data, and hardware testing.",
     href: "/biochar",
     links: MAIN_NAV.find(
       (n): n is NavGroupConfig => n.type === "group" && n.label === "Biochar",

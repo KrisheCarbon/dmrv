@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { hardwareModuleLabel } from "../production/productionHardware";
 import {
   getLiveSensorReadings,
   listLiveSensors,
@@ -529,6 +530,7 @@ export default function LiveSensors() {
           ) : (
             sensors.map((sensor) => {
               const id = sensor.device_id ?? "";
+              const moduleLabel = hardwareModuleLabel(id);
               const active = id === selectedId;
               return (
                 <button
@@ -540,9 +542,14 @@ export default function LiveSensors() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
-                    <span className="truncate text-sm font-medium text-foreground">{id || "Unknown sensor"}</span>
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {moduleLabel || id || "Unknown sensor"}
+                    </span>
                     <StatusPill live={sensor.live} />
                   </div>
+                  {moduleLabel && moduleLabel.toLowerCase() !== id.toLowerCase() ? (
+                    <p className="mt-1 truncate text-xs text-text-secondary">{id}</p>
+                  ) : null}
                   <p className="mt-1 text-xs text-text-secondary">{sensor.reading_count} stored readings</p>
                   <p className="text-xs text-text-secondary">From {formatWhen(sensor.first_at)}</p>
                   <p className="text-xs text-text-secondary">Last {formatWhen(sensor.last_at)}</p>
@@ -564,7 +571,10 @@ export default function LiveSensors() {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Metric label="Sensor" value={selected.device_id || "Unknown"} />
+                <Metric
+                  label="Sensor"
+                  value={hardwareModuleLabel(selected.device_id ?? "") || selected.device_id || "Unknown"}
+                />
                 <Metric label="Status" value={selected.live ? "Live" : "Offline"} />
                 <Metric label="Readings in range" value={String(readings.length)} />
                 <Metric label="Stored in total" value={String(selected.reading_count)} />

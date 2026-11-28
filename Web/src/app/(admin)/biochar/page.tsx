@@ -11,7 +11,7 @@ export default async function BiocharOverviewPage() {
       description={
         isDmrvViewer(role)
           ? "Pyrolysis, sensor data, mixing, and feedstock lab reports."
-          : "Production runs, site composite samples, mixing, application, fuel, feedstock, and sensor data."
+          : "Production runs, site composite samples, mixing, application, fuel, feedstock, sensor data, and hardware testing."
       }
     />
   );

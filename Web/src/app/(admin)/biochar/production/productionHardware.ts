@@ -292,39 +292,82 @@ export function marksInsideWindow(
   });
 }
 
-/** Hardware id `krishe-kiln-01` is the kiln name. Its sensor device id is this IMEI. */
-const HARDWARE_IMEI: Record<string, string> = {
-  "krishe-kiln-01": "862288084397726",
+/**
+ * Readings for these kilns are stored under the kiln name.
+ * `Krishe-kiln-01-862288084397726` is the hardware module id; `862288084397726` is only the IMEI.
+ */
+const DEVICE_BY_MODULE: Record<string, string> = {
+  "krishe-kiln-01-862288084397726": "krishe-kiln-01",
 };
 
-/** Sensor readings are stored under the IMEI, not under the hardware name. */
+const MODULE_BY_DEVICE: Record<string, string> = {
+  "krishe-kiln-01": "Krishe-kiln-01-862288084397726",
+};
+
+/** The kiln name the sensor store uses, for example `krishe-kiln-01`. */
+export function hardwareDeviceName(hardwareId: string): string | null {
+  const trimmed = hardwareId.trim();
+  if (!trimmed) return null;
+  const mapped = DEVICE_BY_MODULE[trimmed.toLowerCase()];
+  if (mapped) return mapped;
+  const trailingImei = trimmed.match(/^(.*?)[-_\s]*(\d{14,17})$/);
+  if (trailingImei?.[1]) return trailingImei[1].replace(/[-_\s]+$/, "").toLowerCase();
+  return trimmed.toLowerCase();
+}
+
+/** Hardware module id shown in the portal for a stored sensor device id. */
+export function hardwareModuleLabel(deviceId: string): string | null {
+  return MODULE_BY_DEVICE[deviceId.trim().toLowerCase()] ?? null;
+}
+
+/** The IMEI is the long number inside a hardware module id. It is not the stored device id. */
 export function hardwareImei(hardwareId: string): string | null {
   const trimmed = hardwareId.trim();
   if (!trimmed) return null;
   const embedded = trimmed.match(/\d{14,17}/g);
-  if (embedded) return embedded[embedded.length - 1];
-  return HARDWARE_IMEI[trimmed.toLowerCase()] ?? null;
+  return embedded ? embedded[embedded.length - 1] : null;
 }
 
-/** The device id to request is the IMEI itself. */
+/**
+ * Device ids to ask for, kiln name first.
+ * `krishe-kiln-01` holds the readings. The bare IMEI is only a last resort.
+ */
+export function sensorDeviceCandidates(
+  hardwareId: string,
+  deviceIds: Array<string | null | undefined>,
+): string[] {
+  const trimmed = hardwareId.trim();
+  if (!trimmed) return [];
+  const name = hardwareDeviceName(trimmed);
+  const imei = hardwareImei(trimmed);
+  const ids = deviceIds.filter((id): id is string => Boolean(id?.trim()));
+  const wanted = trimmed.toLowerCase();
+  const ordered: string[] = [];
+  const push = (id: string | null | undefined) => {
+    const value = id?.trim();
+    if (!value) return;
+    if (ordered.some((existing) => existing.toLowerCase() === value.toLowerCase())) return;
+    ordered.push(value);
+  };
+
+  push(ids.find((id) => name != null && id.trim().toLowerCase() === name));
+  push(ids.find((id) => id.trim().toLowerCase() === wanted));
+  push(name);
+  const contained = ids
+    .filter((id) => wanted.includes(id.trim().toLowerCase()) && id.trim().length >= 4)
+    .sort((a, b) => b.trim().length - a.trim().length);
+  for (const id of contained) push(id);
+  push(ids.find((id) => imei != null && id.trim() === imei));
+  push(imei);
+  return ordered;
+}
+
+/** The device id to request. The kiln name wins over the IMEI. */
 export function matchHardwareDevice(
   hardwareId: string,
   deviceIds: Array<string | null | undefined>,
 ): string | null {
-  const imei = hardwareImei(hardwareId);
-  const ids = deviceIds.filter((id): id is string => Boolean(id?.trim()));
-  const wanted = hardwareId.trim().toLowerCase();
-  const exactName = ids.find((id) => id.trim().toLowerCase() === wanted);
-  if (exactName) return exactName;
-  if (imei) {
-    const exactImei = ids.find((id) => id.trim() === imei);
-    if (exactImei) return exactImei;
-  }
-  const contained = ids
-    .filter((id) => wanted.includes(id.trim().toLowerCase()) && id.trim().length >= 4)
-    .sort((a, b) => b.trim().length - a.trim().length)[0];
-  if (contained) return contained;
-  return imei;
+  return sensorDeviceCandidates(hardwareId, deviceIds)[0] ?? null;
 }
 
 function flatten(payload: Record<string, unknown>, prefix = ""): Record<string, string> {

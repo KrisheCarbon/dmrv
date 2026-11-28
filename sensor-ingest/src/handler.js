@@ -241,32 +241,20 @@ async function listReadings(db, deviceId, limit, offset, from, to) {
     `select count(*)::int as n from sensor_payloads where ${window.where}`,
     [deviceId, ...window.extra],
   );
-  const batchWindow = Boolean(from && to);
-  const readings = batchWindow
-    ? await db.query(
-        `select id, device_id, idempotency_key, received_at, payload
-         from sensor_payloads
-         where ${window.where}
-         order by received_at asc, id asc`,
-        [deviceId, ...window.extra],
-      )
-    : await db.query(
-        `select id, device_id, idempotency_key, received_at, payload
-         from sensor_payloads
-         where ${window.where}
-         order by received_at asc, id asc
-         limit $${window.extra.length + 2} offset $${window.extra.length + 3}`,
-        [
-          deviceId,
-          ...window.extra,
-          Math.min(Math.max(limit, 1), MAX_READING_ROWS),
-          Math.max(offset, 0),
-        ],
-      );
+  const page = Math.min(Math.max(limit, 1), MAX_READING_ROWS);
+  const start = Math.max(offset, 0);
+  const readings = await db.query(
+    `select id, device_id, idempotency_key, received_at, payload
+     from sensor_payloads
+     where ${window.where}
+     order by received_at asc, id asc
+     limit $${window.extra.length + 2} offset $${window.extra.length + 3}`,
+    [deviceId, ...window.extra, page, start],
+  );
   return {
     device_id: deviceId,
     total: Number(total.rows[0]?.n ?? 0),
-    offset: batchWindow ? 0 : Math.max(offset, 0),
+    offset: start,
     readings: readings.rows,
   };
 }
@@ -284,12 +272,10 @@ async function adminHandle(event, db) {
       const to = cleanTime(event.to);
       const requested = Number(event.limit);
       const requestedOffset = Number(event.offset);
-      const limit = from && to
-        ? Number.MAX_SAFE_INTEGER
-        : Math.min(
-            Math.max(Number.isFinite(requested) ? requested : MAX_READING_ROWS, 1),
-            MAX_READING_ROWS,
-          );
+      const limit = Math.min(
+        Math.max(Number.isFinite(requested) && requested > 0 ? requested : MAX_READING_ROWS, 1),
+        MAX_READING_ROWS,
+      );
       const offset = Number.isFinite(requestedOffset) && requestedOffset > 0
         ? Math.floor(requestedOffset)
         : 0;

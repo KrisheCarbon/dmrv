@@ -2,7 +2,7 @@
 
 import { backendFetch } from "@/lib/backendApi";
 import { getSensorApiUrl } from "@/lib/env";
-import { hardwareImei, matchHardwareDevice } from "../production/productionHardware";
+import { sensorDeviceCandidates } from "../production/productionHardware";
 
 const IST_STORED_AS_UTC_MS = 5.5 * 60 * 60 * 1000;
 
@@ -78,62 +78,96 @@ export async function getProductionHardwareReadings(
   };
   try {
     const listed = await listLiveSensors();
-    if (listed.error && listed.sensors.length === 0) {
-      return { device_id: null, readings: [], incomplete: false, error: listed.error, coverage: null };
-    }
-    const imei = hardwareImei(hardwareId);
-    const listedId = matchHardwareDevice(
+    const candidates = sensorDeviceCandidates(
       hardwareId,
       listed.sensors.map((sensor) => sensor.device_id),
     );
-    const deviceId = listedId ?? imei;
-    if (!deviceId) {
-      return { device_id: null, readings: [], incomplete: false, error: null, coverage: null };
+    if (candidates.length === 0) {
+      return {
+        device_id: null,
+        readings: [],
+        incomplete: false,
+        error: listed.error,
+        coverage: null,
+      };
     }
-    const known = listed.sensors.find((sensor) => sensor.device_id?.trim() === deviceId);
-    const data = await loadDeviceReadings(deviceId, from, to);
-    const start = Date.parse(from);
-    const end = Date.parse(to);
-    const utcHits = data.readings.filter((reading) => {
-      const received = Date.parse(reading.received_at);
-      return Number.isFinite(received) && received >= start && received <= end;
-    }).length;
-    const photoClockHits = data.readings.filter((reading) => {
-      const received = Date.parse(reading.received_at);
-      if (!Number.isFinite(received)) return false;
-      const asPhotoClock = received - IST_STORED_AS_UTC_MS;
-      return asPhotoClock >= start && asPhotoClock <= end;
-    }).length;
-    const useUtc = utcHits >= photoClockHits;
-    const readings = data.readings.flatMap((reading) => {
-      const received = Date.parse(reading.received_at);
-      if (!Number.isFinite(received)) return [];
-      if (useUtc) {
-        if (received < start || received > end) return [];
-        return [reading];
+    let knownEmpty: {
+      device_id: string;
+      incomplete: boolean;
+      coverage: SensorCoverage;
+    } | null = null;
+    let lastError = listed.sensors.length > 0 ? null : listed.error;
+    for (const deviceId of candidates) {
+      let data: SensorReadingDetail;
+      try {
+        data = await loadDeviceReadings(deviceId, from, to);
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "Failed to load sensor readings";
+        continue;
       }
-      const asPhotoClock = received - IST_STORED_AS_UTC_MS;
-      if (asPhotoClock < start || asPhotoClock > end) return [];
-      return [{ ...reading, received_at: new Date(asPhotoClock).toISOString() }];
-    });
-    const pageTimes = data.readings
-      .map((reading) => Date.parse(reading.received_at))
-      .filter((at) => Number.isFinite(at))
-      .sort((a, b) => a - b);
-    const coverage: SensorCoverage = {
-      stored_from: known?.first_at ?? null,
-      stored_to: known?.last_at ?? null,
-      returned_from: pageTimes.length ? new Date(pageTimes[0]).toISOString() : null,
-      returned_to: pageTimes.length ? new Date(pageTimes[pageTimes.length - 1]).toISOString() : null,
-      returned_count: data.readings.length,
-      listed: Boolean(known),
-    };
-    const earliest = pageTimes[0] ?? null;
-    const incomplete = earliest != null && earliest > start + 2 * 60 * 1000 && readings.length > 0;
-    if (!known && readings.length === 0) {
-      return { device_id: null, readings: [], incomplete: false, error: null, coverage };
+      const known = listed.sensors.find((sensor) => sensor.device_id?.trim() === deviceId);
+      const start = Date.parse(from);
+      const end = Date.parse(to);
+      const utcHits = data.readings.filter((reading) => {
+        const received = Date.parse(reading.received_at);
+        return Number.isFinite(received) && received >= start && received <= end;
+      }).length;
+      const photoClockHits = data.readings.filter((reading) => {
+        const received = Date.parse(reading.received_at);
+        if (!Number.isFinite(received)) return false;
+        const asPhotoClock = received - IST_STORED_AS_UTC_MS;
+        return asPhotoClock >= start && asPhotoClock <= end;
+      }).length;
+      const useUtc = utcHits >= photoClockHits;
+      const readings = data.readings.flatMap((reading) => {
+        const received = Date.parse(reading.received_at);
+        if (!Number.isFinite(received)) return [];
+        if (useUtc) {
+          if (received < start || received > end) return [];
+          return [reading];
+        }
+        const asPhotoClock = received - IST_STORED_AS_UTC_MS;
+        if (asPhotoClock < start || asPhotoClock > end) return [];
+        return [{ ...reading, received_at: new Date(asPhotoClock).toISOString() }];
+      });
+      const pageTimes = data.readings
+        .map((reading) => Date.parse(reading.received_at))
+        .filter((at) => Number.isFinite(at))
+        .sort((a, b) => a - b);
+      const coverage: SensorCoverage = {
+        stored_from: known?.first_at ?? null,
+        stored_to: known?.last_at ?? null,
+        returned_from: pageTimes.length ? new Date(pageTimes[0]).toISOString() : null,
+        returned_to: pageTimes.length ? new Date(pageTimes[pageTimes.length - 1]).toISOString() : null,
+        returned_count: data.readings.length,
+        listed: Boolean(known),
+      };
+      const earliest = pageTimes[0] ?? null;
+      const incomplete = earliest != null && earliest > start + 2 * 60 * 1000 && readings.length > 0;
+      if (readings.length > 0) {
+        return { device_id: deviceId, readings, incomplete, error: null, coverage };
+      }
+      if (known && !knownEmpty) knownEmpty = { device_id: deviceId, incomplete, coverage };
     }
-    return { device_id: deviceId, readings, incomplete, error: null, coverage };
+    if (knownEmpty) {
+      return {
+        device_id: knownEmpty.device_id,
+        readings: [],
+        incomplete: knownEmpty.incomplete,
+        error: null,
+        coverage: knownEmpty.coverage,
+      };
+    }
+    if (lastError) {
+      return { device_id: null, readings: [], incomplete: false, error: lastError, coverage: null };
+    }
+    return {
+      device_id: null,
+      readings: [],
+      incomplete: false,
+      error: null,
+      coverage: emptyCoverage,
+    };
   } catch (err) {
     return {
       device_id: null,
@@ -145,24 +179,52 @@ export async function getProductionHardwareReadings(
   }
 }
 
-const READINGS_PER_REQUEST = 3000;
+const READINGS_PER_REQUEST = 1000;
+const MAX_PAGES = 40;
 
 async function loadWindowReadings(
   deviceId: string,
   from: string,
   to: string,
 ): Promise<SensorReadingDetail> {
-  const params = new URLSearchParams({ from, to });
-  const page = await backendFetch<SensorReadingDetail>(
-    `/sensor-readings/${encodeURIComponent(deviceId)}?${params.toString()}`,
-    {},
-    getSensorApiUrl(),
-  );
-  return {
-    device_id: page.device_id || deviceId,
-    total: Number.isFinite(page.total) ? page.total : page.readings.length,
-    readings: page.readings,
-  };
+  const seen = new Set<string>();
+  const readings: SensorReadingRow[] = [];
+  let resolvedId = deviceId;
+  let offset = 0;
+
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const params = new URLSearchParams({
+      from,
+      to,
+      limit: String(READINGS_PER_REQUEST),
+      offset: String(offset),
+    });
+    const batch = await backendFetch<SensorReadingDetail>(
+      `/sensor-readings/${encodeURIComponent(deviceId)}?${params.toString()}`,
+      {},
+      getSensorApiUrl(),
+    );
+    resolvedId = batch.device_id || resolvedId;
+    const rows = batch.readings ?? [];
+    let added = 0;
+    for (const reading of rows) {
+      if (seen.has(reading.id)) continue;
+      seen.add(reading.id);
+      readings.push(reading);
+      added += 1;
+    }
+    const total = Number.isFinite(batch.total) ? batch.total : readings.length;
+    if (rows.length === 0 || added === 0 || readings.length >= total || rows.length > READINGS_PER_REQUEST) {
+      break;
+    }
+    offset += rows.length;
+  }
+
+  readings.sort((a, b) => {
+    const byTime = Date.parse(a.received_at) - Date.parse(b.received_at);
+    return byTime || a.id.localeCompare(b.id);
+  });
+  return { device_id: resolvedId, total: readings.length, readings };
 }
 
 function windowChunks(from: string, to: string, readingCount?: number): Array<[string, string]> {
