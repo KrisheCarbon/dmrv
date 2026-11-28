@@ -6,12 +6,14 @@ import {
   ComposedChart,
   Legend,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import { getKontikki } from "../../network/kontikkis/actions";
 import { getProductionHardwareReadings, type SensorCoverage } from "../sensor-data/liveActions";
 import { analyseTemperatureTrace, type SensorAnalysis } from "./sensorAnalysis";
@@ -271,9 +273,27 @@ export default function ProductionHardwareChart({
   }
 
   const canChart = Boolean(hardwareId && sensorWindow && !error && model.points.length > 0 && model.series.length > 0);
+  let lowestBelowCredit: number | null = null;
+  let chartReachesKilnHeat = false;
+  for (const point of model.points) {
+    for (const series of model.series) {
+      const value = point[series.key];
+      if (typeof value !== "number" || value < -40 || value > 1300) continue;
+      if (value >= 250) chartReachesKilnHeat = true;
+      if (value < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
+        lowestBelowCredit = lowestBelowCredit == null ? value : Math.min(lowestBelowCredit, value);
+      }
+    }
+  }
 
   return (
-    <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
+    <section
+      className={`rounded-xl border px-4 py-3 ${
+        lowestBelowCredit != null
+          ? "border-status-warning bg-status-warning-bg"
+          : "border-neutral-200 bg-white"
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-neutral-950">Kiln sensor</h3>
@@ -282,6 +302,12 @@ export default function ProductionHardwareChart({
             {imei ? `IMEI ${imei} · ` : ""}
             {note}
           </p>
+          {lowestBelowCredit != null ? (
+            <p className="mt-2 text-sm font-medium text-status-warning">
+              Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C. Lowest in this window:{" "}
+              {lowestBelowCredit.toFixed(1)}°C.
+            </p>
+          ) : null}
           {incomplete ? (
             <p className="mt-1 text-xs text-text-secondary">
               The earliest stored reading in this reply is after the kiln photo, so the start of the curve may be missing.
@@ -349,6 +375,18 @@ export default function ProductionHardwareChart({
                   typeof value === "number" ? formatClock(value) : "Reading"
                 }
               />
+              {chartReachesKilnHeat ? (
+                <ReferenceLine
+                  y={PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}
+                  stroke="var(--status-warning)"
+                  strokeDasharray="4 4"
+                  label={{
+                    value: `${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C`,
+                    fill: "var(--status-warning)",
+                    fontSize: 12,
+                  }}
+                />
+              ) : null}
               <Legend />
               {model.series.map((series) => (
                 <Line
