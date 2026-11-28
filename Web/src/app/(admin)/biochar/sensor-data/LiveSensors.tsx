@@ -7,10 +7,12 @@ import {
   Line,
   LineChart,
   ResponsiveContainer,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import { hardwareModuleLabel } from "../production/productionHardware";
 import {
   getLiveSensorReadings,
@@ -124,6 +126,26 @@ function readingFields(reading: SensorReadingRow): Record<string, string> {
     idempotency_key: reading.idempotency_key ?? "",
     ...flatten(reading.payload),
   };
+}
+
+const TEMPERATURE_KEY = /(^|\.)(t1|t2|t3|top_c|middle_c|bottom_c|temperature|temp)$/i;
+
+function temperatureCelsius(key: string, raw: string): number | null {
+  if (!TEMPERATURE_KEY.test(key)) return null;
+  const number = Number(raw);
+  if (!Number.isFinite(number) || number < -40 || number > 1300) return null;
+  return number;
+}
+
+function readingBelowCredit(fields: Record<string, string>): boolean {
+  return Object.entries(fields).some(([key, value]) => {
+    const celsius = temperatureCelsius(key, value);
+    return celsius != null && celsius < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C;
+  });
+}
+
+function payloadBelowCredit(payload: Record<string, unknown> | null | undefined): boolean {
+  return readingBelowCredit(flatten(payload));
 }
 
 function chartNumber(value: string) {
@@ -340,6 +362,13 @@ export default function LiveSensors() {
     });
     return { keys, points };
   }, [readings, chartRows, spanMs]);
+  const showCreditLine = graph.keys.some((key) =>
+    TEMPERATURE_KEY.test(key) &&
+    graph.points.some((point) => {
+      const value = point[key];
+      return typeof value === "number" && value >= 250 && value <= 1300;
+    }),
+  );
 
   const newestFirst = useMemo(() => [...readings].reverse(), [readings]);
   const pageCount = Math.max(1, Math.ceil(newestFirst.length / TABLE_PAGE));
@@ -437,7 +466,7 @@ export default function LiveSensors() {
           <h2 className="text-sm uppercase tracking-wide text-text-secondary">Live sensors</h2>
           <p className="mt-1 text-sm text-text-secondary">
             Pick a sensor, then a date and time. The graph and table show every reading in that range.
-            A sensor is live when a reading arrived in the last 30 seconds.
+            A temperature under {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C is flagged. A sensor is live when a reading arrived in the last 30 seconds.
           </p>
         </div>
         {selected ? (
@@ -532,13 +561,18 @@ export default function LiveSensors() {
               const id = sensor.device_id ?? "";
               const moduleLabel = hardwareModuleLabel(id);
               const active = id === selectedId;
+              const belowCredit = payloadBelowCredit(sensor.latest_payload);
               return (
                 <button
                   key={id || "unknown"}
                   type="button"
                   onClick={() => setSelectedId(id)}
                   className={`min-h-12 w-full rounded-xl border px-3 py-3 text-left ${
-                    active ? "border-brand-dark bg-white" : "border-border bg-white"
+                    belowCredit
+                      ? "border-status-warning bg-status-warning-bg"
+                      : active
+                        ? "border-brand-dark bg-white"
+                        : "border-border bg-white"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
@@ -547,6 +581,11 @@ export default function LiveSensors() {
                     </span>
                     <StatusPill live={sensor.live} />
                   </div>
+                  {belowCredit ? (
+                    <p className="mt-1 text-xs font-medium text-status-warning">
+                      Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C
+                    </p>
+                  ) : null}
                   {moduleLabel && moduleLabel.toLowerCase() !== id.toLowerCase() ? (
                     <p className="mt-1 truncate text-xs text-text-secondary">{id}</p>
                   ) : null}
@@ -602,6 +641,18 @@ export default function LiveSensors() {
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                         <XAxis dataKey="label" tick={AXIS} minTickGap={24} />
                         <YAxis tick={AXIS} width={56} />
+                        {showCreditLine ? (
+                          <ReferenceLine
+                            y={PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}
+                            stroke="var(--status-warning)"
+                            strokeDasharray="4 4"
+                            label={{
+                              value: `${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C`,
+                              fill: "var(--status-warning)",
+                              fontSize: 12,
+                            }}
+                          />
+                        ) : null}
                         <Tooltip />
                         <Legend />
                         {graph.keys.map((key, index) => (
@@ -678,13 +729,32 @@ export default function LiveSensors() {
                     ) : (
                       pageRows.map((reading) => {
                         const fields = readingFields(reading);
+                        const belowCredit = readingBelowCredit(fields);
                         return (
-                          <tr key={reading.id} className="border-t border-border">
-                            {columns.map((column) => (
-                              <td key={column} className="whitespace-nowrap px-3 py-2 text-foreground">
-                                {fields[column] || "—"}
-                              </td>
-                            ))}
+                          <tr
+                            key={reading.id}
+                            className={`border-t border-border ${belowCredit ? "bg-status-warning-bg" : ""}`}
+                          >
+                            {columns.map((column) => {
+                              const celsius = temperatureCelsius(column, fields[column] ?? "");
+                              const low =
+                                celsius != null && celsius < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C;
+                              return (
+                                <td
+                                  key={column}
+                                  className={`whitespace-nowrap px-3 py-2 ${
+                                    low ? "font-medium text-status-warning" : "text-foreground"
+                                  }`}
+                                >
+                                  {fields[column] || "—"}
+                                  {low ? (
+                                    <span className="ml-2 text-xs font-medium">
+                                      Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C
+                                    </span>
+                                  ) : null}
+                                </td>
+                              );
+                            })}
                           </tr>
                         );
                       })

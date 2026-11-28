@@ -6,6 +6,7 @@ import PageHeader from "@/components/PageHeader";
 import DataTable from "@/components/table/DataTable";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
 import { getKilnBatch, listKilnBatches } from "./actions";
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import LiveSensors from "./LiveSensors";
 import type { KilnBatchDetail, KilnBatchSummary, KilnBatchTableRow } from "@/types";
 import type { DataTableColumn } from "@/types";
@@ -249,13 +250,44 @@ function downloadReadingsCsv(batch: KilnBatchDetail) {
   URL.revokeObjectURL(url);
 }
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function MetricCard({
+  label,
+  value,
+  flagged = false,
+}: {
+  label: string;
+  value: string;
+  flagged?: boolean;
+}) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
-      <p className="text-xs uppercase tracking-wide text-gray-500">{label}</p>
-      <p className="mt-1 text-sm Smedium text-gray-900">{value}</p>
+    <div
+      className={`rounded-xl border px-4 py-3 ${
+        flagged
+          ? "border-status-warning bg-status-warning-bg"
+          : "border-border bg-white"
+      }`}
+    >
+      <p className="text-xs uppercase tracking-wide text-text-secondary">{label}</p>
+      {flagged ? (
+        <p className="mt-1 text-xs font-medium text-status-warning">
+          Below {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C
+        </p>
+      ) : null}
+      <p className={`mt-1 text-sm font-medium ${flagged ? "text-status-warning" : "text-foreground"}`}>
+        {value}
+      </p>
     </div>
   );
+}
+
+function temperatureFlagged(
+  open: boolean | null | undefined,
+  valid: boolean | null | undefined,
+  temp: number | null | undefined,
+) {
+  if (open || valid === false || temp == null || !Number.isFinite(temp)) return false;
+  if (temp < -40 || temp > 1300) return false;
+  return temp < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C;
 }
 
 function TelemetryDetails({ readings }: { readings: KilnBatchDetail["readings"] }) {
@@ -296,14 +328,17 @@ function TelemetryDetails({ readings }: { readings: KilnBatchDetail["readings"] 
         <MetricCard label="GNSS time" value={gnssTime} />
         <MetricCard
           label="Top"
+          flagged={temperatureFlagged(latest.top_open, latest.top_valid, latest.top_c)}
           value={probe("Top", latest.top_open, latest.top_valid, latest.top_c, latest.top_rate).replace(/^Top: /, "")}
         />
         <MetricCard
           label="Middle"
+          flagged={temperatureFlagged(latest.middle_open, latest.middle_valid, latest.middle_c)}
           value={probe("Middle", latest.middle_open, latest.middle_valid, latest.middle_c, latest.middle_rate).replace(/^Middle: /, "")}
         />
         <MetricCard
           label="Bottom"
+          flagged={temperatureFlagged(latest.bottom_open, latest.bottom_valid, latest.bottom_c)}
           value={probe("Bottom", latest.bottom_open, latest.bottom_valid, latest.bottom_c, latest.bottom_rate).replace(/^Bottom: /, "")}
         />
         <MetricCard

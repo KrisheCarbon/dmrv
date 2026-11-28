@@ -6,10 +6,12 @@ import {
   Line,
   LineChart,
   ResponsiveContainer,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import type { KilnTemperatureReading } from "@/types";
 
 interface ChartPoint {
@@ -54,6 +56,11 @@ export default function TemperatureTimeChart({
   height = 320,
 }: TemperatureTimeChartProps) {
   const points = buildChartPoints(readings);
+  const showCreditLine = points.some((point) =>
+    [point.temperature, point.top, point.middle, point.bottom].some(
+      (value) => value != null && value >= 250 && value <= 1300,
+    ),
+  );
   const hasZones = points.some(
     (point) => point.top != null || point.middle != null || point.bottom != null,
   );
@@ -93,6 +100,18 @@ export default function TemperatureTimeChart({
               style: { fill: "var(--text-secondary)", fontSize: 12 },
             }}
           />
+          {showCreditLine ? (
+            <ReferenceLine
+              y={PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}
+              stroke="var(--status-warning)"
+              strokeDasharray="4 4"
+              label={{
+                value: `${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C`,
+                fill: "var(--status-warning)",
+                fontSize: 12,
+              }}
+            />
+          ) : null}
           <Tooltip
             formatter={(value, name) => [`${value ?? "—"} °C`, name]}
             labelFormatter={(_, payload) => {
