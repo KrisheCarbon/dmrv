@@ -147,7 +147,7 @@ begin
   where producer_id is not distinct from run.producer_id
     and lower(feedstock_name) = lower(feedstock)
     and ended_on is null
-  order by started_on, serial
+  order by started_on, rainbow_production_batches.serial
   limit 1
   for update;
 
@@ -315,6 +315,21 @@ begin
     execute format('grant select on public.closed_rainbow_production_batches to %I', role_name);
     execute format('grant select, insert on public.rainbow_site_composite_samples to %I', role_name);
     execute format('grant execute on function public.refresh_due_rainbow_production_batches() to %I', role_name);
+  end loop;
+end $$;
+
+do $$
+declare
+  rec record;
+begin
+  for rec in
+    select id
+    from rainbow_pyrolysis_batches
+    where submission_status = 'submitted'
+      and production_batch_id is null
+    order by coalesce(info_saved_at, created_at), id
+  loop
+    perform assign_rainbow_production_batch(rec.id);
   end loop;
 end $$;
 
