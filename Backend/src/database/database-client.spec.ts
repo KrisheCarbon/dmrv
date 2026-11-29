@@ -22,6 +22,26 @@ function mockFetch(
 }
 
 describe('database client', () => {
+  it('calls the global fetch without rebinding it, as browsers require', async () => {
+    const original = globalThis.fetch;
+    const strictFetch = function (this: unknown) {
+      if (this !== undefined && this !== globalThis) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
+      return Promise.resolve(new Response('[{"id":"1"}]', { status: 200 }));
+    };
+    globalThis.fetch = strictFetch as unknown as typeof fetch;
+    try {
+      const { data, error } = await createDatabaseClient('http://db.local')
+        .from('users')
+        .select('id');
+      expect(error).toBeNull();
+      expect(data).toEqual([{ id: '1' }]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('reads a filtered page from PostgREST', async () => {
     const { fetchImpl, calls } = mockFetch(() => ({ body: [{ id: '1' }] }));
     const db = createDatabaseClient('http://db.local', { fetch: fetchImpl });

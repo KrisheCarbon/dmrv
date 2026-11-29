@@ -34,6 +34,7 @@ export default function UsersPage() {
   const [rows, setRows] = useState<UserTableRow[]>([]);
   const [actorRole, setActorRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editUser, setEditUser] = useState<UserProfile | null>(null);
   const [search, setSearch] = useState("");
@@ -44,33 +45,42 @@ export default function UsersPage() {
 
   async function fetchData() {
     setLoading(true);
+    setLoadError(null);
 
-    const profile = await fetchOwnProfile<{ role?: UserRole }>();
-    if (profile?.role) {
-      setActorRole(profile.role);
+    try {
+      const profile = await fetchOwnProfile<{ role?: UserRole }>();
+      if (profile?.role) {
+        setActorRole(profile.role);
+      }
+
+      const dataClient = await browserData();
+      const { data, error } = await dataClient
+        .from("users")
+        .select(`
+          id,
+          full_name,
+          first_name,
+          middle_name,
+          last_name,
+          email,
+          phone,
+          role,
+          status
+        `)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setLoadError(`Could not load users: ${error.message}`);
+      } else {
+        setRows((data ?? []).map((u) => mapUserRow(u)));
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? `Could not load users: ${err.message}` : "Could not load users.",
+      );
+    } finally {
+      setLoading(false);
     }
-
-    const dataClient = await browserData();
-    const { data, error } = await dataClient
-      .from("users")
-      .select(`
-        id,
-        full_name,
-        first_name,
-        middle_name,
-        last_name,
-        email,
-        phone,
-        role,
-        status
-      `)
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      setRows(data.map((u) => mapUserRow(u)));
-    }
-
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -171,6 +181,12 @@ export default function UsersPage() {
           onChange={setRoleFilter}
         />
       </div>
+
+      {loadError ? (
+        <p role="alert" className="text-sm text-status-error">
+          {loadError}
+        </p>
+      ) : null}
 
       <DataTable
         loading={loading}

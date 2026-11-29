@@ -440,7 +440,9 @@ export function createDatabaseClient(
 ): DatabaseClient {
   const origin = baseUrl.replace(/\/$/, "");
   const headers = options?.headers ?? {};
-  const fetchImpl = options?.fetch ?? (globalThis.fetch as unknown as DbFetch);
+  // Browsers throw "Illegal invocation" when fetch is called with any `this` but the window.
+  const fetchImpl: DbFetch =
+    options?.fetch ?? ((input, init) => (globalThis.fetch as unknown as DbFetch)(input, init));
   return {
     from(table: string): DbQuery {
       return new Query(new URL(`${origin}/${table}`), headers, fetchImpl);
