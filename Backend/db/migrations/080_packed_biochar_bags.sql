@@ -56,26 +56,40 @@ create trigger packed_biochar_bags_updated_at
 alter table packed_biochar_bags enable row level security;
 alter table application_bag_links enable row level security;
 
-drop policy if exists packed_biochar_bags_select_own on packed_biochar_bags;
-create policy packed_biochar_bags_select_own on packed_biochar_bags
-  for select to authenticated using (operator_id = auth.uid());
+-- The live API connects as web_anon. Supabase's authenticated role is not on that database.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'web_anon') then
+    execute 'grant select, insert, update, delete on packed_biochar_bags to web_anon';
+    execute 'grant select, insert, update, delete on application_bag_links to web_anon';
+    execute 'drop policy if exists packed_biochar_bags_api on packed_biochar_bags';
+    execute 'create policy packed_biochar_bags_api on packed_biochar_bags for all to web_anon using (true) with check (true)';
+    execute 'drop policy if exists application_bag_links_api on application_bag_links';
+    execute 'create policy application_bag_links_api on application_bag_links for all to web_anon using (true) with check (true)';
+  end if;
 
-drop policy if exists packed_biochar_bags_insert_own on packed_biochar_bags;
-create policy packed_biochar_bags_insert_own on packed_biochar_bags
-  for insert to authenticated with check (operator_id = auth.uid());
-
-drop policy if exists application_bag_links_select on application_bag_links;
-create policy application_bag_links_select on application_bag_links
-  for select to authenticated
-  using (exists (
-    select 1 from application_entries a
-    where a.id = application_entry_id and a.operator_id = auth.uid()
-  ));
-
-drop policy if exists application_bag_links_insert on application_bag_links;
-create policy application_bag_links_insert on application_bag_links
-  for insert to authenticated
-  with check (exists (
-    select 1 from application_entries a
-    where a.id = application_entry_id and a.operator_id = auth.uid()
-  ));
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    execute 'drop policy if exists packed_biochar_bags_select_own on packed_biochar_bags';
+    execute 'create policy packed_biochar_bags_select_own on packed_biochar_bags for select to authenticated using (operator_id = auth.uid())';
+    execute 'drop policy if exists packed_biochar_bags_insert_own on packed_biochar_bags';
+    execute 'create policy packed_biochar_bags_insert_own on packed_biochar_bags for insert to authenticated with check (operator_id = auth.uid())';
+    execute 'drop policy if exists application_bag_links_select on application_bag_links';
+    execute $policy$
+      create policy application_bag_links_select on application_bag_links
+        for select to authenticated
+        using (exists (
+          select 1 from application_entries a
+          where a.id = application_entry_id and a.operator_id = auth.uid()
+        ))
+    $policy$;
+    execute 'drop policy if exists application_bag_links_insert on application_bag_links';
+    execute $policy$
+      create policy application_bag_links_insert on application_bag_links
+        for insert to authenticated
+        with check (exists (
+          select 1 from application_entries a
+          where a.id = application_entry_id and a.operator_id = auth.uid()
+        ))
+    $policy$;
+  end if;
+end $$;
