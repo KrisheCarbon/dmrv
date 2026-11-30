@@ -166,6 +166,8 @@ const ENTRY_SELECT = `
 const AVAILABLE_BATCH_SELECT = `
   id,
   batch_number,
+  generated_batch_code,
+  sample_qr_code,
   kontikki_id,
   kontikki_code,
   yield_percent,
@@ -600,7 +602,7 @@ export class ApplicationEntriesService {
     }
 
     if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('Scan at least one packed bag.');
+      throw new BadRequestException('Scan at least one batch QR.');
     }
   }
 
@@ -840,6 +842,8 @@ export class ApplicationEntriesService {
       producer_name: kontikki?.biochar_producer?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
+      sample_qr_code: (row.sample_qr_code as string) ?? null,
+      generated_batch_code: (row.generated_batch_code as string) ?? null,
     };
   }
 

@@ -235,7 +235,7 @@ export function applicationDraftSubtitle(entry: ApplicationEntryView): string {
     entry.bagLinks.length > 0
       ? `${entry.bagLinks.length} bag${entry.bagLinks.length === 1 ? "" : "s"}`
       : entry.pyrolysisLinks.length > 0
-        ? `${entry.pyrolysisLinks.length} pyrolysis batch${entry.pyrolysisLinks.length === 1 ? "" : "es"}`
+        ? `${entry.pyrolysisLinks.length} batch ID${entry.pyrolysisLinks.length === 1 ? "" : "s"}`
         : null,
   ]
     .filter(Boolean)
@@ -490,7 +490,7 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
     errors.push("Draw where the biochar was applied on the farm.");
   }
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    errors.push("Scan at least one packed bag.");
+    errors.push("Scan at least one batch QR.");
   }
   if (view.bagLinks.length > 0 && !view.buyerName?.trim()) {
     errors.push("Enter the buyer name.");
@@ -580,9 +580,11 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
 
   for (const row of localRows) {
     if (!row.serverId || !allowedKontikkiIds.has(row.kontikkiId)) continue;
-    if (byServerId.has(row.serverId)) {
-      const existing = byServerId.get(row.serverId)!;
+    const existing = byServerId.get(row.serverId);
+    if (existing) {
       existing.localBatchId = row.id;
+      existing.sample_qr_code = existing.sample_qr_code || row.sampleQrCode || null;
+      existing.generated_batch_code = existing.generated_batch_code || row.generatedBatchCode || null;
       continue;
     }
 
@@ -593,6 +595,8 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       kontikki_code: row.kontikkiCode,
       producer_name: row.producerName ?? null,
       yield_percent: row.yieldPercent ?? null,
+      sample_qr_code: row.sampleQrCode ?? null,
+      generated_batch_code: row.generatedBatchCode ?? null,
       source: "local",
       localBatchId: row.id,
     });
@@ -627,7 +631,7 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
   }
 
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    throw new Error("Scan at least one packed bag before sync.");
+    throw new Error("Scan at least one batch QR before sync.");
   }
 
   const uploadedMedia = await uploadApplicationEntryMedia(entry.id, {

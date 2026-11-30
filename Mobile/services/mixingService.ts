@@ -511,9 +511,13 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
 
   for (const row of localRows) {
     if (!row.serverId || !allowedKontikkiIds.has(row.kontikkiId)) continue;
-    if (byServerId.has(row.serverId)) {
-      const existing = byServerId.get(row.serverId)!;
+    const existing = byServerId.get(row.serverId);
+    if (existing) {
       existing.localBatchId = row.id;
+      existing.sample_qr_code = existing.sample_qr_code || row.sampleQrCode || null;
+      existing.generated_batch_code = existing.generated_batch_code || row.generatedBatchCode || null;
+      existing.production_batch_code =
+        existing.production_batch_code || row.generatedBatchCode || null;
       continue;
     }
 
@@ -524,6 +528,54 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       kontikki_code: row.kontikkiCode,
       producer_name: row.producerName ?? null,
       yield_percent: row.yieldPercent ?? null,
+      sample_qr_code: row.sampleQrCode ?? null,
+      generated_batch_code: row.generatedBatchCode ?? null,
+      production_batch_code: row.generatedBatchCode ?? null,
+      protocol: "csi",
+      source: "local",
+      localBatchId: row.id,
+    });
+  }
+
+  const rainbowRows = await db.getAllAsync<{
+    server_id: string;
+    id: string;
+    kontikki_id: string;
+    kontikki_code: string;
+    batch_number: string | null;
+    generated_batch_code: string | null;
+    sample_qr_code: string | null;
+    producer_name: string | null;
+    yield_percent: number | null;
+  }>(
+    `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, generated_batch_code,
+            sample_qr_code, producer_name, yield_percent
+     FROM rainbow_pyrolysis_batches
+     WHERE submission_status = 'submitted' AND server_id IS NOT NULL`,
+  );
+  for (const row of rainbowRows) {
+    if (!allowedKontikkiIds.has(row.kontikki_id)) continue;
+    const existing = byServerId.get(row.server_id);
+    if (existing) {
+      existing.localBatchId = existing.localBatchId ?? row.id;
+      existing.sample_qr_code = existing.sample_qr_code || row.sample_qr_code;
+      existing.generated_batch_code = existing.generated_batch_code || row.generated_batch_code;
+      existing.production_batch_code = existing.production_batch_code || row.generated_batch_code;
+      existing.protocol = existing.protocol ?? "rainbow";
+      continue;
+    }
+    if (serverRows.length > 0) continue;
+    byServerId.set(row.server_id, {
+      id: row.server_id,
+      batch_number: row.batch_number,
+      kontikki_id: row.kontikki_id,
+      kontikki_code: row.kontikki_code,
+      producer_name: row.producer_name,
+      yield_percent: row.yield_percent,
+      sample_qr_code: row.sample_qr_code,
+      generated_batch_code: row.generated_batch_code,
+      production_batch_code: row.generated_batch_code,
+      protocol: "rainbow",
       source: "local",
       localBatchId: row.id,
     });

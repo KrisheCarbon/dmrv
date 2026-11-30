@@ -36,19 +36,23 @@ import {
   applicationDraftHasContent,
   bagAlreadyDelivered,
   deleteApplicationDraft,
+  fetchAvailablePyrolysisBatches,
   getApplicationEntry,
   loadApplicationFarmers,
   refreshApplicationReviewStatuses,
   removeApplicationBagLink,
   setApplicationBagLinks,
+  setApplicationPyrolysisLinks,
   submitApplicationEntry,
   toApplicationEntryView,
   updateApplicationEntryLocal,
   type ApplicationEntryUpdate,
   type ApplicationEntryView,
+  type SelectablePyrolysisBatch,
 } from "../services/applicationService";
 import { findPackedBagByQr } from "../services/packingService";
 import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatches";
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
@@ -65,6 +69,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const [submitting, setSubmitting] = useState(false);
   const [entry, setEntry] = useState<ApplicationEntryView | null>(null);
   const [farmers, setFarmers] = useState<ApplicationFarmerOption[]>([]);
+  const [producedBatches, setProducedBatches] = useState<SelectablePyrolysisBatch[]>([]);
   const [scanningBag, setScanningBag] = useState(false);
   const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
@@ -122,11 +127,15 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const loadedFarmers = await loadApplicationFarmers();
+        const [loadedFarmers, batches] = await Promise.all([
+          loadApplicationFarmers(),
+          fetchAvailablePyrolysisBatches(),
+        ]);
 
         if (cancelled) return;
 
         setFarmers(loadedFarmers);
+        setProducedBatches(batches);
         await loadEntry();
       } catch (err) {
         Alert.alert(
@@ -322,7 +331,35 @@ export default function ApplicationEntryScreen({ navigation, route }) {
       if (!photo || !code) return;
       const packed = await findPackedBagByQr(code);
       if (!packed || !packed.qrCode) {
-        Alert.alert("Bag not packed", "Pack this bag and save it before scanning it at delivery.");
+        const batch = matchProducedBatch(producedBatches, code);
+        if (!batch) {
+          Alert.alert(
+            "QR not on a batch",
+            "This QR is not on a completed batch. Scan the sticker from that kiln run.",
+          );
+          return;
+        }
+        if (entry.pyrolysisLinks.some((link) => link.pyrolysisBatchServerId === batch.id)) {
+          Alert.alert("Already scanned", "This batch ID is already stored on this application.");
+          return;
+        }
+        const kept = entry.pyrolysisLinks.map((link) => {
+          const known = producedBatches.find((item) => item.id === link.pyrolysisBatchServerId);
+          return (
+            known ?? {
+              id: link.pyrolysisBatchServerId,
+              batch_number: link.batchNumber,
+              kontikki_id: "",
+              kontikki_code: link.kontikkiCode ?? "",
+              producer_name: link.producerName,
+              source: "server" as const,
+              localBatchId: link.pyrolysisBatchLocalId,
+            }
+          );
+        });
+        await setApplicationPyrolysisLinks(entryId, [...kept, batch]);
+        showQrScanned(producedBatchStoredId(batch));
+        await loadEntry();
         return;
       }
       if (entry.bagLinks.some((link) => link.qrCode === packed.qrCode)) {
@@ -375,6 +412,28 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   async function removeScannedBag(qrCode: string) {
     await removeApplicationBagLink(entryId, qrCode);
+    await loadEntry();
+  }
+
+  async function removeStoredBatch(batchId: string) {
+    if (!entry) return;
+    const kept = entry.pyrolysisLinks
+      .filter((link) => link.pyrolysisBatchServerId !== batchId)
+      .map((link) => {
+        const known = producedBatches.find((item) => item.id === link.pyrolysisBatchServerId);
+        return (
+          known ?? {
+            id: link.pyrolysisBatchServerId,
+            batch_number: link.batchNumber,
+            kontikki_id: "",
+            kontikki_code: link.kontikkiCode ?? "",
+            producer_name: link.producerName,
+            source: "server" as const,
+            localBatchId: link.pyrolysisBatchLocalId,
+          }
+        );
+      });
+    await setApplicationPyrolysisLinks(entryId, kept);
     await loadEntry();
   }
 
@@ -490,6 +549,95 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         style={styles.container}
         contentContainerStyle={styles.content}
       >
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Produced batches *</Text>
+          <Text style={styles.sectionHint}>
+            Scan the QR on each batch. The ID is stored here. Scan every batch you are
+            mixing and applying. You do not pick them from a list.
+          </Text>
+          {entry.bagLinks.length === 0 && entry.pyrolysisLinks.length === 0 ? (
+            <Text style={styles.metaLine}>No batch IDs stored yet.</Text>
+          ) : (
+            <>
+              {entry.pyrolysisLinks.map((link) => {
+                const batch = producedBatches.find((item) => item.id === link.pyrolysisBatchServerId);
+                const storedId = batch
+                  ? producedBatchStoredId(batch)
+                  : link.batchNumber || link.kontikkiCode || link.pyrolysisBatchServerId;
+                return (
+                  <View key={link.id} style={styles.bagRow}>
+                    <View style={styles.bagCopy}>
+                      <Text style={styles.bagId} selectable>
+                        {storedId}
+                      </Text>
+                      <Text style={styles.metaLine}>
+                        {[link.kontikkiCode, link.producerName].filter(Boolean).join(" · ")}
+                      </Text>
+                    </View>
+                    {isEditable ? (
+                      <Pressable
+                        style={styles.removeBag}
+                        onPress={() => void removeStoredBatch(link.pyrolysisBatchServerId)}
+                      >
+                        <Text style={styles.removeBagText}>Remove</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })}
+              {entry.bagLinks.map((link) => (
+              <View key={link.id} style={styles.bagRow}>
+                <View style={styles.bagCopy}>
+                  <Text style={styles.bagId} selectable>
+                    {link.qrCode}
+                  </Text>
+                  <Text style={styles.metaLine}>
+                    {[
+                      link.weightKg != null ? `${link.weightKg} kg` : null,
+                      link.productionBatchLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </View>
+                {isEditable ? (
+                  <Pressable
+                    style={styles.removeBag}
+                    onPress={() => void removeScannedBag(link.qrCode)}
+                  >
+                    <Text style={styles.removeBagText}>Remove</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              ))}
+            </>
+          )}
+          <Text style={styles.areaText}>
+            Delivered{" "}
+            {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
+          </Text>
+          {isEditable ? (
+            <PrimaryButton
+              title={scanningBag ? "Scanning…" : "Scan batch QR"}
+              loading={scanningBag}
+              onPress={() => void handleScanBag()}
+            />
+          ) : null}
+          <FormInput
+            label="Buyer name *"
+            value={entry.buyerName ?? ""}
+            editable={isEditable}
+            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+          />
+          <FormInput
+            label="Buyer contact *"
+            value={entry.buyerContact ?? ""}
+            editable={isEditable}
+            keyboardType="phone-pad"
+            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
+          />
+        </View>
+
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Entry started</Text>
           <Text style={styles.metaLine}>
@@ -607,68 +755,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
               }}
             />
           ) : null}
-        </View>
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Packed bags *</Text>
-          <Text style={styles.sectionHint}>
-            Scan each bag QR. The weight and production batch come from packing, so one kiln run
-            can be split across deliveries.
-          </Text>
-          {entry.bagLinks.length === 0 ? (
-            <Text style={styles.metaLine}>No bags scanned yet.</Text>
-          ) : (
-            entry.bagLinks.map((link) => (
-              <View key={link.id} style={styles.bagRow}>
-                <View style={styles.bagCopy}>
-                  <Text style={styles.bagId} selectable>
-                    {link.qrCode}
-                  </Text>
-                  <Text style={styles.metaLine}>
-                    {[
-                      link.weightKg != null ? `${link.weightKg} kg` : null,
-                      link.productionBatchLabel,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-                {isEditable ? (
-                  <Pressable
-                    style={styles.removeBag}
-                    onPress={() => void removeScannedBag(link.qrCode)}
-                  >
-                    <Text style={styles.removeBagText}>Remove</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))
-          )}
-          <Text style={styles.areaText}>
-            Delivered{" "}
-            {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
-          </Text>
-          {isEditable ? (
-            <PrimaryButton
-              title={scanningBag ? "Scanning…" : "Scan bag QR"}
-              variant="outline"
-              loading={scanningBag}
-              onPress={() => void handleScanBag()}
-            />
-          ) : null}
-          <FormInput
-            label="Buyer name *"
-            value={entry.buyerName ?? ""}
-            editable={isEditable}
-            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
-          />
-          <FormInput
-            label="Buyer contact *"
-            value={entry.buyerContact ?? ""}
-            editable={isEditable}
-            keyboardType="phone-pad"
-            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
-          />
         </View>
 
         <View style={styles.sectionCard}>

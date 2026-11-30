@@ -77,6 +77,9 @@ export interface AvailableMixingPyrolysisBatch {
   yield_percent?: number | null;
   production_batch_id?: string | null;
   production_batch_code?: string | null;
+  /** Sticker scanned during production. Mixing stores the batch by this value. */
+  sample_qr_code?: string | null;
+  generated_batch_code?: string | null;
   /** Which production table this batch came from. */
   protocol?: "csi" | "rainbow";
 }

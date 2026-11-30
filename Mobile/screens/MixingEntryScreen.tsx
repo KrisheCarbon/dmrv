@@ -17,8 +17,8 @@ import {
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
-import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
+import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
 import LocationPickerModal, {
   openMapPickerIfOnline,
@@ -44,7 +44,9 @@ import {
 import { listPhoneFarmers } from "../services/phoneDirectory";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatches";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
 type PhotoKind = "biochar" | "substrate" | "mixing";
 
@@ -65,6 +67,8 @@ export default function MixingEntryScreen({ navigation, route }) {
   >([]);
   const [pyrolysisBatches, setPyrolysisBatches] = useState<SelectablePyrolysisBatch[]>([]);
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [scanningBatch, setScanningBatch] = useState(false);
+  const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [locationLoading, setLocationLoading] = useState(false);
   const [mapVisible, setMapVisible] = useState(false);
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
@@ -100,23 +104,6 @@ export default function MixingEntryScreen({ navigation, route }) {
       { value: "0.333", label: "3:1 material to biochar" },
     ],
     [],
-  );
-
-  const batchOptions = useMemo(
-    () =>
-      pyrolysisBatches.map((batch) => ({
-        value: batch.id,
-        label: batch.batch_number
-          ? `${batch.kontikki_code} · ${batch.batch_number}`
-          : batch.kontikki_code,
-        subtitle: [
-          batch.protocol === "rainbow" ? "Rainbow" : null,
-          batch.producer_name,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      })),
-    [pyrolysisBatches],
   );
 
   const loadEntry = useCallback(async () => {
@@ -307,11 +294,76 @@ export default function MixingEntryScreen({ navigation, route }) {
     }
   }
 
-  async function handleBatchSelection(nextIds: string[]) {
-    setSelectedBatchIds(nextIds);
-    const selected = pyrolysisBatches.filter((batch) => nextIds.includes(batch.id));
+  function batchForLink(serverId: string): SelectablePyrolysisBatch | null {
+    return (
+      pyrolysisBatches.find((batch) => batch.id === serverId) ??
+      (entry?.pyrolysisLinks.some((link) => link.pyrolysisBatchServerId === serverId)
+        ? {
+            id: serverId,
+            kontikki_id: "",
+            kontikki_code:
+              entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
+                ?.kontikkiCode ?? "",
+            batch_number:
+              entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
+                ?.batchNumber ?? null,
+            producer_name:
+              entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
+                ?.producerName ?? null,
+            protocol: (entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
+              ?.protocol ?? undefined) as SelectablePyrolysisBatch["protocol"],
+            production_batch_id:
+              entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
+                ?.productionBatchId ?? null,
+            source: "server",
+          }
+        : null)
+    );
+  }
+
+  async function storeBatches(nextIds: string[]) {
+    const selected = nextIds
+      .map((id) => batchForLink(id))
+      .filter((batch): batch is SelectablePyrolysisBatch => batch != null);
+    setSelectedBatchIds(selected.map((batch) => batch.id));
     await setMixingPyrolysisLinks(entryId, selected);
     await loadEntry();
+  }
+
+  async function handleScanBatch() {
+    if (!entry || !isEditable) return;
+    try {
+      setScanningBatch(true);
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) {
+            throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
+          }
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
+      const batch = matchProducedBatch(pyrolysisBatches, code);
+      if (!batch) {
+        Alert.alert(
+          "QR not on a batch",
+          "This QR is not on a completed batch you can mix. Finish the kiln run, or scan the sticker from that batch.",
+        );
+        return;
+      }
+      if (selectedBatchIds.includes(batch.id)) {
+        Alert.alert("Already scanned", "This batch is already stored on this mix.");
+        return;
+      }
+      await storeBatches([...selectedBatchIds, batch.id]);
+      showQrScanned(producedBatchStoredId(batch));
+    } catch (err) {
+      Alert.alert("Batch QR", err instanceof Error ? err.message : "Could not read the QR.");
+    } finally {
+      setScanningBatch(false);
+    }
   }
 
   async function handlePhoto(kind: PhotoKind) {
@@ -419,6 +471,7 @@ export default function MixingEntryScreen({ navigation, route }) {
   return (
     <ScreenShell>
       <ScreenHeader title="Mixing entry" onBack={() => navigation.goBack()} />
+      <QrScannedNotice code={qrNotice} />
       <KeyboardSafeScroll
         ref={scrollRef}
         style={styles.container}
@@ -501,19 +554,61 @@ export default function MixingEntryScreen({ navigation, route }) {
         </View>
 
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Pyrolysis batches *</Text>
+          <Text style={styles.sectionTitle}>Produced batches *</Text>
           <Text style={styles.sectionHint}>
-            Completed batches from producers in your network. Once a batch is
-            mixed, it can’t be selected again.
+            Scan the QR on each batch. The ID is stored here, then you mix those batches.
+            Scan as many as you need. A batch that is already mixed cannot be scanned again.
           </Text>
-          <FormMultiSelectDropdown
-            label="Link batches"
-            values={selectedBatchIds}
-            options={batchOptions}
-            onChange={handleBatchSelection}
-            emptyText="No completed pyrolysis batches available yet."
-            enabled={isEditable}
-          />
+          {selectedBatchIds.length === 0 ? (
+            <Text style={styles.metaLine}>No batch IDs stored yet.</Text>
+          ) : (
+            selectedBatchIds.map((batchId) => {
+              const batch = pyrolysisBatches.find((item) => item.id === batchId);
+              const link = entry.pyrolysisLinks.find(
+                (item) => item.pyrolysisBatchServerId === batchId,
+              );
+              const storedId = batch
+                ? producedBatchStoredId(batch)
+                : link?.batchNumber || link?.kontikkiCode || batchId;
+              return (
+                <View key={batchId} style={styles.batchRow}>
+                  <View style={styles.batchCopy}>
+                    <Text style={styles.batchId} selectable>
+                      {storedId}
+                    </Text>
+                    <Text style={styles.metaLine}>
+                      {[
+                        batch?.protocol === "rainbow" || link?.protocol === "rainbow"
+                          ? "Rainbow"
+                          : null,
+                        link?.kontikkiCode || batch?.kontikki_code,
+                        link?.producerName || batch?.producer_name,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                  {isEditable ? (
+                    <Pressable
+                      style={styles.removeBatch}
+                      onPress={() =>
+                        void storeBatches(selectedBatchIds.filter((id) => id !== batchId))
+                      }
+                    >
+                      <Text style={styles.removeBatchText}>Remove</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              );
+            })
+          )}
+          {isEditable ? (
+            <PrimaryButton
+              title={scanningBatch ? "Scanning…" : "Scan batch QR"}
+              loading={scanningBatch}
+              onPress={() => void handleScanBatch()}
+            />
+          ) : null}
         </View>
 
         {pyrolysisBatches.some(
@@ -715,8 +810,30 @@ const styles = StyleSheet.create({
   },
   sectionHint: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.textSecondary,
+  },
+  batchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+  },
+  batchCopy: { flex: 1, gap: spacing.xs },
+  batchId: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body,
+    color: colors.text,
+  },
+  removeBatch: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  removeBatchText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.body,
+    color: colors.error,
   },
   metaLine: {
     fontFamily: fonts.regular,

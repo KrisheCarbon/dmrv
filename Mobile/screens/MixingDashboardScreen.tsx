@@ -245,7 +245,7 @@ export default function MixingDashboardScreen({ navigation }) {
                 <Text style={styles.emptyTitle}>No mixing entries yet</Text>
                 <Text style={styles.emptyText}>
                   {canEnter
-                    ? "Tap + to start a new mixing record and link pyrolysis batches."
+                    ? "Tap + to start a mix. Scan each batch QR and the ID is stored."
                     : "Mixing entries from your cluster show here. Supervisors can view them, and do not start new ones."}
                 </Text>
               </View>

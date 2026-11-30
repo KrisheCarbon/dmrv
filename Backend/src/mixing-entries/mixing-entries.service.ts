@@ -126,6 +126,8 @@ function availableBatchSelect(sessions: string): string {
   return `
     id,
     batch_number,
+    generated_batch_code,
+    sample_qr_code,
     kontikki_id,
     kontikki_code,
     yield_percent,
@@ -231,7 +233,7 @@ export class MixingEntriesService {
     let query = this.db
       .from(RAINBOW_MIX.batches)
       .select(
-        `${availableBatchSelect(RAINBOW_MIX.sessions)}, production_batch_id, generated_batch_code`,
+        `${availableBatchSelect(RAINBOW_MIX.sessions)}, production_batch_id`,
       )
       .eq('submission_status', 'submitted')
       .in('kontikki_id', Array.from(allowedKontikkiIds));
@@ -873,6 +875,8 @@ export class MixingEntriesService {
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       production_batch_id: (row.production_batch_id as string) ?? null,
       production_batch_code: (row.generated_batch_code as string) ?? null,
+      sample_qr_code: (row.sample_qr_code as string) ?? null,
+      generated_batch_code: (row.generated_batch_code as string) ?? null,
       protocol,
     };
   }

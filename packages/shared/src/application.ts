@@ -99,6 +99,9 @@ export interface AvailableApplicationPyrolysisBatch {
   producer_name?: string | null;
   session_completed_at?: string | null;
   yield_percent?: number | null;
+  /** Sticker scanned during production. Application stores the batch by this value. */
+  sample_qr_code?: string | null;
+  generated_batch_code?: string | null;
 }
 
 export interface CreateApplicationEntryPayload {

@@ -59,8 +59,8 @@ function EntryCard({
     entry.bagLinks.length > 0
       ? `${entry.bagLinks.length} bag(s) · ${deliveredKg.toFixed(1)} kg`
       : entry.pyrolysisLinks.length === 0
-        ? "No bags scanned"
-        : `${entry.pyrolysisLinks.length} pyrolysis batch(es)`;
+        ? "No batch IDs stored"
+        : `${entry.pyrolysisLinks.length} batch ID${entry.pyrolysisLinks.length === 1 ? "" : "s"} stored`;
 
   const reviewLabel =
     entry.status === "draft"
