@@ -440,6 +440,8 @@ export {
   isKontikkiWorkflowSectionCompleted,
   isKontikkiWorkflowSectionUnlocked,
   kontikkiWorkflowProgress,
+  normalizeSampleQrCode,
+  isSamplePacketRecorded,
 } from "./pyrolysis";
 export {
   PRODUCER_REGISTRIES,
@@ -602,7 +604,11 @@ export {
 } from "./pyrolysisTemperature";
 export type { TemperatureCreditReading, TemperatureCreditFlag } from "./pyrolysisTemperature";
 export {
+  CAPTURE_PLACE_DECIMALS,
+  DHASH_HEIGHT,
+  DHASH_WIDTH,
   collectEvidenceSlots,
+  differenceHashFromLuma,
   findPhotoDuplicates,
 } from "./photoFingerprint";
 export type {
@@ -611,6 +617,12 @@ export type {
   EvidenceFingerprint,
   PhotoDuplicateMatch,
 } from "./photoFingerprint";
+export {
+  embedEvidence,
+  readEmbeddedEvidence,
+  readJpegGpsDecimal,
+} from "./evidenceBytes";
+export type { EmbeddedEvidence, EvidenceStampInput } from "./evidenceBytes";
 export {
   MIXING_MATERIAL_TYPES,
   MIXING_MATERIAL_LABELS,
@@ -647,6 +659,12 @@ export type {
   SubmitMixingEntryStatusPayload,
 } from "./mixingEntryStatus";
 export {
+  normalizeBagQrCode,
+  packedBagWeightKg,
+  isPackedBagComplete,
+} from "./packedBags";
+export type { PackedBagRecord, CreatePackedBagPayload } from "./packedBags";
+export {
   APPLICATION_MEDIA_TYPES,
   APPLICATION_FARM_EDGE_TOLERANCE_M,
   APPLICATION_PHOTO_NEAR_APPLIED_M,
@@ -663,6 +681,7 @@ export type {
   ApplicationMediaType,
   ApplicationEntrySubmissionStatus,
   ApplicationPyrolysisLinkRecord,
+  ApplicationBagLinkRecord,
   ApplicationEntryRecord,
   AvailableApplicationPyrolysisBatch,
   CreateApplicationEntryPayload,

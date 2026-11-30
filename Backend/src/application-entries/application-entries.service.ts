@@ -17,12 +17,14 @@ import {
   isDmrvViewer,
   checkApplicationPhoto,
   isApplicationEntryMediaKey,
+  normalizeBagQrCode,
   type ApplicationEntryMediaFlag,
   type ApplicationEntryRecord,
   type ApplicationEntryReviewStatus,
   type ApplicationEntryStatusRecord,
   type ApplicationFarmerOption,
   type ApplicationMediaType,
+  type ApplicationBagLinkRecord,
   type ApplicationPyrolysisLinkRecord,
   type AvailableApplicationPyrolysisBatch,
   type CreateApplicationEntryPayload,
@@ -50,6 +52,9 @@ const ENTRY_PORTAL_SELECT = `
   location_lng,
   location_address,
   comment,
+  buyer_name,
+  buyer_contact,
+  delivered_kg,
   media_type,
   media_url,
   media_metadata,
@@ -65,6 +70,15 @@ const ENTRY_PORTAL_SELECT = `
     kontikki_code,
     batch_number,
     producer_name
+  ),
+  application_bag_links (
+    packed_bag_id,
+    qr_code,
+    weight_kg,
+    production_batch_label,
+    pyrolysis_batch_id,
+    kontikki_code,
+    batch_number
   ),
   application_entry_status (
     id,
@@ -105,6 +119,9 @@ const ENTRY_SELECT = `
   location_lng,
   location_address,
   comment,
+  buyer_name,
+  buyer_contact,
+  delivered_kg,
   media_type,
   media_url,
   media_metadata,
@@ -116,6 +133,15 @@ const ENTRY_SELECT = `
     kontikki_code,
     batch_number,
     producer_name
+  ),
+  application_bag_links (
+    packed_bag_id,
+    qr_code,
+    weight_kg,
+    production_batch_label,
+    pyrolysis_batch_id,
+    kontikki_code,
+    batch_number
   ),
   application_entry_status (
     id,
@@ -266,14 +292,28 @@ export class ApplicationEntriesService {
     const field = await this.assertAppliedArea(user, payload);
 
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
-    await this.assertPyrolysisBatchesAllowed(payload.pyrolysis_batch_ids, allowedKontikkiIds);
-
-    const linkMeta = await this.fetchLinkMeta(payload.pyrolysis_batch_ids);
+    const bagCodes = [
+      ...new Set(
+        (payload.bag_qr_codes ?? [])
+          .map((code) => normalizeBagQrCode(code))
+          .filter((code): code is string => Boolean(code)),
+      ),
+    ];
+    const bags = bagCodes.length ? await this.loadPackedBags(bagCodes) : [];
+    const batchIds = bagCodes.length ? [] : (payload.pyrolysis_batch_ids ?? []);
+    if (!bagCodes.length) {
+      await this.assertPyrolysisBatchesAllowed(batchIds, allowedKontikkiIds);
+    }
+    const linkMeta = batchIds.length
+      ? await this.fetchLinkMeta(batchIds)
+      : new Map<string, { kontikki_code: string | null; batch_number: string | null; producer_name: string | null }>();
 
     const geojson = applicationBoundaryGeojson(field.applied);
     if (!geojson) {
       throw new BadRequestException('Draw the applied area inside the selected farm boundary.');
     }
+
+    const deliveredKg = bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0);
 
     const { data: entry, error: entryError } = await this.db
       .from('application_entries')
@@ -289,6 +329,9 @@ export class ApplicationEntriesService {
         location_lng: payload.location_lng ?? null,
         location_address: payload.location_address ?? null,
         comment: payload.comment ?? null,
+        buyer_name: payload.buyer_name?.trim() || null,
+        buyer_contact: payload.buyer_contact?.trim() || null,
+        delivered_kg: bags.length ? deliveredKg : null,
         media_type: payload.media_type,
         media_url: payload.media_url ?? null,
         media_metadata: payload.media_metadata ?? null,
@@ -301,7 +344,51 @@ export class ApplicationEntriesService {
       throw new BadRequestException(entryError?.message ?? 'Could not create application entry.');
     }
 
-    const linkRows = payload.pyrolysis_batch_ids.map((batchId) => {
+    if (bags.length) {
+      const bagRows = bags.map((bag) => ({
+        application_entry_id: entry.id,
+        packed_bag_id: bag.id,
+        qr_code: bag.qr_code,
+        weight_kg: bag.weight_kg,
+        production_batch_label: bag.production_batch_label,
+        pyrolysis_batch_id: bag.pyrolysis_batch_id,
+        kontikki_code: bag.kontikki_code,
+        batch_number: bag.batch_number,
+      }));
+      const { error: bagError } = await this.db.from('application_bag_links').insert(bagRows);
+      if (bagError) {
+        await this.db.from('application_entries').delete().eq('id', entry.id);
+        if (bagError.code === '23505') {
+          throw new BadRequestException('One of these bags is already on another delivery.');
+        }
+        throw new BadRequestException(bagError.message);
+      }
+
+      const csiIds = await this.csiBatchIds(
+        bags.map((bag) => bag.pyrolysis_batch_id).filter((id): id is string => Boolean(id)),
+      );
+      if (csiIds.length) {
+        const csiMeta = await this.fetchLinkMeta(csiIds);
+        const { error: csiError } = await this.db.from('application_pyrolysis_links').insert(
+          csiIds.map((batchId) => {
+            const meta = csiMeta.get(batchId);
+            return {
+              application_entry_id: entry.id,
+              pyrolysis_batch_id: batchId,
+              kontikki_code: meta?.kontikki_code ?? null,
+              batch_number: meta?.batch_number ?? null,
+              producer_name: meta?.producer_name ?? null,
+            };
+          }),
+        );
+        if (csiError) {
+          await this.db.from('application_entries').delete().eq('id', entry.id);
+          throw new BadRequestException(csiError.message);
+        }
+      }
+    }
+
+    const linkRows = batchIds.map((batchId) => {
       const meta = linkMeta.get(batchId);
       return {
         application_entry_id: entry.id,
@@ -312,13 +399,15 @@ export class ApplicationEntriesService {
       };
     });
 
-    const { error: linkError } = await this.db
-      .from('application_pyrolysis_links')
-      .insert(linkRows);
+    if (linkRows.length) {
+      const { error: linkError } = await this.db
+        .from('application_pyrolysis_links')
+        .insert(linkRows);
 
-    if (linkError) {
-      await this.db.from('application_entries').delete().eq('id', entry.id);
-      throw new BadRequestException(linkError.message);
+      if (linkError) {
+        await this.db.from('application_entries').delete().eq('id', entry.id);
+        throw new BadRequestException(linkError.message);
+      }
     }
 
     const { error: statusError } = await this.db.from('application_entry_status').insert({
@@ -500,9 +589,68 @@ export class ApplicationEntriesService {
       throw new BadRequestException('Application media is required.');
     }
 
-    if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('At least one pyrolysis batch must be linked.');
+    const bagCodes = (payload.bag_qr_codes ?? [])
+      .map((code) => normalizeBagQrCode(code))
+      .filter(Boolean);
+    if (bagCodes.length) {
+      if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
+        throw new BadRequestException('Enter the buyer name and contact.');
+      }
+      return;
     }
+
+    if (!payload.pyrolysis_batch_ids?.length) {
+      throw new BadRequestException('Scan at least one packed bag.');
+    }
+  }
+
+  private async loadPackedBags(codes: string[]) {
+    const bags = [];
+    for (const code of codes) {
+      if (code.includes('%') || code.includes('_')) {
+        throw new BadRequestException('This bag QR cannot be looked up.');
+      }
+      const { data, error } = await this.db
+        .from('packed_biochar_bags')
+        .select('*')
+        .ilike('qr_code', code)
+        .limit(1);
+      if (error) throw new BadRequestException(error.message);
+      const row = data?.[0] as Record<string, unknown> | undefined;
+      if (!row) {
+        throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
+      }
+      const { data: used, error: usedError } = await this.db
+        .from('application_bag_links')
+        .select('qr_code')
+        .ilike('qr_code', code)
+        .limit(1);
+      if (usedError) throw new BadRequestException(usedError.message);
+      if (used?.length) {
+        throw new BadRequestException(`Bag ${code} is already on another delivery.`);
+      }
+      bags.push({
+        id: String(row.id),
+        qr_code: String(row.qr_code),
+        weight_kg: Number(row.weight_kg),
+        production_batch_label: (row.production_batch_label as string) ?? null,
+        pyrolysis_batch_id: (row.pyrolysis_batch_id as string) ?? null,
+        kontikki_code: (row.kontikki_code as string) ?? null,
+        batch_number: (row.batch_number as string) ?? null,
+      });
+    }
+    return bags;
+  }
+
+  private async csiBatchIds(ids: string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return [];
+    const { data, error } = await this.db
+      .from('csi_pyrolysis_batches')
+      .select('id')
+      .in('id', unique);
+    if (error) throw new BadRequestException(error.message);
+    return (data ?? []).map((row) => String((row as { id: string }).id));
   }
 
   private async getAllowedKontikkiIds(user: AuthenticatedUser): Promise<Set<string>> {
@@ -589,6 +737,7 @@ export class ApplicationEntriesService {
 
   private mapEntryRow(row: Record<string, unknown>): ApplicationEntryRecord {
     const links = (row.application_pyrolysis_links ?? []) as Array<Record<string, unknown>>;
+    const bagLinks = (row.application_bag_links ?? []) as Array<Record<string, unknown>>;
     const entryStatus = this.mapEntryStatus(row);
 
     return {
@@ -606,6 +755,9 @@ export class ApplicationEntriesService {
         row.application_boundary_geojson as string | Record<string, unknown> | null,
       ),
       comment: (row.comment as string) ?? null,
+      buyer_name: (row.buyer_name as string) ?? null,
+      buyer_contact: (row.buyer_contact as string) ?? null,
+      delivered_kg: row.delivered_kg == null ? null : Number(row.delivered_kg),
       media_type: row.media_type as ApplicationMediaType,
       media_url: (row.media_url as string) ?? null,
       media_metadata:
@@ -618,6 +770,17 @@ export class ApplicationEntriesService {
           kontikki_code: (link.kontikki_code as string) ?? null,
           batch_number: (link.batch_number as string) ?? null,
           producer_name: (link.producer_name as string) ?? null,
+        }),
+      ),
+      bag_links: bagLinks.map(
+        (link): ApplicationBagLinkRecord => ({
+          packed_bag_id: String(link.packed_bag_id),
+          qr_code: String(link.qr_code),
+          weight_kg: Number(link.weight_kg),
+          production_batch_label: (link.production_batch_label as string) ?? null,
+          pyrolysis_batch_id: (link.pyrolysis_batch_id as string) ?? null,
+          kontikki_code: (link.kontikki_code as string) ?? null,
+          batch_number: (link.batch_number as string) ?? null,
         }),
       ),
       created_at: row.created_at as string | undefined,

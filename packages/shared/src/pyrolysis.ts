@@ -117,6 +117,22 @@ export interface PyrolysisKontikkiData {
   sample_photo_url?: string | null;
   sample_photo_metadata?: FieldPhotoMetadata | null;
   sample_saved_at?: string | null;
+  /**
+   * Value read from the QR stuck on the sample packet.
+   * It is the sample ID. The operator cannot type it.
+   */
+  sample_qr_code?: string | null;
+  sample_qr_photo_local_uri?: string | null;
+  sample_qr_photo_url?: string | null;
+  sample_qr_photo_metadata?: FieldPhotoMetadata | null;
+  /** The QR and the whole sample packet in one photo. */
+  sample_packet_photo_local_uri?: string | null;
+  sample_packet_photo_url?: string | null;
+  sample_packet_photo_metadata?: FieldPhotoMetadata | null;
+  /** The packet being placed in the drum where the batch samples are kept. */
+  sample_drum_photo_local_uri?: string | null;
+  sample_drum_photo_url?: string | null;
+  sample_drum_photo_metadata?: FieldPhotoMetadata | null;
   /** Rainbow collect-sample: three spots from this kiln run. */
   sample_spots?: Array<{
     spot: number;
@@ -225,6 +241,32 @@ export interface PyrolysisKontikkiWorkflowFlags {
   moistureCompleted: boolean;
   pyrolysisCompleted: boolean;
   sampleCompleted: boolean;
+}
+
+/** The sticker value, or null when the scan is empty or longer than a sample ID. */
+export function normalizeSampleQrCode(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const code = value.replace(/\s+/g, " ").trim();
+  if (!code || code.length > 200) return null;
+  return code;
+}
+
+/** QR scan, the packet photo, and the drum photo. All three are required. */
+export function isSamplePacketRecorded(data: {
+  sample_qr_code?: string | null;
+  sample_qr_photo_local_uri?: string | null;
+  sample_qr_photo_url?: string | null;
+  sample_packet_photo_local_uri?: string | null;
+  sample_packet_photo_url?: string | null;
+  sample_drum_photo_local_uri?: string | null;
+  sample_drum_photo_url?: string | null;
+}): boolean {
+  return (
+    Boolean(normalizeSampleQrCode(data.sample_qr_code)) &&
+    Boolean(data.sample_qr_photo_local_uri || data.sample_qr_photo_url) &&
+    Boolean(data.sample_packet_photo_local_uri || data.sample_packet_photo_url) &&
+    Boolean(data.sample_drum_photo_local_uri || data.sample_drum_photo_url)
+  );
 }
 
 export function emptyMoistureReadings(): MoistureReading[] {

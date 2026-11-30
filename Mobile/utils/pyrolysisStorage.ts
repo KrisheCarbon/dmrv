@@ -9,6 +9,9 @@ export type PyrolysisPhotoKind =
   | "moisture"
   | "stage"
   | "sample"
+  | "sample_qr"
+  | "sample_packet"
+  | "sample_drum"
   | "sample_spot"
   | "sample_pile"
   | "sample_bag"
@@ -36,6 +39,9 @@ export function buildPyrolysisPhotoPath(
     return `${base}/stages/${stage}.${ext}`;
   }
   if (kind === "sample") return `${base}/sample.${ext}`;
+  if (kind === "sample_qr") return `${base}/sample/qr.${ext}`;
+  if (kind === "sample_packet") return `${base}/sample/packet.${ext}`;
+  if (kind === "sample_drum") return `${base}/sample/drum.${ext}`;
   if (kind === "sample_spot") {
     const index = options?.index ?? 1;
     return `${base}/sample/spot-${index}.${ext}`;

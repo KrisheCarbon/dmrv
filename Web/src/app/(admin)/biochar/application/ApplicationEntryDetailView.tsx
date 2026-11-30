@@ -174,6 +174,39 @@ export default function ApplicationEntryDetailView({
 
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="border-b border-neutral-100 pb-3 text-sm font-semibold text-neutral-950">
+          Delivery
+        </h3>
+        <dl className="mt-1">
+          <DetailRow label="Buyer">{data.buyer_name || "—"}</DetailRow>
+          <DetailRow label="Contact">{data.buyer_contact || "—"}</DetailRow>
+          <DetailRow label="Delivered">
+            {data.delivered_kg != null ? `${data.delivered_kg} kg` : "—"}
+          </DetailRow>
+        </dl>
+        {(data.bag_links ?? []).length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">No packed bags scanned.</p>
+        ) : (
+          <div className="mt-3 divide-y divide-neutral-100">
+            {(data.bag_links ?? []).map((link) => (
+              <div key={link.packed_bag_id} className="py-2.5">
+                <p className="text-base font-medium text-neutral-950">{link.qr_code}</p>
+                <p className="mt-0.5 text-sm text-neutral-500">
+                  {[
+                    `${link.weight_kg} kg`,
+                    link.production_batch_label,
+                    link.batch_number,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
+        <h3 className="border-b border-neutral-100 pb-3 text-sm font-semibold text-neutral-950">
           Biochar batches
         </h3>
         {data.pyrolysis_links.length === 0 ? (

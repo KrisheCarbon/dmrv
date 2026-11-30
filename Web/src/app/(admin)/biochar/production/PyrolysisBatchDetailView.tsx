@@ -31,6 +31,36 @@ import {
 
 const CSI_ONLY_SECTIONS = new Set(["moisture", "initial", "middle", "final", "quenching"]);
 
+function SampleEvidence({
+  id,
+  title,
+  caption,
+  path,
+  label,
+  size,
+}: {
+  id: string;
+  title: string;
+  caption: string;
+  path?: string | null;
+  label: string;
+  size: "drawer" | "page";
+}) {
+  return (
+    <div id={id} className="mt-3">
+      <p className="text-sm font-medium text-neutral-900">{title}</p>
+      <p className="mt-0.5 text-xs text-neutral-500">{caption}</p>
+      {path ? (
+        <div className="mt-2 max-w-sm">
+          <PyrolysisPhotoThumb size={size} path={path} label={label} />
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-neutral-900">Not uploaded.</p>
+      )}
+    </div>
+  );
+}
+
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1 border-b border-neutral-100 py-2.5 last:border-b-0 sm:grid-cols-[160px_1fr] sm:gap-4">
@@ -241,9 +271,12 @@ export default function PyrolysisBatchDetailView({
               <div className="mt-3">
                 <dl>
                   <DetailRow label="Sample ID">
-                    {data.sample_id?.trim() || workflow.sample_id?.trim() || "—"}
+                    {data.sample_qr_code?.trim() ||
+                      data.sample_id?.trim() ||
+                      workflow.sample_id?.trim() ||
+                      "—"}
                   </DetailRow>
-                  {data.protocol === "rainbow" ? (
+                  {data.sample_bag_code?.trim() || data.sample_bag_not_used ? (
                     <DetailRow label="Bag code">
                       {data.sample_bag_not_used
                         ? "No sample bag for this run"
@@ -251,43 +284,65 @@ export default function PyrolysisBatchDetailView({
                     </DetailRow>
                   ) : null}
                 </dl>
-                <div id="production-photo-sample" className="mt-3">
-                  <p className="text-sm font-medium text-neutral-900">Sample photo</p>
-                  <p className="mt-0.5 text-xs text-neutral-500">
-                    {data.sample_photo_metadata?.captured_at
-                      ? `Taken ${formatDateTime(data.sample_photo_metadata.captured_at)}`
-                      : "Photo of the biochar sample from this run."}
-                  </p>
-                  {data.sample_photo_url ? (
-                    <div className="mt-2 max-w-sm">
-                      <PyrolysisPhotoThumb
-                        size={photoLayout}
-                        path={data.sample_photo_url}
-                        label="Sample photo"
-                      />
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-sm text-neutral-900">Not uploaded.</p>
-                  )}
-                </div>
-                {data.protocol === "rainbow" && !data.sample_bag_not_used ? (
-                  <div id="production-photo-sample-bag" className="mt-3">
-                    <p className="text-sm font-medium text-neutral-900">Bag photo</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">
-                      Photograph of the original sample bag.
-                    </p>
-                    {data.sample_bag_photo_url ? (
-                      <div className="mt-2 max-w-sm">
-                        <PyrolysisPhotoThumb
-                          size={photoLayout}
-                          path={data.sample_bag_photo_url}
-                          label="Bag photo"
-                        />
-                      </div>
-                    ) : (
-                      <p className="mt-2 text-sm text-neutral-900">Not uploaded.</p>
-                    )}
-                  </div>
+                <SampleEvidence
+                  id="production-photo-sample-qr"
+                  title="QR on the packet"
+                  caption={
+                    data.sample_qr_photo_metadata?.captured_at
+                      ? `Taken ${formatDateTime(data.sample_qr_photo_metadata.captured_at)}`
+                      : "The QR stuck on the sample packet. The code is the sample ID."
+                  }
+                  path={data.sample_qr_photo_url}
+                  label="QR on the packet"
+                  size={photoLayout}
+                />
+                <SampleEvidence
+                  id="production-photo-sample-packet"
+                  title="QR and sample packet"
+                  caption={
+                    data.sample_packet_photo_metadata?.captured_at
+                      ? `Taken ${formatDateTime(data.sample_packet_photo_metadata.captured_at)}`
+                      : "The QR and the whole sample packet."
+                  }
+                  path={data.sample_packet_photo_url}
+                  label="QR and sample packet"
+                  size={photoLayout}
+                />
+                <SampleEvidence
+                  id="production-photo-sample-drum"
+                  title="Packet in the drum"
+                  caption={
+                    data.sample_drum_photo_metadata?.captured_at
+                      ? `Taken ${formatDateTime(data.sample_drum_photo_metadata.captured_at)}`
+                      : "The packet going into the drum where the samples are kept."
+                  }
+                  path={data.sample_drum_photo_url}
+                  label="Packet in the drum"
+                  size={photoLayout}
+                />
+                {data.sample_photo_url && !data.sample_qr_photo_url ? (
+                  <SampleEvidence
+                    id="production-photo-sample"
+                    title="Sample photo"
+                    caption={
+                      data.sample_photo_metadata?.captured_at
+                        ? `Taken ${formatDateTime(data.sample_photo_metadata.captured_at)}`
+                        : "Earlier sample photo from this run."
+                    }
+                    path={data.sample_photo_url}
+                    label="Sample photo"
+                    size={photoLayout}
+                  />
+                ) : null}
+                {data.sample_bag_photo_url ? (
+                  <SampleEvidence
+                    id="production-photo-sample-bag"
+                    title="Bag photo"
+                    caption="Photograph of the original sample bag."
+                    path={data.sample_bag_photo_url}
+                    label="Bag photo"
+                    size={photoLayout}
+                  />
                 ) : null}
               </div>
             ) : null}

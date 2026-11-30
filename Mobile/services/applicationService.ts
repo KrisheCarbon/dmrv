@@ -7,6 +7,7 @@ import {
   type CreateApplicationEntryPayload,
   type FieldPhotoMetadata,
   type GeoPoint,
+  normalizeBagQrCode,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
 import { serverUploadedAt, stampUploadedAt } from "../database/uploadStamp";
@@ -14,6 +15,7 @@ import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
   applicationEntryToRow,
   applicationPyrolysisLinkToRow,
+  rowToApplicationBagLink,
   rowToApplicationEntry,
   rowToApplicationPyrolysisLink,
   rowToPyrolysisBatch,
@@ -23,7 +25,9 @@ import {
 import { backendFetch, fetchMobileNetworkOverview } from "./backendApi";
 import { directoryKontikkiIds } from "./phoneDirectory";
 import { uploadApplicationEntryMedia } from "../utils/applicationMediaUpload";
+import { getPackedBag, syncPackedBag } from "./packingService";
 import { getCurrentIST } from "./trustedtime";
+import type { PackedBiocharBag } from "../database/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const LOCAL_SYNC_STATUS = "local";
@@ -53,6 +57,8 @@ export type ApplicationEntryView = {
   locationLng: number | null;
   locationAddress: string | null;
   comment: string | null;
+  buyerName: string | null;
+  buyerContact: string | null;
   mediaType: ApplicationMediaType | null;
   mediaLocalUri: string | null;
   mediaUrl: string | null;
@@ -62,8 +68,20 @@ export type ApplicationEntryView = {
   reviewStatus: string | null;
   reviewerNotes: string | null;
   pyrolysisLinks: ApplicationPyrolysisLinkView[];
+  bagLinks: ApplicationBagLinkView[];
   createdAt: number;
   updatedAt: number;
+};
+
+export type ApplicationBagLinkView = {
+  id: string;
+  packedBagLocalId: string | null;
+  qrCode: string;
+  weightKg: number | null;
+  productionBatchLabel: string | null;
+  pyrolysisBatchServerId: string | null;
+  kontikkiCode: string | null;
+  batchNumber: string | null;
 };
 
 export type SelectablePyrolysisBatch = AvailableApplicationPyrolysisBatch & {
@@ -129,10 +147,20 @@ export async function getApplicationEntryLinks(entryId: string) {
   return rows.map(rowToApplicationPyrolysisLink);
 }
 
+export async function getApplicationBagLinks(entryId: string) {
+  const db = await getDb();
+  const rows = await db.getAllAsync<any>(
+    "SELECT * FROM application_bag_links WHERE application_entry_id = ?",
+    [entryId],
+  );
+  return rows.map(rowToApplicationBagLink);
+}
+
 export async function toApplicationEntryView(
   entry: ApplicationEntry,
 ): Promise<ApplicationEntryView> {
   const links = await getApplicationEntryLinks(entry.id);
+  const bags = await getApplicationBagLinks(entry.id);
 
   return {
     id: entry.id,
@@ -149,6 +177,8 @@ export async function toApplicationEntryView(
     locationLng: entry.locationLng,
     locationAddress: entry.locationAddress,
     comment: entry.comment,
+    buyerName: entry.buyerName,
+    buyerContact: entry.buyerContact,
     mediaType: entry.mediaType as ApplicationMediaType | null,
     mediaLocalUri: entry.mediaLocalUri,
     mediaUrl: entry.mediaUrl,
@@ -165,6 +195,16 @@ export async function toApplicationEntryView(
       batchNumber: link.batchNumber,
       producerName: link.producerName,
     })),
+    bagLinks: bags.map((link) => ({
+      id: link.id,
+      packedBagLocalId: link.packedBagLocalId,
+      qrCode: link.qrCode,
+      weightKg: link.weightKg,
+      productionBatchLabel: link.productionBatchLabel,
+      pyrolysisBatchServerId: link.pyrolysisBatchServerId,
+      kontikkiCode: link.kontikkiCode,
+      batchNumber: link.batchNumber,
+    })),
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   };
@@ -180,7 +220,10 @@ export function applicationDraftHasContent(entry: ApplicationEntryView): boolean
       entry.comment?.trim() ||
       entry.mediaLocalUri ||
       entry.mediaUrl ||
-      entry.pyrolysisLinks.length > 0,
+      entry.pyrolysisLinks.length > 0 ||
+      entry.bagLinks.length > 0 ||
+      entry.buyerName?.trim() ||
+      entry.buyerContact?.trim(),
   );
 }
 
@@ -189,9 +232,11 @@ export function applicationDraftSubtitle(entry: ApplicationEntryView): string {
     entry.farmName?.trim() || "Farmer not chosen",
     entry.fieldCode,
     entry.applicationBoundary.length >= 3 ? "Area drawn" : null,
-    entry.pyrolysisLinks.length > 0
-      ? `${entry.pyrolysisLinks.length} pyrolysis batch${entry.pyrolysisLinks.length === 1 ? "" : "es"}`
-      : null,
+    entry.bagLinks.length > 0
+      ? `${entry.bagLinks.length} bag${entry.bagLinks.length === 1 ? "" : "s"}`
+      : entry.pyrolysisLinks.length > 0
+        ? `${entry.pyrolysisLinks.length} pyrolysis batch${entry.pyrolysisLinks.length === 1 ? "" : "es"}`
+        : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -257,6 +302,8 @@ export async function createApplicationEntryLocal(operatorId: string): Promise<s
     locationLng: null,
     locationAddress: null,
     comment: null,
+    buyerName: null,
+    buyerContact: null,
     mediaType: null,
     mediaLocalUri: null,
     mediaUrl: null,
@@ -303,6 +350,8 @@ export type ApplicationEntryUpdate = {
   locationLng?: number | null;
   locationAddress?: string | null;
   comment?: string | null;
+  buyerName?: string | null;
+  buyerContact?: string | null;
   mediaType?: ApplicationMediaType | null;
   mediaLocalUri?: string | null;
   mediaUrl?: string | null;
@@ -329,6 +378,8 @@ export async function updateApplicationEntryLocal(
   if (patch.locationLng !== undefined) columns.location_lng = patch.locationLng;
   if (patch.locationAddress !== undefined) columns.location_address = patch.locationAddress;
   if (patch.comment !== undefined) columns.comment = patch.comment;
+  if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
+  if (patch.buyerContact !== undefined) columns.buyer_contact = patch.buyerContact;
   if (patch.mediaType !== undefined) columns.media_type = patch.mediaType;
   if (patch.mediaLocalUri !== undefined) columns.media_local_uri = patch.mediaLocalUri;
   if (patch.mediaUrl !== undefined) columns.media_url = patch.mediaUrl;
@@ -377,6 +428,59 @@ export async function setApplicationPyrolysisLinks(
   });
 }
 
+export async function setApplicationBagLinks(entryId: string, bags: PackedBiocharBag[]) {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM application_bag_links WHERE application_entry_id = ?", [
+      entryId,
+    ]);
+    for (const bag of bags) {
+      const { sql, args } = buildInsert("application_bag_links", {
+        id: generateId(),
+        application_entry_id: entryId,
+        packed_bag_local_id: bag.id,
+        packed_bag_server_id: bag.serverId,
+        qr_code: bag.qrCode,
+        weight_kg: bag.weightKg,
+        production_batch_label: bag.productionBatchLabel,
+        pyrolysis_batch_server_id: bag.pyrolysisBatchServerId,
+        kontikki_code: bag.kontikkiCode,
+        batch_number: bag.batchNumber,
+      });
+      await db.runAsync(sql, args);
+    }
+    await db.runAsync("UPDATE application_entries SET updated_at = ? WHERE id = ?", [
+      Date.now(),
+      entryId,
+    ]);
+  });
+}
+
+export async function removeApplicationBagLink(entryId: string, qrCode: string) {
+  const db = await getDb();
+  await db.runAsync(
+    "DELETE FROM application_bag_links WHERE application_entry_id = ? AND qr_code = ?",
+    [entryId, qrCode],
+  );
+  await db.runAsync("UPDATE application_entries SET updated_at = ? WHERE id = ?", [
+    Date.now(),
+    entryId,
+  ]);
+}
+
+export async function bagAlreadyDelivered(qr: string, exceptEntryId: string): Promise<boolean> {
+  const normalized = normalizeBagQrCode(qr);
+  if (!normalized) return false;
+  const db = await getDb();
+  const rows = await db.getAllAsync<any>(
+    "SELECT application_entry_id, qr_code FROM application_bag_links",
+  );
+  return rows.some(
+    (row) =>
+      normalizeBagQrCode(row.qr_code) === normalized && row.application_entry_id !== exceptEntryId,
+  );
+}
+
 export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   const errors: string[] = [];
 
@@ -385,8 +489,14 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   if (view.applicationBoundary.length < 3) {
     errors.push("Draw where the biochar was applied on the farm.");
   }
-  if (view.pyrolysisLinks.length === 0) {
-    errors.push("Link at least one pyrolysis batch.");
+  if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
+    errors.push("Scan at least one packed bag.");
+  }
+  if (view.bagLinks.length > 0 && !view.buyerName?.trim()) {
+    errors.push("Enter the buyer name.");
+  }
+  if (view.bagLinks.length > 0 && !view.buyerContact?.trim()) {
+    errors.push("Enter the buyer contact.");
   }
   if (!view.mediaLocalUri || !view.mediaType) {
     errors.push("Capture a photo or video.");
@@ -505,8 +615,19 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     throw new Error("Media type is required before sync.");
   }
 
-  if (view.pyrolysisLinks.length === 0) {
-    throw new Error("At least one pyrolysis batch must be linked before sync.");
+  for (const link of view.bagLinks) {
+    if (!link.packedBagLocalId) continue;
+    const packed = await getPackedBag(link.packedBagLocalId);
+    if (packed && packed.status !== "submitted" && !packed.serverId) {
+      throw new Error(`Save packed bag ${link.qrCode} before this delivery.`);
+    }
+    if (packed && !packed.serverId) {
+      await syncPackedBag(packed);
+    }
+  }
+
+  if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
+    throw new Error("Scan at least one packed bag before sync.");
   }
 
   const uploadedMedia = await uploadApplicationEntryMedia(entry.id, {
@@ -526,10 +647,21 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     location_lng: view.locationLng,
     location_address: view.locationAddress,
     comment: view.comment,
+    buyer_name: view.buyerName,
+    buyer_contact: view.buyerContact,
+    bag_qr_codes: view.bagLinks.map((link) => link.qrCode),
     media_type: view.mediaType,
     media_url: uploadedMedia.media_url,
     media_metadata: view.mediaMetadata,
-    pyrolysis_batch_ids: view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    pyrolysis_batch_ids: view.bagLinks.length
+      ? [
+          ...new Set(
+            view.bagLinks
+              .map((link) => link.pyrolysisBatchServerId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ]
+      : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
   };
 
   const created = await backendFetch<ApplicationEntryRecord>("/application-entries", {

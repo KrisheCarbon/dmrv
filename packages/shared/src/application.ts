@@ -31,6 +31,17 @@ export interface ApplicationPyrolysisLinkRecord {
   producer_name?: string | null;
 }
 
+/** One packed bag scanned onto a delivery. The weight is this bag, not the whole kiln run. */
+export interface ApplicationBagLinkRecord {
+  packed_bag_id: string;
+  qr_code: string;
+  weight_kg: number;
+  production_batch_label?: string | null;
+  pyrolysis_batch_id?: string | null;
+  kontikki_code?: string | null;
+  batch_number?: string | null;
+}
+
 /** One mapped plot on an onboarded farmer. */
 export interface ApplicationFarmFieldOption {
   id: string;
@@ -65,12 +76,16 @@ export interface ApplicationEntryRecord {
   photo_inside_farm?: boolean | null;
   photo_distance_from_applied_m?: number | null;
   comment?: string | null;
+  buyer_name?: string | null;
+  buyer_contact?: string | null;
+  delivered_kg?: number | null;
   media_type: ApplicationMediaType;
   media_url?: string | null;
   media_metadata?: FieldPhotoMetadata | null;
   status: ApplicationEntrySubmissionStatus;
   entry_status?: ApplicationEntryStatusRecord | null;
   pyrolysis_links: ApplicationPyrolysisLinkRecord[];
+  bag_links?: ApplicationBagLinkRecord[];
   created_at?: string;
   updated_at?: string;
 }
@@ -100,7 +115,10 @@ export interface CreateApplicationEntryPayload {
   media_type: ApplicationMediaType;
   media_url?: string | null;
   media_metadata?: FieldPhotoMetadata | null;
-  pyrolysis_batch_ids: string[];
+  pyrolysis_batch_ids?: string[];
+  bag_qr_codes?: string[];
+  buyer_name?: string | null;
+  buyer_contact?: string | null;
 }
 
 export function applicationMediaTypeLabel(type: ApplicationMediaType | string): string {

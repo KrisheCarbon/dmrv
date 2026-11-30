@@ -923,6 +923,16 @@ export interface PyrolysisBatch {
   samplePhotoUrl: string | null;
   samplePhotoMetadataJson: string | null;
   sampleSavedAt: string | null;
+  sampleQrCode: string | null;
+  sampleQrPhotoLocalUri: string | null;
+  sampleQrPhotoUrl: string | null;
+  sampleQrPhotoMetadataJson: string | null;
+  samplePacketPhotoLocalUri: string | null;
+  samplePacketPhotoUrl: string | null;
+  samplePacketPhotoMetadataJson: string | null;
+  sampleDrumPhotoLocalUri: string | null;
+  sampleDrumPhotoUrl: string | null;
+  sampleDrumPhotoMetadataJson: string | null;
   sampleCompleted: boolean;
   reviewStatus: string | null;
   reviewerNotes: string | null;
@@ -1012,6 +1022,16 @@ interface PyrolysisBatchRowRaw {
   sample_photo_url: string | null;
   sample_photo_metadata_json: string | null;
   sample_saved_at: string | null;
+  sample_qr_code: string | null;
+  sample_qr_photo_local_uri: string | null;
+  sample_qr_photo_url: string | null;
+  sample_qr_photo_metadata_json: string | null;
+  sample_packet_photo_local_uri: string | null;
+  sample_packet_photo_url: string | null;
+  sample_packet_photo_metadata_json: string | null;
+  sample_drum_photo_local_uri: string | null;
+  sample_drum_photo_url: string | null;
+  sample_drum_photo_metadata_json: string | null;
   sample_completed: number;
   review_status: string | null;
   reviewer_notes: string | null;
@@ -1102,6 +1122,16 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     samplePhotoUrl: row.sample_photo_url,
     samplePhotoMetadataJson: row.sample_photo_metadata_json,
     sampleSavedAt: row.sample_saved_at,
+    sampleQrCode: row.sample_qr_code,
+    sampleQrPhotoLocalUri: row.sample_qr_photo_local_uri,
+    sampleQrPhotoUrl: row.sample_qr_photo_url,
+    sampleQrPhotoMetadataJson: row.sample_qr_photo_metadata_json,
+    samplePacketPhotoLocalUri: row.sample_packet_photo_local_uri,
+    samplePacketPhotoUrl: row.sample_packet_photo_url,
+    samplePacketPhotoMetadataJson: row.sample_packet_photo_metadata_json,
+    sampleDrumPhotoLocalUri: row.sample_drum_photo_local_uri,
+    sampleDrumPhotoUrl: row.sample_drum_photo_url,
+    sampleDrumPhotoMetadataJson: row.sample_drum_photo_metadata_json,
     sampleCompleted: fromSqliteBool(row.sample_completed),
     reviewStatus: row.review_status,
     reviewerNotes: row.reviewer_notes,
@@ -1194,6 +1224,16 @@ export function pyrolysisBatchToRow(
     sample_photo_url: batch.samplePhotoUrl,
     sample_photo_metadata_json: batch.samplePhotoMetadataJson,
     sample_saved_at: batch.sampleSavedAt,
+    sample_qr_code: batch.sampleQrCode,
+    sample_qr_photo_local_uri: batch.sampleQrPhotoLocalUri,
+    sample_qr_photo_url: batch.sampleQrPhotoUrl,
+    sample_qr_photo_metadata_json: batch.sampleQrPhotoMetadataJson,
+    sample_packet_photo_local_uri: batch.samplePacketPhotoLocalUri,
+    sample_packet_photo_url: batch.samplePacketPhotoUrl,
+    sample_packet_photo_metadata_json: batch.samplePacketPhotoMetadataJson,
+    sample_drum_photo_local_uri: batch.sampleDrumPhotoLocalUri,
+    sample_drum_photo_url: batch.sampleDrumPhotoUrl,
+    sample_drum_photo_metadata_json: batch.sampleDrumPhotoMetadataJson,
     sample_completed: toSqliteBool(batch.sampleCompleted),
     review_status: batch.reviewStatus,
     reviewer_notes: batch.reviewerNotes,
@@ -1424,6 +1464,8 @@ export interface ApplicationEntry {
   locationLng: number | null;
   locationAddress: string | null;
   comment: string | null;
+  buyerName: string | null;
+  buyerContact: string | null;
   mediaType: string | null;
   mediaLocalUri: string | null;
   mediaUrl: string | null;
@@ -1451,6 +1493,8 @@ interface ApplicationEntryRowRaw {
   location_lng: number | null;
   location_address: string | null;
   comment: string | null;
+  buyer_name?: string | null;
+  buyer_contact?: string | null;
   media_type: string | null;
   media_local_uri: string | null;
   media_url: string | null;
@@ -1479,6 +1523,8 @@ export function rowToApplicationEntry(row: ApplicationEntryRowRaw): ApplicationE
     locationLng: row.location_lng,
     locationAddress: row.location_address,
     comment: row.comment,
+    buyerName: row.buyer_name ?? null,
+    buyerContact: row.buyer_contact ?? null,
     mediaType: row.media_type,
     mediaLocalUri: row.media_local_uri,
     mediaUrl: row.media_url,
@@ -1509,6 +1555,8 @@ export function applicationEntryToRow(
     location_lng: entry.locationLng,
     location_address: entry.locationAddress,
     comment: entry.comment,
+    buyer_name: entry.buyerName,
+    buyer_contact: entry.buyerContact,
     media_type: entry.mediaType,
     media_local_uri: entry.mediaLocalUri,
     media_url: entry.mediaUrl,
@@ -1668,6 +1716,16 @@ export interface RainbowPyrolysisBatch {
   samplePhotoUrl: string | null;
   samplePhotoMetadataJson: string | null;
   sampleSavedAt: string | null;
+  sampleQrCode: string | null;
+  sampleQrPhotoLocalUri: string | null;
+  sampleQrPhotoUrl: string | null;
+  sampleQrPhotoMetadataJson: string | null;
+  samplePacketPhotoLocalUri: string | null;
+  samplePacketPhotoUrl: string | null;
+  samplePacketPhotoMetadataJson: string | null;
+  sampleDrumPhotoLocalUri: string | null;
+  sampleDrumPhotoUrl: string | null;
+  sampleDrumPhotoMetadataJson: string | null;
   sampleSpotsJson: string | null;
   samplePilePhotoLocalUri: string | null;
   samplePilePhotoUrl: string | null;
@@ -1745,6 +1803,16 @@ interface RainbowPyrolysisBatchRowRaw {
   sample_photo_url: string | null;
   sample_photo_metadata_json: string | null;
   sample_saved_at: string | null;
+  sample_qr_code?: string | null;
+  sample_qr_photo_local_uri?: string | null;
+  sample_qr_photo_url?: string | null;
+  sample_qr_photo_metadata_json?: string | null;
+  sample_packet_photo_local_uri?: string | null;
+  sample_packet_photo_url?: string | null;
+  sample_packet_photo_metadata_json?: string | null;
+  sample_drum_photo_local_uri?: string | null;
+  sample_drum_photo_url?: string | null;
+  sample_drum_photo_metadata_json?: string | null;
   sample_spots_json?: string | null;
   sample_pile_photo_local_uri?: string | null;
   sample_pile_photo_url?: string | null;
@@ -1823,6 +1891,16 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     samplePhotoUrl: row.sample_photo_url,
     samplePhotoMetadataJson: row.sample_photo_metadata_json,
     sampleSavedAt: row.sample_saved_at,
+    sampleQrCode: row.sample_qr_code ?? null,
+    sampleQrPhotoLocalUri: row.sample_qr_photo_local_uri ?? null,
+    sampleQrPhotoUrl: row.sample_qr_photo_url ?? null,
+    sampleQrPhotoMetadataJson: row.sample_qr_photo_metadata_json ?? null,
+    samplePacketPhotoLocalUri: row.sample_packet_photo_local_uri ?? null,
+    samplePacketPhotoUrl: row.sample_packet_photo_url ?? null,
+    samplePacketPhotoMetadataJson: row.sample_packet_photo_metadata_json ?? null,
+    sampleDrumPhotoLocalUri: row.sample_drum_photo_local_uri ?? null,
+    sampleDrumPhotoUrl: row.sample_drum_photo_url ?? null,
+    sampleDrumPhotoMetadataJson: row.sample_drum_photo_metadata_json ?? null,
     sampleSpotsJson: row.sample_spots_json ?? null,
     samplePilePhotoLocalUri: row.sample_pile_photo_local_uri ?? null,
     samplePilePhotoUrl: row.sample_pile_photo_url ?? null,
@@ -1907,6 +1985,16 @@ export function rainbowPyrolysisBatchToRow(
     sample_photo_url: batch.samplePhotoUrl,
     sample_photo_metadata_json: batch.samplePhotoMetadataJson,
     sample_saved_at: batch.sampleSavedAt,
+    sample_qr_code: batch.sampleQrCode,
+    sample_qr_photo_local_uri: batch.sampleQrPhotoLocalUri,
+    sample_qr_photo_url: batch.sampleQrPhotoUrl,
+    sample_qr_photo_metadata_json: batch.sampleQrPhotoMetadataJson,
+    sample_packet_photo_local_uri: batch.samplePacketPhotoLocalUri,
+    sample_packet_photo_url: batch.samplePacketPhotoUrl,
+    sample_packet_photo_metadata_json: batch.samplePacketPhotoMetadataJson,
+    sample_drum_photo_local_uri: batch.sampleDrumPhotoLocalUri,
+    sample_drum_photo_url: batch.sampleDrumPhotoUrl,
+    sample_drum_photo_metadata_json: batch.sampleDrumPhotoMetadataJson,
     sample_spots_json: batch.sampleSpotsJson,
     sample_pile_photo_local_uri: batch.samplePilePhotoLocalUri,
     sample_pile_photo_url: batch.samplePilePhotoUrl,
@@ -2101,5 +2189,93 @@ export function rowToBiomassCollection(row: BiomassCollectionRowRaw): BiomassCol
     syncError: row.sync_error,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export interface PackedBiocharBag {
+  id: string;
+  serverId: string | null;
+  operatorId: string;
+  qrCode: string | null;
+  weightKg: number | null;
+  productionBatchLabel: string | null;
+  pyrolysisBatchLocalId: string | null;
+  pyrolysisBatchServerId: string | null;
+  protocol: string | null;
+  kontikkiCode: string | null;
+  batchNumber: string | null;
+  qrPhotoLocalUri: string | null;
+  qrPhotoUrl: string | null;
+  qrPhotoMetadataJson: string | null;
+  packPhotoLocalUri: string | null;
+  packPhotoUrl: string | null;
+  packPhotoMetadataJson: string | null;
+  weighPhotoLocalUri: string | null;
+  weighPhotoUrl: string | null;
+  weighPhotoMetadataJson: string | null;
+  status: string;
+  uploadStatus: string;
+  syncError: string | null;
+  packedAt: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export function rowToPackedBiocharBag(row: Record<string, any>): PackedBiocharBag {
+  return {
+    id: row.id,
+    serverId: row.server_id ?? null,
+    operatorId: row.operator_id,
+    qrCode: row.qr_code ?? null,
+    weightKg: row.weight_kg ?? null,
+    productionBatchLabel: row.production_batch_label ?? null,
+    pyrolysisBatchLocalId: row.pyrolysis_batch_local_id ?? null,
+    pyrolysisBatchServerId: row.pyrolysis_batch_server_id ?? null,
+    protocol: row.protocol ?? null,
+    kontikkiCode: row.kontikki_code ?? null,
+    batchNumber: row.batch_number ?? null,
+    qrPhotoLocalUri: row.qr_photo_local_uri ?? null,
+    qrPhotoUrl: row.qr_photo_url ?? null,
+    qrPhotoMetadataJson: row.qr_photo_metadata_json ?? null,
+    packPhotoLocalUri: row.pack_photo_local_uri ?? null,
+    packPhotoUrl: row.pack_photo_url ?? null,
+    packPhotoMetadataJson: row.pack_photo_metadata_json ?? null,
+    weighPhotoLocalUri: row.weigh_photo_local_uri ?? null,
+    weighPhotoUrl: row.weigh_photo_url ?? null,
+    weighPhotoMetadataJson: row.weigh_photo_metadata_json ?? null,
+    status: row.status,
+    uploadStatus: row.sync_status,
+    syncError: row.sync_error ?? null,
+    packedAt: row.packed_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface ApplicationBagLink {
+  id: string;
+  applicationEntryId: string;
+  packedBagLocalId: string | null;
+  packedBagServerId: string | null;
+  qrCode: string;
+  weightKg: number | null;
+  productionBatchLabel: string | null;
+  pyrolysisBatchServerId: string | null;
+  kontikkiCode: string | null;
+  batchNumber: string | null;
+}
+
+export function rowToApplicationBagLink(row: Record<string, any>): ApplicationBagLink {
+  return {
+    id: row.id,
+    applicationEntryId: row.application_entry_id,
+    packedBagLocalId: row.packed_bag_local_id ?? null,
+    packedBagServerId: row.packed_bag_server_id ?? null,
+    qrCode: row.qr_code,
+    weightKg: row.weight_kg ?? null,
+    productionBatchLabel: row.production_batch_label ?? null,
+    pyrolysisBatchServerId: row.pyrolysis_batch_server_id ?? null,
+    kontikkiCode: row.kontikki_code ?? null,
+    batchNumber: row.batch_number ?? null,
   };
 }

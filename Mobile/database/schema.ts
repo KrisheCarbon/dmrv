@@ -1,6 +1,6 @@
 // Plain SQLite DDL replacing the WatermelonDB schema/migrations. Fresh start:
 // this creates the final (v11-equivalent) shape directly, no historical replay.
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS farmers (
@@ -318,6 +318,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     sample_photo_url TEXT,
     sample_photo_metadata_json TEXT,
     sample_saved_at TEXT,
+    sample_qr_code TEXT,
+    sample_qr_photo_local_uri TEXT,
+    sample_qr_photo_url TEXT,
+    sample_qr_photo_metadata_json TEXT,
+    sample_packet_photo_local_uri TEXT,
+    sample_packet_photo_url TEXT,
+    sample_packet_photo_metadata_json TEXT,
+    sample_drum_photo_local_uri TEXT,
+    sample_drum_photo_url TEXT,
+    sample_drum_photo_metadata_json TEXT,
     sample_completed INTEGER NOT NULL,
     review_status TEXT,
     reviewer_notes TEXT,
@@ -519,6 +529,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     sample_photo_url TEXT,
     sample_photo_metadata_json TEXT,
     sample_saved_at TEXT,
+    sample_qr_code TEXT,
+    sample_qr_photo_local_uri TEXT,
+    sample_qr_photo_url TEXT,
+    sample_qr_photo_metadata_json TEXT,
+    sample_packet_photo_local_uri TEXT,
+    sample_packet_photo_url TEXT,
+    sample_packet_photo_metadata_json TEXT,
+    sample_drum_photo_local_uri TEXT,
+    sample_drum_photo_url TEXT,
+    sample_drum_photo_metadata_json TEXT,
     sample_spots_json TEXT,
     sample_pile_photo_local_uri TEXT,
     sample_pile_photo_url TEXT,
@@ -582,6 +602,51 @@ export const SCHEMA_STATEMENTS: string[] = [
     updated_at INTEGER NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_rainbow_pyrolysis_biomass_loads_batch_id ON rainbow_pyrolysis_biomass_loads(batch_id);`,
+
+  `CREATE TABLE IF NOT EXISTS packed_biochar_bags (
+    id TEXT PRIMARY KEY NOT NULL,
+    server_id TEXT,
+    operator_id TEXT NOT NULL,
+    qr_code TEXT,
+    weight_kg REAL,
+    production_batch_label TEXT,
+    pyrolysis_batch_local_id TEXT,
+    pyrolysis_batch_server_id TEXT,
+    protocol TEXT,
+    kontikki_code TEXT,
+    batch_number TEXT,
+    qr_photo_local_uri TEXT,
+    qr_photo_url TEXT,
+    qr_photo_metadata_json TEXT,
+    pack_photo_local_uri TEXT,
+    pack_photo_url TEXT,
+    pack_photo_metadata_json TEXT,
+    weigh_photo_local_uri TEXT,
+    weigh_photo_url TEXT,
+    weigh_photo_metadata_json TEXT,
+    status TEXT NOT NULL,
+    sync_status TEXT NOT NULL,
+    sync_error TEXT,
+    packed_at TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_packed_bags_operator ON packed_biochar_bags(operator_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_packed_bags_qr ON packed_biochar_bags(qr_code);`,
+
+  `CREATE TABLE IF NOT EXISTS application_bag_links (
+    id TEXT PRIMARY KEY NOT NULL,
+    application_entry_id TEXT NOT NULL,
+    packed_bag_local_id TEXT,
+    packed_bag_server_id TEXT,
+    qr_code TEXT NOT NULL,
+    weight_kg REAL,
+    production_batch_label TEXT,
+    pyrolysis_batch_server_id TEXT,
+    kontikki_code TEXT,
+    batch_number TEXT
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_application_bag_links_entry ON application_bag_links(application_entry_id);`,
 
   `CREATE TABLE IF NOT EXISTS site_composite_samples (
     id TEXT PRIMARY KEY NOT NULL,

@@ -174,6 +174,8 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "application_entries", "location_address", "TEXT");
   await addColumnIfMissing(db, "application_entries", "farm_field_id", "TEXT");
   await addColumnIfMissing(db, "application_entries", "field_code", "TEXT");
+  await addColumnIfMissing(db, "application_entries", "buyer_name", "TEXT");
+  await addColumnIfMissing(db, "application_entries", "buyer_contact", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "farm_field_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "field_code", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "producer_site_id", "TEXT");
@@ -279,6 +281,18 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_bag_photo_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_bag_photo_metadata_json", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_bag_not_used", "INTEGER NOT NULL DEFAULT 0");
+  for (const table of ["pyrolysis_batches", "rainbow_pyrolysis_batches"]) {
+    await addColumnIfMissing(db, table, "sample_qr_code", "TEXT");
+    await addColumnIfMissing(db, table, "sample_qr_photo_local_uri", "TEXT");
+    await addColumnIfMissing(db, table, "sample_qr_photo_url", "TEXT");
+    await addColumnIfMissing(db, table, "sample_qr_photo_metadata_json", "TEXT");
+    await addColumnIfMissing(db, table, "sample_packet_photo_local_uri", "TEXT");
+    await addColumnIfMissing(db, table, "sample_packet_photo_url", "TEXT");
+    await addColumnIfMissing(db, table, "sample_packet_photo_metadata_json", "TEXT");
+    await addColumnIfMissing(db, table, "sample_drum_photo_local_uri", "TEXT");
+    await addColumnIfMissing(db, table, "sample_drum_photo_url", "TEXT");
+    await addColumnIfMissing(db, table, "sample_drum_photo_metadata_json", "TEXT");
+  }
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_collected_at", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "bag_code", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "biochar_kg", "REAL");

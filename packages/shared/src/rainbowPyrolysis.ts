@@ -173,6 +173,13 @@ export interface RainbowPyrolysisBatchRecord {
   sample_photo_url?: string | null;
   sample_photo_metadata?: FieldPhotoMetadata | null;
   sample_saved_at?: string | null;
+  sample_qr_code?: string | null;
+  sample_qr_photo_url?: string | null;
+  sample_qr_photo_metadata?: FieldPhotoMetadata | null;
+  sample_packet_photo_url?: string | null;
+  sample_packet_photo_metadata?: FieldPhotoMetadata | null;
+  sample_drum_photo_url?: string | null;
+  sample_drum_photo_metadata?: FieldPhotoMetadata | null;
   sample_spots?: RainbowSampleSpot[];
   sample_pile_photo_url?: string | null;
   sample_pile_photo_metadata?: FieldPhotoMetadata | null;

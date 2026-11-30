@@ -19,7 +19,7 @@ import {
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
-import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
+import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
 import LocationPickerModal, {
   openMapPickerIfOnline,
@@ -34,19 +34,21 @@ import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
 import {
   applicationDraftHasContent,
+  bagAlreadyDelivered,
   deleteApplicationDraft,
-  fetchAvailablePyrolysisBatches,
   getApplicationEntry,
   loadApplicationFarmers,
   refreshApplicationReviewStatuses,
-  setApplicationPyrolysisLinks,
+  removeApplicationBagLink,
+  setApplicationBagLinks,
   submitApplicationEntry,
   toApplicationEntryView,
   updateApplicationEntryLocal,
   type ApplicationEntryUpdate,
   type ApplicationEntryView,
-  type SelectablePyrolysisBatch,
 } from "../services/applicationService";
+import { findPackedBagByQr } from "../services/packingService";
+import { readQrCodeFromPhoto } from "../utils/readQrCode";
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
@@ -63,8 +65,8 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const [submitting, setSubmitting] = useState(false);
   const [entry, setEntry] = useState<ApplicationEntryView | null>(null);
   const [farmers, setFarmers] = useState<ApplicationFarmerOption[]>([]);
-  const [pyrolysisBatches, setPyrolysisBatches] = useState<SelectablePyrolysisBatch[]>([]);
-  const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [scanningBag, setScanningBag] = useState(false);
+  const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [mapVisible, setMapVisible] = useState(false);
@@ -96,20 +98,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const selectedField =
     selectedFarmer?.fields.find((field) => field.id === entry?.farmFieldId) ?? null;
 
-  const batchOptions = useMemo(
-    () =>
-      pyrolysisBatches.map((batch) => ({
-        value: batch.id,
-        label: batch.batch_number
-          ? `${batch.kontikki_code} · ${batch.batch_number}`
-          : batch.kontikki_code,
-        subtitle: [batch.producer_name]
-          .filter(Boolean)
-          .join(" · "),
-      })),
-    [pyrolysisBatches],
-  );
-
   const mediaPreviewUri = useMemo(() => {
     if (!entry?.mediaLocalUri && !entry?.mediaUrl) return null;
     if (entry.mediaType === "photo") {
@@ -127,7 +115,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     const row = await getApplicationEntry(entryId);
     const view = await toApplicationEntryView(row);
     setEntry(view);
-    setSelectedBatchIds(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId));
   }, [entryId]);
 
   useEffect(() => {
@@ -135,15 +122,11 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const [loadedFarmers, batches] = await Promise.all([
-          loadApplicationFarmers(),
-          fetchAvailablePyrolysisBatches(),
-        ]);
+        const loadedFarmers = await loadApplicationFarmers();
 
         if (cancelled) return;
 
         setFarmers(loadedFarmers);
-        setPyrolysisBatches(batches);
         await loadEntry();
       } catch (err) {
         Alert.alert(
@@ -322,10 +305,76 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     void captureLocation(false);
   }, [entry, isEditable]);
 
-  async function handleBatchSelection(nextIds: string[]) {
-    setSelectedBatchIds(nextIds);
-    const selected = pyrolysisBatches.filter((batch) => nextIds.includes(batch.id));
-    await setApplicationPyrolysisLinks(entryId, selected);
+  async function handleScanBag() {
+    if (!entry || !isEditable) return;
+    try {
+      setScanningBag(true);
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) {
+            throw new Error("No QR code is in this photo. Hold the bag sticker steady and scan again.");
+          }
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
+      const packed = await findPackedBagByQr(code);
+      if (!packed || !packed.qrCode) {
+        Alert.alert("Bag not packed", "Pack this bag and save it before scanning it at delivery.");
+        return;
+      }
+      if (entry.bagLinks.some((link) => link.qrCode === packed.qrCode)) {
+        Alert.alert("Already scanned", "This bag is already on this delivery.");
+        return;
+      }
+      if (await bagAlreadyDelivered(packed.qrCode, entryId)) {
+        Alert.alert("Already delivered", "This bag is already on another delivery.");
+        return;
+      }
+      await setApplicationBagLinks(entryId, [
+        ...entry.bagLinks.map((link) => ({
+          id: link.packedBagLocalId ?? "",
+          serverId: null,
+          operatorId: entry.operatorId,
+          qrCode: link.qrCode,
+          weightKg: link.weightKg,
+          productionBatchLabel: link.productionBatchLabel,
+          pyrolysisBatchLocalId: null,
+          pyrolysisBatchServerId: link.pyrolysisBatchServerId,
+          protocol: null,
+          kontikkiCode: link.kontikkiCode,
+          batchNumber: link.batchNumber,
+          qrPhotoLocalUri: null,
+          qrPhotoUrl: null,
+          qrPhotoMetadataJson: null,
+          packPhotoLocalUri: null,
+          packPhotoUrl: null,
+          packPhotoMetadataJson: null,
+          weighPhotoLocalUri: null,
+          weighPhotoUrl: null,
+          weighPhotoMetadataJson: null,
+          status: "submitted",
+          uploadStatus: "local",
+          syncError: null,
+          packedAt: null,
+          createdAt: 0,
+          updatedAt: 0,
+        })),
+        packed,
+      ]);
+      showQrScanned(packed.qrCode);
+      await loadEntry();
+    } catch (err) {
+      Alert.alert("Bag QR", err instanceof Error ? err.message : "Could not read the bag QR.");
+    } finally {
+      setScanningBag(false);
+    }
+  }
+
+  async function removeScannedBag(qrCode: string) {
+    await removeApplicationBagLink(entryId, qrCode);
     await loadEntry();
   }
 
@@ -561,17 +610,64 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         </View>
 
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Biochar batches *</Text>
+          <Text style={styles.sectionTitle}>Packed bags *</Text>
           <Text style={styles.sectionHint}>
-            Completed pyrolysis batches from producers in your network.
+            Scan each bag QR. The weight and production batch come from packing, so one kiln run
+            can be split across deliveries.
           </Text>
-          <FormMultiSelectDropdown
-            label="Link batches"
-            values={selectedBatchIds}
-            options={batchOptions}
-            onChange={handleBatchSelection}
-            emptyText="No completed pyrolysis batches available yet."
-            enabled={isEditable}
+          {entry.bagLinks.length === 0 ? (
+            <Text style={styles.metaLine}>No bags scanned yet.</Text>
+          ) : (
+            entry.bagLinks.map((link) => (
+              <View key={link.id} style={styles.bagRow}>
+                <View style={styles.bagCopy}>
+                  <Text style={styles.bagId} selectable>
+                    {link.qrCode}
+                  </Text>
+                  <Text style={styles.metaLine}>
+                    {[
+                      link.weightKg != null ? `${link.weightKg} kg` : null,
+                      link.productionBatchLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </View>
+                {isEditable ? (
+                  <Pressable
+                    style={styles.removeBag}
+                    onPress={() => void removeScannedBag(link.qrCode)}
+                  >
+                    <Text style={styles.removeBagText}>Remove</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))
+          )}
+          <Text style={styles.areaText}>
+            Delivered{" "}
+            {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
+          </Text>
+          {isEditable ? (
+            <PrimaryButton
+              title={scanningBag ? "Scanning…" : "Scan bag QR"}
+              variant="outline"
+              loading={scanningBag}
+              onPress={() => void handleScanBag()}
+            />
+          ) : null}
+          <FormInput
+            label="Buyer name *"
+            value={entry.buyerName ?? ""}
+            editable={isEditable}
+            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+          />
+          <FormInput
+            label="Buyer contact *"
+            value={entry.buyerContact ?? ""}
+            editable={isEditable}
+            keyboardType="phone-pad"
+            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
           />
         </View>
 
@@ -747,6 +843,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
           });
         }}
       />
+      <QrScannedNotice code={qrNotice} />
     </ScreenShell>
   );
 }
@@ -792,6 +889,28 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.body,
     color: colors.text,
+  },
+  bagRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+  },
+  bagCopy: { flex: 1, gap: spacing.xs },
+  bagId: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body,
+    color: colors.text,
+  },
+  removeBag: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  removeBagText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.body,
+    color: colors.error,
   },
   saveHint: {
     fontFamily: fonts.medium,

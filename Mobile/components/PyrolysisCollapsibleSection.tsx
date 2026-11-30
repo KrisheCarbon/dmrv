@@ -5,11 +5,12 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from "react-native";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
 export default function PyrolysisCollapsibleSection({
   title,
   subtitle,
+  detail,
   expanded,
   unlocked,
   completed,
@@ -20,6 +21,7 @@ export default function PyrolysisCollapsibleSection({
 }: {
   title: string;
   subtitle?: string;
+  detail?: string;
   expanded: boolean;
   unlocked: boolean;
   completed: boolean;
@@ -62,6 +64,7 @@ export default function PyrolysisCollapsibleSection({
               {statusLabel}
             </Text>
           ) : null}
+          {detail ? <Text style={styles.detail}>{detail}</Text> : null}
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           {!unlocked ? (
             <Text style={styles.lockedHint}>Complete the section above first</Text>
@@ -90,15 +93,16 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     padding: spacing.md,
     gap: spacing.sm,
+    minHeight: 48,
   },
   headerLeft: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: spacing.xs,
     paddingRight: spacing.xs,
   },
   titleRow: {
@@ -110,7 +114,7 @@ const styles = StyleSheet.create({
   title: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: typeScale.bodySmall,
     lineHeight: 20,
     color: colors.brunswick,
   },
@@ -125,23 +129,29 @@ const styles = StyleSheet.create({
   },
   completeDotText: {
     color: colors.white,
-    fontSize: 13,
+    fontSize: typeScale.label,
     fontFamily: fonts.bold,
+  },
+  detail: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body,
+    lineHeight: 22,
+    color: colors.text,
   },
   subtitle: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.textSecondary,
   },
   lockedHint: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.warning,
     marginTop: spacing.xs,
   },
   statusLabel: {
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.textSecondary,
     marginTop: spacing.xs,
   },
@@ -149,10 +159,9 @@ const styles = StyleSheet.create({
     color: colors.success,
   },
   chevron: {
-    fontSize: 16,
-    color: colors.smoke,
+    fontSize: typeScale.body,
+    color: colors.brunswick,
     fontFamily: fonts.medium,
-    marginTop: 2,
     flexShrink: 0,
   },
   body: {

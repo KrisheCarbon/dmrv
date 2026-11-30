@@ -3,6 +3,7 @@ export const MODULE_STORAGE_BUCKETS = {
   pyrolysis: "pyrolysis",
   mixing: "mixing",
   application: "application",
+  packing: "packing",
   biomassCollection: "biomass-collection",
   trainings: "trainings",
   farmersNetwork: "farmer-network-photos",

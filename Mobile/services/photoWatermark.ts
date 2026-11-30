@@ -61,12 +61,15 @@ export async function captureAndSaveFieldPhoto(options?: {
   preciseLocation?: boolean;
   /** Runs before the watermark is applied; throw to discard the photo. */
   validate?: (metadata: FieldPhotoMetadata) => void;
+  /** Reads the camera photo before the watermark is drawn. Throw to discard it. */
+  inspectRaw?: (uri: string) => Promise<void>;
 }): Promise<CapturedAndWatermarkedPhoto | null> {
   const raw = await captureFieldPhotoFromCamera({
     preciseLocation: options?.preciseLocation,
   });
   if (!raw) return null;
   options?.validate?.(raw.metadata);
+  if (options?.inspectRaw) await options.inspectRaw(raw.uri);
 
   const metadata = await metadataWithDifferenceHash(raw.uri, raw.metadata);
   const watermarkedUri = await watermarkFieldPhotoForReview(raw.uri, metadata);

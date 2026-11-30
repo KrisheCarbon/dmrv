@@ -6,7 +6,7 @@ import {
   StyleSheet,
   type KeyboardTypeOptions,
 } from "react-native";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
 interface FormInputProps {
   label?: string;
@@ -19,6 +19,7 @@ interface FormInputProps {
   error?: string;
   onFocus?: () => void;
   onBlur?: () => void;
+  onSubmitEditing?: () => void;
 }
 
 export default function FormInput({
@@ -32,6 +33,7 @@ export default function FormInput({
   error,
   onFocus,
   onBlur,
+  onSubmitEditing,
 }: FormInputProps) {
   const [focused, setFocused] = useState(false);
 
@@ -62,6 +64,8 @@ export default function FormInput({
           setFocused(false);
           onBlur?.();
         }}
+        onSubmitEditing={onSubmitEditing}
+        blurOnSubmit={Boolean(onSubmitEditing)}
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>
@@ -73,8 +77,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   label: {
-    fontSize: 14,
-    marginBottom: 8,
+    fontSize: typeScale.label,
+    marginBottom: spacing.xs,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
   },
@@ -85,8 +89,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     fontFamily: fonts.regular,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.text,
+    minHeight: 48,
   },
   inputMultiline: {
     minHeight: 96,
@@ -97,16 +102,15 @@ const styles = StyleSheet.create({
     borderColor: colors.brunswick,
   },
   inputDisabled: {
-    opacity: 0.7,
-    color: colors.smoke,
+    color: colors.textSecondary,
   },
   inputError: {
     borderColor: colors.error,
   },
   errorText: {
-    marginTop: 6,
+    marginTop: spacing.xs,
     color: colors.error,
-    fontSize: 12,
+    fontSize: typeScale.label,
     fontFamily: fonts.regular,
   },
 });

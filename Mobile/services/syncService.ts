@@ -17,6 +17,7 @@ import { syncTrustedClock } from "./clockSync";
 import { getPyrolysisSession, syncPyrolysisBatch } from "./pyrolysisService";
 import { getMixingEntry, syncMixingEntry } from "./mixingService";
 import { getApplicationEntry, syncApplicationEntry } from "./applicationService";
+import { getPackedBag, syncPackedBag } from "./packingService";
 import { getBiomassCollection, syncBiomassCollection } from "./biomassCollectionService";
 import { syncEncryptedKilnBatches } from "./kiln/kilnSyncService";
 import { syncPendingSiteCompositeSamples } from "./siteCompositeSampleService";
@@ -415,6 +416,36 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
 
           await db.runAsync(
             "UPDATE biomass_collections SET sync_status = ?, sync_error = ? WHERE id = ?",
+            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+          );
+        });
+      }
+      continue;
+    }
+
+    if (item.entity_type === "packed_bag") {
+      try {
+        const bag = await getPackedBag(item.entity_local_id);
+        if (!bag) throw new Error("Packed bag is no longer on this phone.");
+        await db.runAsync("UPDATE sync_queue SET status = ? WHERE id = ?", ["processing", item.id]);
+        await db.runAsync(
+          "UPDATE packed_biochar_bags SET sync_status = ?, sync_error = NULL WHERE id = ?",
+          ["syncing", bag.id],
+        );
+        await syncPackedBag(bag);
+        await db.runAsync("UPDATE sync_queue SET status = ? WHERE id = ?", ["done", item.id]);
+        synced += 1;
+      } catch (err) {
+        const message = syncErrorMessage(err);
+        failed += 1;
+        const retries = item.retries + 1;
+        await db.withTransactionAsync(async () => {
+          await db.runAsync(
+            "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
+            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+          );
+          await db.runAsync(
+            "UPDATE packed_biochar_bags SET sync_status = ?, sync_error = ? WHERE id = ?",
             [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
           );
         });
@@ -1130,6 +1161,32 @@ export async function getEntitySyncSummary(
 export async function isFarmerSyncing(farmerId: string) {
   const farmer = await getFarmerByIdLocal(farmerId);
   return farmer.uploadStatus === "syncing";
+}
+
+export async function retryFailedPackedBagSyncs() {
+  const db = await getDb();
+  const failedRows = await db.getAllAsync<any>(
+    "SELECT * FROM packed_biochar_bags WHERE sync_status = ?",
+    ["error"],
+  );
+  await db.withTransactionAsync(async () => {
+    for (const row of failedRows) {
+      await db.runAsync(
+        "UPDATE packed_biochar_bags SET sync_status = ?, sync_error = NULL WHERE id = ?",
+        ["pending", row.id],
+      );
+      const queueItems = await db.getAllAsync<any>(
+        "SELECT * FROM sync_queue WHERE entity_type = ? AND entity_local_id = ?",
+        ["packed_bag", row.id],
+      );
+      for (const item of queueItems) {
+        await db.runAsync(
+          "UPDATE sync_queue SET status = ?, retries = 0, error_message = NULL WHERE id = ?",
+          ["pending", item.id],
+        );
+      }
+    }
+  });
 }
 
 export async function retryFailedApplicationSyncs() {

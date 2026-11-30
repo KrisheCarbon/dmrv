@@ -267,6 +267,9 @@ const CSI_PHOTO_COLUMNS = [
   'stage_final_photo_metadata',
   'stage_quenching_photo_metadata',
   'sample_photo_metadata',
+  'sample_qr_photo_metadata',
+  'sample_packet_photo_metadata',
+  'sample_drum_photo_metadata',
 ].join(', ');
 
 function contextOf(row: Record<string, unknown>): RunContext {

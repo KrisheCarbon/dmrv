@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   Alert,
+  Keyboard,
 } from "react-native";
 import {
   MOISTURE_READING_COUNT,
@@ -69,7 +70,9 @@ import {
   type NetworkFeedstock,
 } from "../services/backendApi";
 import type { SessionKontikkiView } from "../services/pyrolysisService";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
+import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 
 function kontikkiFlags(row: SessionKontikkiView) {
   return {
@@ -186,7 +189,11 @@ function isMoistureReadingCompleted(reading: {
   photo_local_uri?: string | null;
   photo_url?: string | null;
 }): boolean {
-  return reading.reading != null && Boolean(reading.photo_local_uri || reading.photo_url);
+  return (
+    reading.reading != null &&
+    !Number.isNaN(reading.reading) &&
+    Boolean(reading.photo_local_uri || reading.photo_url)
+  );
 }
 
 function isMoistureAboveLimit(text: string): boolean {
@@ -218,17 +225,20 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const { sessionId, kontikkiRowId, kontikkiCode } = route.params ?? {};
   const [kontikki, setKontikki] = useState<SessionKontikkiView | null>(null);
   const [loading, setLoading] = useState(true);
-  const [expandedSection, setExpandedSection] =
-    useState<PyrolysisKontikkiWorkflowSection | RainbowKontikkiWorkflowSection>("info");
+  const [expandedSection, setExpandedSection] = useState<
+    PyrolysisKontikkiWorkflowSection | RainbowKontikkiWorkflowSection | null
+  >("info");
   const [savingSection, setSavingSection] =
     useState<PyrolysisKontikkiWorkflowSection | RainbowKontikkiWorkflowSection | null>(null);
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
+  const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [submitting, setSubmitting] = useState(false);
   const [feedstockOptions, setFeedstockOptions] = useState<NetworkFeedstock[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
   const [infoDraft, setInfoDraft] = useState(emptyInfoDraft());
   const [moistureDraft, setMoistureDraft] = useState(emptyMoistureReadings());
+  const [moistureText, setMoistureText] = useState<Record<number, string>>({});
   const [expandedMoistureIndex, setExpandedMoistureIndex] = useState(0);
   const [expandedLayerIndex, setExpandedLayerIndex] = useState(0);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -241,14 +251,16 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   });
   const [sampleDraft, setSampleDraft] = useState({
     sample_id: "",
-    sample_photo_local_uri: null as string | null,
-    sample_photo_url: null as string | null,
-    sample_photo_metadata: null as FieldPhotoMetadata | null,
-    sample_bag_code: "",
-    sample_bag_photo_local_uri: null as string | null,
-    sample_bag_photo_url: null as string | null,
-    sample_bag_photo_metadata: null as FieldPhotoMetadata | null,
-    sample_bag_not_used: false,
+    sample_qr_code: "",
+    sample_qr_photo_local_uri: null as string | null,
+    sample_qr_photo_url: null as string | null,
+    sample_qr_photo_metadata: null as FieldPhotoMetadata | null,
+    sample_packet_photo_local_uri: null as string | null,
+    sample_packet_photo_url: null as string | null,
+    sample_packet_photo_metadata: null as FieldPhotoMetadata | null,
+    sample_drum_photo_local_uri: null as string | null,
+    sample_drum_photo_url: null as string | null,
+    sample_drum_photo_metadata: null as FieldPhotoMetadata | null,
   });
 
   const draftLoadedFor = useRef<string | null>(null);
@@ -257,8 +269,13 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const pendingPersist = useRef<Record<string, () => Promise<void>>>({});
   const inflightSaves = useRef<Promise<void>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
-  const sampleIdManuallyEdited = useRef(false);
-
+  const moistureEditingRef = useRef(false);
+  const moistureFinishRef = useRef(false);
+  const moistureHoldRef = useRef(false);
+  const moistureRowTouchRef = useRef<number | null>(null);
+  const moistureRowTouchAt = useRef(0);
+  const moistureDraftRef = useRef(moistureDraft);
+  moistureDraftRef.current = moistureDraft;
   const loadKontikki = useCallback(async () => {
     if (!sessionId || !kontikkiRowId) return null;
     const rows = await getSessionKontikkis(sessionId);
@@ -398,20 +415,20 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       yield_percent: payload.yield_percent ?? null,
       comment: payload.comment ?? "",
     });
+    const scannedCode = payload.sample_qr_code?.trim() ?? "";
     setSampleDraft({
-      sample_id: payload.sample_id ?? payload.batch_number ?? "",
-      sample_photo_local_uri: payload.sample_photo_local_uri ?? null,
-      sample_photo_url: payload.sample_photo_url ?? null,
-      sample_photo_metadata: payload.sample_photo_metadata ?? null,
-      sample_bag_code: payload.sample_bag_code ?? "",
-      sample_bag_photo_local_uri: payload.sample_bag_photo_local_uri ?? null,
-      sample_bag_photo_url: payload.sample_bag_photo_url ?? null,
-      sample_bag_photo_metadata: payload.sample_bag_photo_metadata ?? null,
-      sample_bag_not_used: Boolean(payload.sample_bag_not_used),
+      sample_id: scannedCode,
+      sample_qr_code: scannedCode,
+      sample_qr_photo_local_uri: payload.sample_qr_photo_local_uri ?? null,
+      sample_qr_photo_url: payload.sample_qr_photo_url ?? null,
+      sample_qr_photo_metadata: payload.sample_qr_photo_metadata ?? null,
+      sample_packet_photo_local_uri: payload.sample_packet_photo_local_uri ?? null,
+      sample_packet_photo_url: payload.sample_packet_photo_url ?? null,
+      sample_packet_photo_metadata: payload.sample_packet_photo_metadata ?? null,
+      sample_drum_photo_local_uri: payload.sample_drum_photo_local_uri ?? null,
+      sample_drum_photo_url: payload.sample_drum_photo_url ?? null,
+      sample_drum_photo_metadata: payload.sample_drum_photo_metadata ?? null,
     });
-    sampleIdManuallyEdited.current = Boolean(
-      payload.sample_id?.trim() && payload.sample_id.trim() !== payload.batch_number?.trim(),
-    );
     setExpandedSection(firstOpenSection(kontikki));
     draftLoadedFor.current = kontikki.id;
   }, [kontikki?.id]);
@@ -517,7 +534,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                 proof,
                 input,
               );
-              if (completed) {
+              if (completed && moistureSectionMayAdvance(section)) {
                 const next = RAINBOW_KONTIKKI_SECTIONS.find(
                   (item) =>
                     item !== section &&
@@ -533,7 +550,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                 refreshed.payload,
                 section,
               );
-              if (completed) {
+              if (completed && moistureSectionMayAdvance(section)) {
                 const next = PYROLYSIS_KONTIKKI_SECTIONS.find(
                   (item) =>
                     item !== section &&
@@ -576,6 +593,69 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       sampleDraft,
     ],
   );
+
+  function moistureSectionMayAdvance(section: string) {
+    if (section !== "moisture") return true;
+    if (!moistureFinishRef.current || moistureEditingRef.current) return false;
+    moistureFinishRef.current = false;
+    return true;
+  }
+
+  function commitMoistureReading(index: number) {
+    const readings = moistureDraftRef.current;
+    const reading = readings[index];
+    if (!reading || !isMoistureReadingCompleted(reading)) return;
+    const later = readings.findIndex(
+      (item, itemIndex) => itemIndex > index && !isMoistureReadingCompleted(item),
+    );
+    if (later !== -1) {
+      setExpandedMoistureIndex(later);
+      return;
+    }
+    const earlier = readings.findIndex(
+      (item, itemIndex) => itemIndex < index && !isMoistureReadingCompleted(item),
+    );
+    if (earlier !== -1) {
+      setExpandedMoistureIndex(earlier);
+      return;
+    }
+    moistureEditingRef.current = false;
+    moistureFinishRef.current = true;
+    setExpandedMoistureIndex(-1);
+    queueAutoSave("moisture", { moisture_readings: readings }, biomassLoads);
+  }
+
+  function finishMoistureReading(index: number) {
+    Keyboard.dismiss();
+    moistureEditingRef.current = false;
+    moistureHoldRef.current = false;
+    commitMoistureReading(index);
+  }
+
+  function noteMoistureRowTouch(index: number) {
+    moistureRowTouchRef.current = index;
+    moistureRowTouchAt.current = Date.now();
+  }
+
+  function releaseMoistureReading(index: number) {
+    moistureEditingRef.current = false;
+    setMoistureText((current) => {
+      if (current[index] == null) return current;
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
+    setTimeout(() => {
+      const touchedThisRow =
+        moistureRowTouchRef.current === index &&
+        Date.now() - moistureRowTouchAt.current < 400;
+      if (touchedThisRow || moistureHoldRef.current || moistureEditingRef.current) {
+        moistureHoldRef.current = false;
+        return;
+      }
+      commitMoistureReading(index);
+    }, 200);
+  }
 
   async function flushPendingSaves() {
     const timers = saveTimers.current;
@@ -854,11 +934,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         photo_local_uri: photo.uri,
         photo_metadata: photo.metadata,
       };
+      moistureDraftRef.current = next;
       setMoistureDraft(next);
       queueAutoSave("moisture", { moisture_readings: next }, biomassLoads);
-      if (isMoistureReadingCompleted(next[index]) && index < next.length - 1) {
-        setExpandedMoistureIndex(index + 1);
-      }
     });
   }
 
@@ -904,7 +982,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       ...moistureDraft,
       { reading: null, photo_local_uri: null, photo_url: null },
     ];
+    moistureDraftRef.current = nextReadings;
     setMoistureDraft(nextReadings);
+    setMoistureText({});
     setExpandedMoistureIndex(nextReadings.length - 1);
     queueAutoSave("moisture", { moisture_readings: nextReadings }, biomassLoads);
   }
@@ -913,7 +993,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     const required = rainbowRequiredMoistureCount(infoDraft.feedstock_name);
     if (index < required) return;
     const nextReadings = moistureDraft.filter((_, itemIndex) => itemIndex !== index);
+    moistureDraftRef.current = nextReadings;
     setMoistureDraft(nextReadings);
+    setMoistureText({});
     queueAutoSave("moisture", { moisture_readings: nextReadings }, biomassLoads);
   }
 
@@ -964,27 +1046,67 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     queueAutoSave("layers", { moisture_readings: moistureDraft }, nextLoads);
   }
 
-  async function handleSamplePhoto() {
-    await reviewCapturedPhoto("sample", async (photo) => {
+  async function handleScanSampleQr() {
+    try {
+      setCapturingKey("sample-qr");
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) {
+            throw new Error(
+              "No QR code is in this photo. Hold the sticker on the packet steady and scan again.",
+            );
+          }
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
       const next = {
         ...sampleDraft,
-        sample_id: infoDraft.batch_number?.trim() || sampleDraft.sample_id,
-        sample_photo_local_uri: photo.uri,
-        sample_photo_metadata: photo.metadata,
+        sample_qr_code: code,
+        sample_id: code,
+        sample_qr_photo_local_uri: photo.uri,
+        sample_qr_photo_url: null,
+        sample_qr_photo_metadata: photo.metadata,
+      };
+      setSampleDraft(next);
+      queueAutoSave("sample", next);
+      showQrScanned(code);
+    } catch (err) {
+      if (err instanceof LocationUnavailableError) {
+        Alert.alert("Location error", err.message);
+        return;
+      }
+      Alert.alert(
+        "Sample QR",
+        err instanceof Error ? err.message : "Could not read the sample QR.",
+      );
+    } finally {
+      setCapturingKey(null);
+    }
+  }
+
+  async function handleSamplePacketPhoto() {
+    await reviewCapturedPhoto("sample-packet", async (photo) => {
+      const next = {
+        ...sampleDraft,
+        sample_packet_photo_local_uri: photo.uri,
+        sample_packet_photo_url: null,
+        sample_packet_photo_metadata: photo.metadata,
       };
       setSampleDraft(next);
       queueAutoSave("sample", next);
     });
   }
 
-  async function handleSampleBagPhoto() {
-    await reviewCapturedPhoto("sample-bag", async (photo) => {
+  async function handleSampleDrumPhoto() {
+    await reviewCapturedPhoto("sample-drum", async (photo) => {
       const next = {
         ...sampleDraft,
-        sample_id: infoDraft.batch_number?.trim() || sampleDraft.sample_id,
-        sample_bag_photo_local_uri: photo.uri,
-        sample_bag_photo_metadata: photo.metadata,
-        sample_bag_not_used: false,
+        sample_drum_photo_local_uri: photo.uri,
+        sample_drum_photo_url: null,
+        sample_drum_photo_metadata: photo.metadata,
       };
       setSampleDraft(next);
       queueAutoSave("sample", next);
@@ -1021,6 +1143,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       photo_url: null,
       photo_metadata: null,
     };
+    moistureDraftRef.current = next;
     setMoistureDraft(next);
     queueAutoSave("moisture", { moisture_readings: next }, biomassLoads);
   }
@@ -1041,25 +1164,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     });
   }
 
-  function handleRemoveSamplePhoto() {
-    const next = {
-      ...sampleDraft,
-      sample_photo_local_uri: null,
-      sample_photo_url: null,
-      sample_photo_metadata: null,
-    };
-    setSampleDraft(next);
-    queueAutoSave("sample", next);
-  }
-
-  function updateSampleDraft(patch: Partial<typeof sampleDraft>) {
-    setSampleDraft((prev) => {
-      const next = { ...prev, ...patch };
-      queueAutoSave("sample", next);
-      return next;
-    });
-  }
-
   function updateInfoDraft(patch: Partial<PyrolysisKontikkiData>) {
     if (submittedLockRef.current) return;
     setInfoDraft((prev) => {
@@ -1074,14 +1178,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       queueAutoSave("moisture", { moisture_readings: nextReadings }, biomassLoads);
     }
 
-    if (patch.batch_number !== undefined) {
-      const nextSampleId = patch.batch_number ?? "";
-      setSampleDraft((prev) => {
-        const next = { ...prev, sample_id: nextSampleId };
-        queueAutoSave("sample", next);
-        return next;
-      });
-    }
   }
 
   function handleFeedstockChange(feedstockId: string) {
@@ -1130,6 +1226,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         onBack={() => navigation.goBack()}
       />
 
+      <QrScannedNotice code={qrNotice} />
       <KeyboardSafeScroll
         ref={scrollRef}
         style={styles.scroll}
@@ -1246,7 +1343,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
               saving={savingSection === section}
               onToggle={() => {
                 if (!unlocked) return;
-                setExpandedSection(section);
+                moistureHoldRef.current = true;
+                setExpandedSection((current) => (current === section ? null : section));
               }}
             >
               {section === "info" ? (
@@ -1358,57 +1456,45 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
               {section === "moisture" ? (
                 <View style={styles.form}>
-                  {isRainbow ? (
-                    <Text style={styles.pairHint}>
-                      Take every moisture photo before loading the kiln. Cotton needs at least{" "}
-                      {RAINBOW_MOISTURE_READING_COUNT} and corn cobs at least{" "}
-                      {RAINBOW_CORN_MOISTURE_READING_COUNT} for a 1,000-1,099 L kiln.
-                    </Text>
-                  ) : null}
+                  <Text style={styles.pairHint}>
+                    Take the photo first, then enter the reading. The row stays open while you
+                    type. When the number is finished, the next reading opens. Tap a reading to
+                    open or close it.
+                    {isRainbow
+                      ? ` Cotton needs at least ${RAINBOW_MOISTURE_READING_COUNT} and corn cobs at least ${RAINBOW_CORN_MOISTURE_READING_COUNT} for a 1,000-1,099 L kiln.`
+                      : ""}
+                  </Text>
                   {moistureDraft.map((reading, index) => {
                     const readingCompleted = isMoistureReadingCompleted(reading);
                     const readingUnlocked =
                       index === 0 || isMoistureReadingCompleted(moistureDraft[index - 1]);
+                    const hasPhoto = Boolean(reading.photo_local_uri || reading.photo_url);
+                    const hasReading = reading.reading != null && !Number.isNaN(reading.reading);
+                    const anotherReadingLeft = moistureDraft.some(
+                      (item, itemIndex) =>
+                        itemIndex !== index && !isMoistureReadingCompleted(item),
+                    );
                     return (
                       <PyrolysisCollapsibleSection
                         key={`moisture-${index}`}
                         title={`Moisture reading ${index + 1}`}
+                        detail={hasReading ? `${reading.reading}%` : undefined}
                         expanded={expandedMoistureIndex === index}
                         unlocked={readingUnlocked}
                         completed={readingCompleted}
                         savedLocally={readingCompleted}
                         onToggle={() => {
                           if (!readingUnlocked) return;
-                          setExpandedMoistureIndex(index);
+                          moistureHoldRef.current = true;
+                          setExpandedMoistureIndex((current) =>
+                            current === index ? -1 : index,
+                          );
                         }}
                       >
-                        <FormInput
-                          label="Moisture value"
-                          keyboardType="decimal-pad"
-                          value={reading.reading != null ? String(reading.reading) : ""}
-                          onChangeText={(text) => {
-                            if (isMoistureAboveLimit(text)) {
-                              Alert.alert(
-                                "Moisture not allowed",
-                                "Moisture more than 25 is not allowed.",
-                              );
-                              return;
-                            }
-                            const next = [...moistureDraft];
-                            next[index] = {
-                              ...next[index],
-                              reading: text ? Number(text) : null,
-                            };
-                            setMoistureDraft(next);
-                            queueAutoSave("moisture", { moisture_readings: next }, biomassLoads);
-                            if (
-                              isMoistureReadingCompleted(next[index]) &&
-                              index < next.length - 1
-                            ) {
-                              setExpandedMoistureIndex(index + 1);
-                            }
-                          }}
-                        />
+                        <View
+                          style={styles.form}
+                          onTouchStart={() => noteMoistureRowTouch(index)}
+                        >
                         <PyrolysisPhotoSlot
                           label={isRainbow ? "Moisture photo, before loading" : "Moisture photo"}
                           required
@@ -1419,6 +1505,67 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                           onCapture={() => handleMoisturePhoto(index)}
                           onRemove={() => handleRemoveMoisturePhoto(index)}
                         />
+                        {hasPhoto || hasReading ? (
+                          <FormInput
+                            label="Moisture value"
+                            keyboardType="decimal-pad"
+                            value={
+                              moistureText[index] ??
+                              (hasReading ? String(reading.reading) : "")
+                            }
+                            onFocus={() => {
+                              moistureEditingRef.current = true;
+                            }}
+                            onBlur={() => releaseMoistureReading(index)}
+                            onSubmitEditing={() => finishMoistureReading(index)}
+                            onChangeText={(text) => {
+                              const cleaned = text.replace(/[^0-9.]/g, "");
+                              const parts = cleaned.split(".");
+                              const normalized =
+                                parts.length <= 1
+                                  ? cleaned
+                                  : `${parts[0]}.${parts.slice(1).join("")}`;
+                              if (isMoistureAboveLimit(normalized)) {
+                                Alert.alert(
+                                  "Moisture not allowed",
+                                  "Moisture more than 25 is not allowed.",
+                                );
+                                return;
+                              }
+                              setMoistureText((current) => ({
+                                ...current,
+                                [index]: normalized,
+                              }));
+                              const parsed =
+                                normalized === "" || normalized === "."
+                                  ? null
+                                  : Number(normalized);
+                              const next = [...moistureDraft];
+                              next[index] = {
+                                ...next[index],
+                                reading: parsed != null && Number.isNaN(parsed) ? null : parsed,
+                              };
+                              moistureDraftRef.current = next;
+                              setMoistureDraft(next);
+                              queueAutoSave(
+                                "moisture",
+                                { moisture_readings: next },
+                                biomassLoads,
+                              );
+                            }}
+                          />
+                        ) : (
+                          <Text style={styles.pairHint}>
+                            Take the photo, then write the moisture reading.
+                          </Text>
+                        )}
+                        {readingCompleted ? (
+                          <PrimaryButton
+                            title={anotherReadingLeft ? "Next reading" : "Moisture done"}
+                            variant="outline"
+                            onPress={() => finishMoistureReading(index)}
+                          />
+                        ) : null}
                         {isRainbow &&
                         index >= rainbowRequiredMoistureCount(infoDraft.feedstock_name) ? (
                           <TouchableOpacity
@@ -1428,6 +1575,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                             <Text style={styles.metaRetry}>Remove this extra reading</Text>
                           </TouchableOpacity>
                         ) : null}
+                        </View>
                       </PyrolysisCollapsibleSection>
                     );
                   })}
@@ -1647,87 +1795,79 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
               {section === "sample" ? (
                 <View style={styles.form}>
-          <FormInput
-                    label="Sample ID"
-                    value={infoDraft.batch_number?.trim() || sampleDraft.sample_id}
-                    editable={false}
-                    onChangeText={() => undefined}
-                    onFocus={() => {
-                      setTimeout(() => {
-                        scrollRef.current?.scrollToEnd({ animated: true });
-                      }, 250);
+                  <Text style={styles.sampleIntro}>
+                    Stick a QR on the sample packet. Scan that sticker first. The code becomes the sample ID and cannot be typed.
+                  </Text>
+                  <PyrolysisPhotoSlot
+                    label="QR on the packet"
+                    required
+                    hint="Photograph the QR. Scan again if the code is wrong."
+                    captureLabel="Scan sample QR"
+                    retakeLabel="Scan again"
+                    localUri={sampleDraft.sample_qr_photo_local_uri}
+                    remoteUrl={sampleDraft.sample_qr_photo_url}
+                    metadata={sampleDraft.sample_qr_photo_metadata}
+                    capturing={capturingKey === "sample-qr"}
+                    onCapture={() => void handleScanSampleQr()}
+                    onRemove={() => {
+                      const next = {
+                        ...sampleDraft,
+                        sample_qr_code: "",
+                        sample_id: "",
+                        sample_qr_photo_local_uri: null,
+                        sample_qr_photo_url: null,
+                        sample_qr_photo_metadata: null,
+                      };
+                      setSampleDraft(next);
+                      queueAutoSave("sample", next);
+                    }}
+                  />
+                  <View style={styles.sampleIdCard}>
+                    <Text style={styles.sampleIdLabel}>Sample ID</Text>
+                    <Text style={styles.sampleIdValue} selectable>
+                      {sampleDraft.sample_qr_code || "Scan the QR to store the ID"}
+                    </Text>
+                  </View>
+                  <PyrolysisPhotoSlot
+                    label="QR and sample packet"
+                    required
+                    hint="The QR and the whole packet in one photo."
+                    localUri={sampleDraft.sample_packet_photo_local_uri}
+                    remoteUrl={sampleDraft.sample_packet_photo_url}
+                    metadata={sampleDraft.sample_packet_photo_metadata}
+                    capturing={capturingKey === "sample-packet"}
+                    onCapture={() => void handleSamplePacketPhoto()}
+                    onRemove={() => {
+                      const next = {
+                        ...sampleDraft,
+                        sample_packet_photo_local_uri: null,
+                        sample_packet_photo_url: null,
+                        sample_packet_photo_metadata: null,
+                      };
+                      setSampleDraft(next);
+                      queueAutoSave("sample", next);
                     }}
                   />
                   <PyrolysisPhotoSlot
-                    label="Sample photo"
+                    label="Packet in the drum"
                     required
-                    localUri={sampleDraft.sample_photo_local_uri}
-                    remoteUrl={sampleDraft.sample_photo_url}
-                    metadata={sampleDraft.sample_photo_metadata}
-                    capturing={capturingKey === "sample"}
-                    onCapture={handleSamplePhoto}
-                    onRemove={handleRemoveSamplePhoto}
+                    hint="The packet going into the drum where this run's samples are kept."
+                    localUri={sampleDraft.sample_drum_photo_local_uri}
+                    remoteUrl={sampleDraft.sample_drum_photo_url}
+                    metadata={sampleDraft.sample_drum_photo_metadata}
+                    capturing={capturingKey === "sample-drum"}
+                    onCapture={() => void handleSampleDrumPhoto()}
+                    onRemove={() => {
+                      const next = {
+                        ...sampleDraft,
+                        sample_drum_photo_local_uri: null,
+                        sample_drum_photo_url: null,
+                        sample_drum_photo_metadata: null,
+                      };
+                      setSampleDraft(next);
+                      queueAutoSave("sample", next);
+                    }}
                   />
-                  {isRainbow ? (
-                    <>
-                      <FormInput
-                        label="Original bag code"
-                        placeholder="Code printed on the sample bag"
-                        value={sampleDraft.sample_bag_code}
-                        editable={!sampleDraft.sample_bag_not_used}
-                        onChangeText={(text) => {
-                          const next = {
-                            ...sampleDraft,
-                            sample_bag_code: text,
-                            sample_bag_not_used: false,
-                          };
-                          setSampleDraft(next);
-                          queueAutoSave("sample", next);
-                        }}
-                      />
-                      {sampleDraft.sample_bag_not_used ? null : (
-                        <PyrolysisPhotoSlot
-                          label="Bag photo"
-                          required
-                          localUri={sampleDraft.sample_bag_photo_local_uri}
-                          remoteUrl={sampleDraft.sample_bag_photo_url}
-                          metadata={sampleDraft.sample_bag_photo_metadata}
-                          capturing={capturingKey === "sample-bag"}
-                          onCapture={handleSampleBagPhoto}
-                          onRemove={() => {
-                            const next = {
-                              ...sampleDraft,
-                              sample_bag_photo_local_uri: null,
-                              sample_bag_photo_url: null,
-                              sample_bag_photo_metadata: null,
-                            };
-                            setSampleDraft(next);
-                            queueAutoSave("sample", next);
-                          }}
-                        />
-                      )}
-                      <TouchableOpacity
-                        onPress={() => {
-                          const next = {
-                            ...sampleDraft,
-                            sample_bag_not_used: !sampleDraft.sample_bag_not_used,
-                            sample_bag_code: "",
-                            sample_bag_photo_local_uri: null,
-                            sample_bag_photo_url: null,
-                            sample_bag_photo_metadata: null,
-                          };
-                          setSampleDraft(next);
-                          queueAutoSave("sample", next);
-                        }}
-                      >
-                        <Text style={styles.savedAt}>
-                          {sampleDraft.sample_bag_not_used
-                            ? "No sample bag was used. Tap to enter a bag code."
-                            : "No sample bag for this run"}
-                        </Text>
-                      </TouchableOpacity>
-                    </>
-                  ) : null}
 
                   {savedAt ? (
                     <Text style={styles.savedAt}>
@@ -1892,7 +2032,32 @@ const styles = StyleSheet.create({
   },
   savedAt: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.textSecondary,
+  },
+  sampleIntro: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.bodySmall,
+    lineHeight: 22,
+    color: colors.text,
+  },
+  sampleIdCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  sampleIdLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+  },
+  sampleIdValue: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body,
+    lineHeight: 22,
+    color: colors.text,
   },
 });

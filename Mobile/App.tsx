@@ -52,6 +52,8 @@ import PyrolysisSessionScreen from "./screens/PyrolysisSessionScreen";
 import PyrolysisKontikkiWorkflowScreen from "./screens/PyrolysisKontikkiWorkflowScreen";
 import MixingDashboardScreen from "./screens/MixingDashboardScreen";
 import MixingEntryScreen from "./screens/MixingEntryScreen";
+import PackingDashboardScreen from "./screens/PackingDashboardScreen";
+import PackingBagScreen from "./screens/PackingBagScreen";
 import ApplicationDashboardScreen from "./screens/ApplicationDashboardScreen";
 import ApplicationEntryScreen from "./screens/ApplicationEntryScreen";
 import BiomassCollectionDashboardScreen from "./screens/BiomassCollectionDashboardScreen";
@@ -157,6 +159,11 @@ function MainStack() {
         component={screen(MixingDashboardScreen)}
       />
       <Stack.Screen name="MixingEntry" component={screen(MixingEntryScreen)} />
+      <Stack.Screen
+        name="PackingDashboard"
+        component={screen(PackingDashboardScreen)}
+      />
+      <Stack.Screen name="PackingBag" component={screen(PackingBagScreen)} />
       <Stack.Screen
         name="ApplicationDashboard"
         component={screen(ApplicationDashboardScreen)}

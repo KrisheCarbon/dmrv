@@ -110,6 +110,13 @@ export type PyrolysisBatchFlatRow = {
   sample_photo_url?: string | null;
   sample_photo_metadata?: FieldPhotoMetadata | null;
   sample_saved_at?: string | null;
+  sample_qr_code?: string | null;
+  sample_qr_photo_url?: string | null;
+  sample_qr_photo_metadata?: FieldPhotoMetadata | null;
+  sample_packet_photo_url?: string | null;
+  sample_packet_photo_metadata?: FieldPhotoMetadata | null;
+  sample_drum_photo_url?: string | null;
+  sample_drum_photo_metadata?: FieldPhotoMetadata | null;
   info_completed?: boolean;
   moisture_completed?: boolean;
   pyrolysis_completed?: boolean;
@@ -133,6 +140,9 @@ export type PyrolysisBatchLocalRow = PyrolysisBatchFlatRow & {
   stage_final_photo_local_uri?: string | null;
   stage_quenching_photo_local_uri?: string | null;
   sample_photo_local_uri?: string | null;
+  sample_qr_photo_local_uri?: string | null;
+  sample_packet_photo_local_uri?: string | null;
+  sample_drum_photo_local_uri?: string | null;
 };
 
 export function kontikkiDataToFlatRow(data: PyrolysisKontikkiData): PyrolysisBatchLocalRow {
@@ -161,6 +171,16 @@ export function kontikkiDataToFlatRow(data: PyrolysisKontikkiData): PyrolysisBat
     sample_photo_local_uri: data.sample_photo_local_uri ?? null,
     sample_photo_metadata: data.sample_photo_metadata ?? null,
     sample_saved_at: data.sample_saved_at ?? null,
+    sample_qr_code: data.sample_qr_code ?? null,
+    sample_qr_photo_url: data.sample_qr_photo_url ?? null,
+    sample_qr_photo_local_uri: data.sample_qr_photo_local_uri ?? null,
+    sample_qr_photo_metadata: data.sample_qr_photo_metadata ?? null,
+    sample_packet_photo_url: data.sample_packet_photo_url ?? null,
+    sample_packet_photo_local_uri: data.sample_packet_photo_local_uri ?? null,
+    sample_packet_photo_metadata: data.sample_packet_photo_metadata ?? null,
+    sample_drum_photo_url: data.sample_drum_photo_url ?? null,
+    sample_drum_photo_local_uri: data.sample_drum_photo_local_uri ?? null,
+    sample_drum_photo_metadata: data.sample_drum_photo_metadata ?? null,
     info_saved_at: data.info_saved_at ?? null,
     moisture_saved_at: data.moisture_saved_at ?? null,
     pyrolysis_saved_at: data.pyrolysis_saved_at ?? null,
@@ -257,6 +277,16 @@ export function flatRowToKontikkiData(row: PyrolysisBatchLocalRow): PyrolysisKon
     sample_photo_local_uri: row.sample_photo_local_uri ?? null,
     sample_photo_metadata: row.sample_photo_metadata ?? null,
     sample_saved_at: row.sample_saved_at ?? null,
+    sample_qr_code: row.sample_qr_code ?? null,
+    sample_qr_photo_url: row.sample_qr_photo_url ?? null,
+    sample_qr_photo_local_uri: row.sample_qr_photo_local_uri ?? null,
+    sample_qr_photo_metadata: row.sample_qr_photo_metadata ?? null,
+    sample_packet_photo_url: row.sample_packet_photo_url ?? null,
+    sample_packet_photo_local_uri: row.sample_packet_photo_local_uri ?? null,
+    sample_packet_photo_metadata: row.sample_packet_photo_metadata ?? null,
+    sample_drum_photo_url: row.sample_drum_photo_url ?? null,
+    sample_drum_photo_local_uri: row.sample_drum_photo_local_uri ?? null,
+    sample_drum_photo_metadata: row.sample_drum_photo_metadata ?? null,
     info_saved_at: row.info_saved_at ?? null,
     moisture_saved_at: row.moisture_saved_at ?? null,
     pyrolysis_saved_at: row.pyrolysis_saved_at ?? null,

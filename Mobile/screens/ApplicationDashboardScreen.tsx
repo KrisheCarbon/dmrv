@@ -54,10 +54,13 @@ function EntryCard({
   syncing: boolean;
   onPress: () => void;
 }) {
+  const deliveredKg = entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0);
   const batchLabel =
-    entry.pyrolysisLinks.length === 0
-      ? "No batches linked"
-      : `${entry.pyrolysisLinks.length} pyrolysis batch(es)`;
+    entry.bagLinks.length > 0
+      ? `${entry.bagLinks.length} bag(s) · ${deliveredKg.toFixed(1)} kg`
+      : entry.pyrolysisLinks.length === 0
+        ? "No bags scanned"
+        : `${entry.pyrolysisLinks.length} pyrolysis batch(es)`;
 
   const reviewLabel =
     entry.status === "draft"

@@ -64,6 +64,15 @@ const BASE_MODULES = [
     showSyncStatus: true
   },
   {
+    id: "packing",
+    title: "Packing",
+    desc: "Pack biochar into bags and scan each bag QR",
+    active: true,
+    screen: "PackingDashboard",
+    roles: ["admin", "manager", "supervisor", "climapreneur"],
+    showSyncStatus: true
+  },
+  {
     id: "mixing",
     title: "Mixing",
     desc: "Record mixing & application details",

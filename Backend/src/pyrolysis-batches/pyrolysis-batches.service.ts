@@ -660,6 +660,19 @@ export class PyrolysisBatchesService {
       sample_bag_code: (data.sample_bag_code as string) ?? null,
       sample_bag_photo_url: (data.sample_bag_photo_url as string) ?? null,
       sample_bag_not_used: Boolean(data.sample_bag_not_used),
+      sample_qr_code: (data.sample_qr_code as string) ?? null,
+      sample_qr_photo_url: (data.sample_qr_photo_url as string) ?? null,
+      sample_qr_photo_metadata:
+        (data.sample_qr_photo_metadata as PyrolysisBatchDetail['sample_qr_photo_metadata']) ??
+        null,
+      sample_packet_photo_url: (data.sample_packet_photo_url as string) ?? null,
+      sample_packet_photo_metadata:
+        (data.sample_packet_photo_metadata as PyrolysisBatchDetail['sample_packet_photo_metadata']) ??
+        null,
+      sample_drum_photo_url: (data.sample_drum_photo_url as string) ?? null,
+      sample_drum_photo_metadata:
+        (data.sample_drum_photo_metadata as PyrolysisBatchDetail['sample_drum_photo_metadata']) ??
+        null,
       sample_collected_at: (data.sample_collected_at as string) ?? null,
       feedstock_photo_url: (data.feedstock_photo_url as string) ?? null,
       feedstock_size_photo_url: (data.feedstock_size_photo_url as string) ?? null,
@@ -865,6 +878,19 @@ export class PyrolysisBatchesService {
         (row.sample_photo_metadata as PyrolysisBatchRecord['sample_photo_metadata']) ??
         null,
       sample_saved_at: (row.sample_saved_at as string) ?? null,
+      sample_qr_code: (row.sample_qr_code as string) ?? null,
+      sample_qr_photo_url: (row.sample_qr_photo_url as string) ?? null,
+      sample_qr_photo_metadata:
+        (row.sample_qr_photo_metadata as PyrolysisBatchRecord['sample_qr_photo_metadata']) ??
+        null,
+      sample_packet_photo_url: (row.sample_packet_photo_url as string) ?? null,
+      sample_packet_photo_metadata:
+        (row.sample_packet_photo_metadata as PyrolysisBatchRecord['sample_packet_photo_metadata']) ??
+        null,
+      sample_drum_photo_url: (row.sample_drum_photo_url as string) ?? null,
+      sample_drum_photo_metadata:
+        (row.sample_drum_photo_metadata as PyrolysisBatchRecord['sample_drum_photo_metadata']) ??
+        null,
       info_completed: Boolean(row.info_completed),
       moisture_completed: Boolean(row.moisture_completed),
       pyrolysis_completed: Boolean(row.pyrolysis_completed),

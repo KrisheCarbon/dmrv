@@ -1,6 +1,7 @@
 import {
   MOISTURE_READING_COUNT,
   isPyrolysisStageKey,
+  isSamplePacketRecorded,
   type PyrolysisKontikkiData,
   type PyrolysisKontikkiWorkflowSection,
   type PyrolysisStageKey,
@@ -39,10 +40,7 @@ export function isYieldSectionComplete(_data: PyrolysisKontikkiData): boolean {
 }
 
 export function isSampleSectionComplete(data: PyrolysisKontikkiData): boolean {
-  return (
-    Boolean(data.sample_id?.trim()) &&
-    Boolean(data.sample_photo_local_uri || data.sample_photo_url)
-  );
+  return isSamplePacketRecorded(data);
 }
 
 export function sectionCompletionPayload(

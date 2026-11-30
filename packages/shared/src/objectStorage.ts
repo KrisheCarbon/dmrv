@@ -3,6 +3,7 @@ export const OBJECT_STORAGE_BUCKETS = [
   "pyrolysis",
   "mixing",
   "application",
+  "packing",
   "biomass-collection",
   "trainings",
   "farmer-network-photos",

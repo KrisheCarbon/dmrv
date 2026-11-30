@@ -12,6 +12,8 @@ import {
   canAccessMobileApp,
   isRainbowMoistureComplete,
   isRainbowProductionComplete,
+  isSamplePacketRecorded,
+  normalizeSampleQrCode,
   pyrolysisProtocolForRegistry,
   rainbowRequiredMoistureCount,
   type PyrolysisBatchRecord,
@@ -89,6 +91,13 @@ const BATCH_UPDATABLE_FIELDS = [
   'sample_photo_url',
   'sample_photo_metadata',
   'sample_saved_at',
+  'sample_qr_code',
+  'sample_qr_photo_url',
+  'sample_qr_photo_metadata',
+  'sample_packet_photo_url',
+  'sample_packet_photo_metadata',
+  'sample_drum_photo_url',
+  'sample_drum_photo_metadata',
   'submission_status',
 ] as const;
 
@@ -341,6 +350,10 @@ export class PyrolysisSessionsService {
     for (const field of BATCH_UPDATABLE_FIELDS) {
       if (payload[field] !== undefined) batchUpdates[field] = payload[field];
     }
+    this.applyScannedSampleId(batchUpdates);
+
+    const scannedCode = normalizeSampleQrCode(batchUpdates.sample_qr_code as string | null | undefined);
+    if (scannedCode) await this.assertSampleQrFree(scannedCode, batchId);
 
     const { error: batchError } = await this.db
       .from('csi_pyrolysis_batches')
@@ -348,15 +361,11 @@ export class PyrolysisSessionsService {
       .eq('id', batchId)
       .eq('session_id', sessionId);
 
-    if (batchError) throw new BadRequestException(batchError.message);
-
-    if (payload.batch_number !== undefined) {
-      const { error: sampleError } = await this.db
-        .from('csi_pyrolysis_batches')
-        .update({ sample_id: payload.batch_number })
-        .eq('id', batchId)
-        .eq('session_id', sessionId);
-      if (sampleError) throw new BadRequestException(sampleError.message);
+    if (batchError) {
+      if (batchError.code === '23505' && batchError.message.includes('sample_qr')) {
+        throw new BadRequestException('This sample QR is already on another kiln run.');
+      }
+      throw new BadRequestException(batchError.message);
     }
 
     await this.assignGeneratedBatchCode(
@@ -547,6 +556,19 @@ export class PyrolysisSessionsService {
         (row.sample_photo_metadata as PyrolysisBatchRecord['sample_photo_metadata']) ??
         null,
       sample_saved_at: (row.sample_saved_at as string) ?? null,
+      sample_qr_code: (row.sample_qr_code as string) ?? null,
+      sample_qr_photo_url: (row.sample_qr_photo_url as string) ?? null,
+      sample_qr_photo_metadata:
+        (row.sample_qr_photo_metadata as PyrolysisBatchRecord['sample_qr_photo_metadata']) ??
+        null,
+      sample_packet_photo_url: (row.sample_packet_photo_url as string) ?? null,
+      sample_packet_photo_metadata:
+        (row.sample_packet_photo_metadata as PyrolysisBatchRecord['sample_packet_photo_metadata']) ??
+        null,
+      sample_drum_photo_url: (row.sample_drum_photo_url as string) ?? null,
+      sample_drum_photo_metadata:
+        (row.sample_drum_photo_metadata as PyrolysisBatchRecord['sample_drum_photo_metadata']) ??
+        null,
       info_completed: Boolean(row.info_completed),
       moisture_completed: Boolean(row.moisture_completed),
       pyrolysis_completed: Boolean(row.pyrolysis_completed),
@@ -916,6 +938,19 @@ export class PyrolysisSessionsService {
           (row.sample_photo_metadata as RainbowPyrolysisBatchRecord['sample_photo_metadata']) ??
           null,
         sample_saved_at: (row.sample_saved_at as string) ?? null,
+        sample_qr_code: (row.sample_qr_code as string) ?? null,
+        sample_qr_photo_url: (row.sample_qr_photo_url as string) ?? null,
+        sample_qr_photo_metadata:
+          (row.sample_qr_photo_metadata as RainbowPyrolysisBatchRecord['sample_qr_photo_metadata']) ??
+          null,
+        sample_packet_photo_url: (row.sample_packet_photo_url as string) ?? null,
+        sample_packet_photo_metadata:
+          (row.sample_packet_photo_metadata as RainbowPyrolysisBatchRecord['sample_packet_photo_metadata']) ??
+          null,
+        sample_drum_photo_url: (row.sample_drum_photo_url as string) ?? null,
+        sample_drum_photo_metadata:
+          (row.sample_drum_photo_metadata as RainbowPyrolysisBatchRecord['sample_drum_photo_metadata']) ??
+          null,
         sample_spots: Array.isArray(row.sample_spots) ? row.sample_spots : [],
         sample_pile_photo_url: (row.sample_pile_photo_url as string) ?? null,
         sample_pile_photo_metadata:
@@ -994,6 +1029,13 @@ export class PyrolysisSessionsService {
       'sample_photo_url',
       'sample_photo_metadata',
       'sample_saved_at',
+      'sample_qr_code',
+      'sample_qr_photo_url',
+      'sample_qr_photo_metadata',
+      'sample_packet_photo_url',
+      'sample_packet_photo_metadata',
+      'sample_drum_photo_url',
+      'sample_drum_photo_metadata',
       'last_layer_confirmed',
       'flame_curtain_photo_url',
       'flame_curtain_photo_metadata',
@@ -1081,6 +1123,7 @@ export class PyrolysisSessionsService {
     for (const field of headerFields) {
       if (payload[field] !== undefined) header[field] = payload[field];
     }
+    this.applyScannedSampleId(header);
     const bagNotUsed =
       payload.sample_bag_not_used !== undefined
         ? Boolean(payload.sample_bag_not_used)
@@ -1089,23 +1132,32 @@ export class PyrolysisSessionsService {
       payload.sample_bag_code !== undefined
         ? payload.sample_bag_code
         : existing.sample_bag_code;
-    const bagPhoto =
-      payload.sample_bag_photo_url !== undefined
-        ? payload.sample_bag_photo_url
-        : existing.sample_bag_photo_url;
     if (payload.sample_bag_code !== undefined || payload.sample_bag_not_used !== undefined) {
       header.sample_bag_code = bagNotUsed ? null : bagCode?.trim() || null;
       header.sample_bag_not_used = bagNotUsed;
     }
     const finishingSample =
       payload.sample_completed === true || payload.submission_status === 'submitted';
-    if (finishingSample && !bagNotUsed) {
-      if (!bagCode?.trim() || !bagPhoto) {
+    if (finishingSample) {
+      const recorded = isSamplePacketRecorded({
+        sample_qr_code: (header.sample_qr_code as string | null | undefined) ?? existing.sample_qr_code,
+        sample_qr_photo_url:
+          (header.sample_qr_photo_url as string | null | undefined) ?? existing.sample_qr_photo_url,
+        sample_packet_photo_url:
+          (header.sample_packet_photo_url as string | null | undefined) ?? existing.sample_packet_photo_url,
+        sample_drum_photo_url:
+          (header.sample_drum_photo_url as string | null | undefined) ?? existing.sample_drum_photo_url,
+      });
+      if (!recorded) {
         throw new BadRequestException(
-          'Scan or enter the original sample bag code and photograph the bag.',
+          'Scan the QR on the sample packet, then photograph the packet and the packet in the drum.',
         );
       }
     }
+    const scannedCode = normalizeSampleQrCode(
+      (header.sample_qr_code as string | null | undefined) ?? existing.sample_qr_code,
+    );
+    if (scannedCode) await this.assertSampleQrFree(scannedCode, batchId);
     if (!bagNotUsed && bagCode?.trim()) {
       await this.assertSampleBagFree(bagCode.trim(), batchId);
     }
@@ -1119,23 +1171,15 @@ export class PyrolysisSessionsService {
       .eq('id', batchId)
       .eq('session_id', sessionId);
     if (error) {
+      if (error.code === '23505' && error.message.includes('sample_qr')) {
+        throw new BadRequestException('This sample QR is already on another kiln run.');
+      }
       if (error.code === '23505' && error.message.includes('sample_bag')) {
         throw new BadRequestException(
           'This sample bag code is already on another kiln run.',
         );
       }
       throw new BadRequestException(error.message);
-    }
-
-    const fieldBatchNumber =
-      payload.batch_number !== undefined ? payload.batch_number : existing?.batch_number;
-    if (fieldBatchNumber) {
-      const { error: sampleError } = await this.db
-        .from('rainbow_pyrolysis_batches')
-        .update({ sample_id: fieldBatchNumber })
-        .eq('id', batchId)
-        .eq('session_id', sessionId);
-      if (sampleError) throw new BadRequestException(sampleError.message);
     }
 
     await this.assignGeneratedBatchCode(
@@ -1222,6 +1266,29 @@ export class PyrolysisSessionsService {
     }
 
     return { session: await this.getSession(user, sessionId) };
+  }
+
+  private applyScannedSampleId(updates: Record<string, unknown>) {
+    if (updates.sample_qr_code === undefined) return;
+    const code = normalizeSampleQrCode(updates.sample_qr_code as string | null);
+    updates.sample_qr_code = code;
+    if (code) updates.sample_id = code;
+  }
+
+  private async assertSampleQrFree(code: string, exceptBatchId: string): Promise<void> {
+    if (/[%_]/.test(code)) return;
+    for (const table of ['csi_pyrolysis_batches', 'rainbow_pyrolysis_batches'] as const) {
+      const { data, error } = await this.db
+        .from(table)
+        .select('id')
+        .ilike('sample_qr_code', code)
+        .neq('id', exceptBatchId)
+        .limit(1);
+      if (error) throw new BadRequestException(error.message);
+      if ((data ?? []).length > 0) {
+        throw new BadRequestException('This sample QR is already on another kiln run.');
+      }
+    }
   }
 
   private async assertSampleBagFree(code: string, exceptBatchId: string): Promise<void> {

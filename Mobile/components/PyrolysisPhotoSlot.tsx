@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import type { FieldPhotoMetadata } from "@krishecarbon/shared";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
 import { PhotoThumb } from "./PhotoSlot";
 
@@ -23,6 +23,9 @@ type PyrolysisPhotoSlotProps = {
   onCapture: () => void;
   onRemove?: () => void;
   readOnly?: boolean;
+  captureLabel?: string;
+  retakeLabel?: string;
+  hint?: string;
 };
 
 export default function PyrolysisPhotoSlot({
@@ -35,6 +38,9 @@ export default function PyrolysisPhotoSlot({
   onCapture,
   onRemove,
   readOnly = false,
+  captureLabel = "Take photo",
+  retakeLabel = "Retake photo",
+  hint,
 }: PyrolysisPhotoSlotProps) {
   const previewUri = normalizeImageUri(localUri || remoteUrl || null);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -47,8 +53,9 @@ export default function PyrolysisPhotoSlot({
           {label}
           {required ? " *" : " (optional)"}
         </Text>
-        {hasPhoto ? <Text style={styles.savedTag}>✓ Saved</Text> : null}
+        {hasPhoto ? <Text style={styles.savedTag}>Saved</Text> : null}
       </View>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
 
       <View style={styles.row}>
         {hasPhoto ? (
@@ -82,7 +89,7 @@ export default function PyrolysisPhotoSlot({
               {capturing ? (
                 <ActivityIndicator color={colors.brunswick} size="small" />
               ) : (
-                <Text style={styles.buttonText}>{hasPhoto ? "Retake photo" : "Take photo"}</Text>
+                <Text style={styles.buttonText}>{hasPhoto ? retakeLabel : captureLabel}</Text>
               )}
             </TouchableOpacity>
           )}
@@ -124,13 +131,19 @@ const styles = StyleSheet.create({
     flex: 1,
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: typeScale.label,
     lineHeight: 18,
     color: colors.brunswick,
   },
+  hint: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.label,
+    lineHeight: 18,
+    color: colors.textSecondary,
+  },
   savedTag: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: typeScale.label,
     color: colors.success,
     flexShrink: 0,
     marginTop: 1,
@@ -157,31 +170,33 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FAFAFA",
+    backgroundColor: colors.chalk,
   },
   placeholderIcon: {
     fontSize: 22,
   },
   meta: {
     fontFamily: fonts.regular,
-    fontSize: 11,
-    color: colors.smoke,
-    lineHeight: 15,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+    lineHeight: 18,
     flexShrink: 1,
   },
   button: {
     alignSelf: "flex-start",
+    minHeight: 48,
+    justifyContent: "center",
     backgroundColor: colors.chalk,
     borderWidth: 1,
     borderColor: colors.brunswick,
     paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm,
   },
   buttonDisabled: { opacity: 0.7 },
   buttonText: {
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: typeScale.body,
     color: colors.brunswick,
   },
   viewerBackdrop: {

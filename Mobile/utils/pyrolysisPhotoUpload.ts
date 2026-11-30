@@ -138,6 +138,36 @@ export async function uploadPyrolysisBatchPhotos(
     );
   }
 
+  if (data.sample_qr_photo_local_uri) {
+    next.sample_qr_photo_url = await uploadLocalPhoto(
+      data.sample_qr_photo_local_uri,
+      data.sample_qr_photo_url,
+      buildPyrolysisPhotoPath(serverBatchId, "sample_qr", {
+        ext: photoExt(data.sample_qr_photo_local_uri),
+      }),
+    );
+  }
+
+  if (data.sample_packet_photo_local_uri) {
+    next.sample_packet_photo_url = await uploadLocalPhoto(
+      data.sample_packet_photo_local_uri,
+      data.sample_packet_photo_url,
+      buildPyrolysisPhotoPath(serverBatchId, "sample_packet", {
+        ext: photoExt(data.sample_packet_photo_local_uri),
+      }),
+    );
+  }
+
+  if (data.sample_drum_photo_local_uri) {
+    next.sample_drum_photo_url = await uploadLocalPhoto(
+      data.sample_drum_photo_local_uri,
+      data.sample_drum_photo_url,
+      buildPyrolysisPhotoPath(serverBatchId, "sample_drum", {
+        ext: photoExt(data.sample_drum_photo_local_uri),
+      }),
+    );
+  }
+
   if (localBatchId) {
     await applyBatchPayload(localBatchId, next);
   }
