@@ -363,11 +363,11 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         return;
       }
       if (entry.bagLinks.some((link) => link.qrCode === packed.qrCode)) {
-        Alert.alert("Already scanned", "This bag is already on this delivery.");
+        Alert.alert("Already scanned", "This bag is already on this application.");
         return;
       }
       if (await bagAlreadyDelivered(packed.qrCode, entryId)) {
-        Alert.alert("Already delivered", "This bag is already on another delivery.");
+        Alert.alert("Already applied", "This bag is already applied on another farm.");
         return;
       }
       await setApplicationBagLinks(entryId, [
@@ -550,13 +550,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         contentContainerStyle={styles.content}
       >
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Produced batches *</Text>
+          <Text style={styles.sectionTitle}>Bags applied *</Text>
           <Text style={styles.sectionHint}>
-            Scan the QR on each batch. The ID is stored here. Scan every batch you are
-            mixing and applying. You do not pick them from a list.
+            Scan the QR on each bag. These bags are mixed into this farmer's soil.
+            Then select the farmer and draw the plot where it is applied.
           </Text>
           {entry.bagLinks.length === 0 && entry.pyrolysisLinks.length === 0 ? (
-            <Text style={styles.metaLine}>No batch IDs stored yet.</Text>
+            <Text style={styles.metaLine}>No bags scanned yet.</Text>
           ) : (
             <>
               {entry.pyrolysisLinks.map((link) => {
@@ -613,29 +613,16 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             </>
           )}
           <Text style={styles.areaText}>
-            Delivered{" "}
+            Applied{" "}
             {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
           </Text>
           {isEditable ? (
             <PrimaryButton
-              title={scanningBag ? "Scanning…" : "Scan batch QR"}
+              title={scanningBag ? "Scanning…" : "Scan bag QR"}
               loading={scanningBag}
               onPress={() => void handleScanBag()}
             />
           ) : null}
-          <FormInput
-            label="Buyer name *"
-            value={entry.buyerName ?? ""}
-            editable={isEditable}
-            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
-          />
-          <FormInput
-            label="Buyer contact *"
-            value={entry.buyerContact ?? ""}
-            editable={isEditable}
-            keyboardType="phone-pad"
-            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
-          />
         </View>
 
         <View style={styles.sectionCard}>

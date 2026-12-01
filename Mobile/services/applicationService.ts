@@ -490,13 +490,7 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
     errors.push("Draw where the biochar was applied on the farm.");
   }
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    errors.push("Scan at least one batch QR.");
-  }
-  if (view.bagLinks.length > 0 && !view.buyerName?.trim()) {
-    errors.push("Enter the buyer name.");
-  }
-  if (view.bagLinks.length > 0 && !view.buyerContact?.trim()) {
-    errors.push("Enter the buyer contact.");
+    errors.push("Scan at least one bag QR.");
   }
   if (!view.mediaLocalUri || !view.mediaType) {
     errors.push("Capture a photo or video.");
@@ -623,7 +617,7 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     if (!link.packedBagLocalId) continue;
     const packed = await getPackedBag(link.packedBagLocalId);
     if (packed && packed.status !== "submitted" && !packed.serverId) {
-      throw new Error(`Save packed bag ${link.qrCode} before this delivery.`);
+      throw new Error(`Save packed bag ${link.qrCode} before this application.`);
     }
     if (packed && !packed.serverId) {
       await syncPackedBag(packed);
@@ -631,7 +625,7 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
   }
 
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    throw new Error("Scan at least one batch QR before sync.");
+    throw new Error("Scan at least one bag QR before sync.");
   }
 
   const uploadedMedia = await uploadApplicationEntryMedia(entry.id, {
@@ -651,8 +645,6 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     location_lng: view.locationLng,
     location_address: view.locationAddress,
     comment: view.comment,
-    buyer_name: view.buyerName,
-    buyer_contact: view.buyerContact,
     bag_qr_codes: view.bagLinks.map((link) => link.qrCode),
     media_type: view.mediaType,
     media_url: uploadedMedia.media_url,

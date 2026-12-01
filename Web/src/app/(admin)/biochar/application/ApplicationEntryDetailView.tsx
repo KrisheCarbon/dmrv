@@ -174,12 +174,10 @@ export default function ApplicationEntryDetailView({
 
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="border-b border-neutral-100 pb-3 text-sm font-semibold text-neutral-950">
-          Delivery
+          Bags applied
         </h3>
         <dl className="mt-1">
-          <DetailRow label="Buyer">{data.buyer_name || "—"}</DetailRow>
-          <DetailRow label="Contact">{data.buyer_contact || "—"}</DetailRow>
-          <DetailRow label="Delivered">
+          <DetailRow label="Applied">
             {data.delivered_kg != null ? `${data.delivered_kg} kg` : "—"}
           </DetailRow>
         </dl>

@@ -331,8 +331,8 @@ export class ApplicationEntriesService {
         location_lng: payload.location_lng ?? null,
         location_address: payload.location_address ?? null,
         comment: payload.comment ?? null,
-        buyer_name: payload.buyer_name?.trim() || null,
-        buyer_contact: payload.buyer_contact?.trim() || null,
+        buyer_name: null,
+        buyer_contact: null,
         delivered_kg: bags.length ? deliveredKg : null,
         media_type: payload.media_type,
         media_url: payload.media_url ?? null,
@@ -361,7 +361,7 @@ export class ApplicationEntriesService {
       if (bagError) {
         await this.db.from('application_entries').delete().eq('id', entry.id);
         if (bagError.code === '23505') {
-          throw new BadRequestException('One of these bags is already on another delivery.');
+          throw new BadRequestException('One of these bags is already applied on another farm.');
         }
         throw new BadRequestException(bagError.message);
       }
@@ -595,14 +595,11 @@ export class ApplicationEntriesService {
       .map((code) => normalizeBagQrCode(code))
       .filter(Boolean);
     if (bagCodes.length) {
-      if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
-        throw new BadRequestException('Enter the buyer name and contact.');
-      }
       return;
     }
 
     if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('Scan at least one batch QR.');
+      throw new BadRequestException('Scan at least one bag QR.');
     }
   }
 
@@ -620,7 +617,7 @@ export class ApplicationEntriesService {
       if (error) throw new BadRequestException(error.message);
       const row = data?.[0] as Record<string, unknown> | undefined;
       if (!row) {
-        throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
+        throw new BadRequestException(`Pack and sync bag ${code} before this application.`);
       }
       const { data: used, error: usedError } = await this.db
         .from('application_bag_links')
@@ -629,7 +626,7 @@ export class ApplicationEntriesService {
         .limit(1);
       if (usedError) throw new BadRequestException(usedError.message);
       if (used?.length) {
-        throw new BadRequestException(`Bag ${code} is already on another delivery.`);
+        throw new BadRequestException(`Bag ${code} is already applied on another farm.`);
       }
       bags.push({
         id: String(row.id),
