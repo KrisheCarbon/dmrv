@@ -220,11 +220,13 @@ begin
     updated := replace(updated, 'PRODUCER', 'ZONE');
     updated := replace(updated, 'Producer', 'Zone');
     updated := replace(updated, 'producer', 'zone');
-    execute format('create or replace view public.%I as %s', rec.view_name, updated);
+    execute format('drop view if exists public.%I cascade', rec.view_name);
+    execute format('create view public.%I as %s', rec.view_name, updated);
   end loop;
 end $$;
 
-create or replace view public.closed_rainbow_production_batches as
+drop view if exists public.closed_rainbow_production_batches;
+create view public.closed_rainbow_production_batches as
 select
   b.id,
   b.batch_code,
@@ -242,6 +244,24 @@ select
 from public.rainbow_production_batches b
 left join public.zones p on p.id = b.zone_id
 where b.ended_on is not null;
+
+do $$
+declare
+  role_name text;
+begin
+  if exists (select 1 from pg_roles where rolname = 'web_anon') then
+    execute 'grant select on public.closed_rainbow_production_batches to web_anon';
+  end if;
+  for role_name in
+    select rolname from pg_roles
+    where rolname in ('authenticator', 'krishecarbon', 'authenticated')
+  loop
+    execute format(
+      'grant select on public.closed_rainbow_production_batches to %I',
+      role_name
+    );
+  end loop;
+end $$;
 
 do $$
 declare
