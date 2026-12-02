@@ -56,7 +56,7 @@ create trigger packed_biochar_bags_updated_at
 alter table packed_biochar_bags enable row level security;
 alter table application_bag_links enable row level security;
 
--- The live API connects as web_anon. Supabase's authenticated role is not on that database.
+-- The live API connects as web_anon. There is no separate authenticated role on that database.
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'web_anon') then

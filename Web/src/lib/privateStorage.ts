@@ -73,7 +73,7 @@ export function publicObjectUrl(bucket: string, path: string): string {
 
 /**
  * A link the browser can open as-is. Stored-file references, including the
- * storage.krishecarbon.com form and older Supabase links, are private and
+ * storage.krishecarbon.com form and older stored-file links, are private and
  * still have to be signed.
  */
 function openableFileUrl(value: string): string | null {

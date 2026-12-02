@@ -44,6 +44,6 @@ Backend/dist/
 # Legacy hardware prototypes (separate git repos)
 Hardware/
 
-# Supabase cluster dump and the password hashes taken from it.
+# Old database dump and the password hashes taken from it.
 db_cluster-*.backup.gz
 Backend/aws/password-hashes.json

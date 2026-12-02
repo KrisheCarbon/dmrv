@@ -20,4 +20,3 @@ Mobile/**
 !Mobile/package.json
 Backend/**
 !Backend/package.json
-Backend/supabase/.temp

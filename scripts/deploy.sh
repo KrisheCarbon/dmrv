@@ -28,20 +28,6 @@ echo "Run each step after logging into the target platform."
 echo
 
 case "${1:-help}" in
-  backend-railway)
-    require_cmd railway
-    load_env_file "$ROOT/Backend/.env"
-    railway login
-    railway init --name krishecarbon-backend 2>/dev/null || true
-    railway up --service krishecarbon-backend --path-as-root Backend || railway up
-    railway variables set \
-      "PORT=3001" \
-      "NODE_ENV=production" \
-      "POSTGREST_URL=${POSTGREST_URL}" \
-      "CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}"
-    echo "Backend URL: $(railway domain 2>/dev/null || railway status)"
-    ;;
-
   web-vercel)
     require_cmd npx
     load_env_file "$ROOT/Web/.env.local"
@@ -89,14 +75,12 @@ case "${1:-help}" in
     ;;
 
   all)
-    echo "Recommended order:"
-    echo "  1. ./scripts/deploy.sh backend-railway"
-    echo "  2. Update Backend/.env CORS_ORIGINS + Mobile/.env EXPO_PUBLIC_BACKEND_URL with live URLs"
-    echo "  3. ./scripts/deploy.sh web-vercel"
-    echo "  4. ./scripts/deploy.sh mobile-eas"
+    echo "The API runs on AWS. This helper deploys the portal and the field app."
+    echo "  1. ./scripts/deploy.sh web-vercel"
+    echo "  2. ./scripts/deploy.sh mobile-eas"
     ;;
 
   *)
-    echo "Usage: ./scripts/deploy.sh [backend-railway|web-vercel|mobile-eas|mobile-update|mobile-share-dev|all]"
+    echo "Usage: ./scripts/deploy.sh [web-vercel|mobile-eas|mobile-update|mobile-share-dev|all]"
     ;;
 esac
