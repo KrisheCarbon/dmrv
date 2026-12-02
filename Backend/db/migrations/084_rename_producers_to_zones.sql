@@ -126,6 +126,7 @@ select pg_get_functiondef(p.oid)
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
+  and p.prokind = 'f'
   and pg_get_functiondef(p.oid) ilike '%producer%';
 
 do $$
@@ -335,7 +336,7 @@ begin
     where n.nspname = 'public'
       and (
         p.proname ilike '%producer%'
-        or pg_get_functiondef(p.oid) ilike '%producer%'
+        or (p.prokind = 'f' and pg_get_functiondef(p.oid) ilike '%producer%')
       )
     union all
     select 'view', c.relname
