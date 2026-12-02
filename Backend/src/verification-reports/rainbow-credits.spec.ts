@@ -14,6 +14,8 @@ const run: RainbowCreditRun = {
   batchNumber: 'K-1',
   feedstockKg: 1000,
   yieldPercent: 20,
+  volumeLiters: 1000,
+  densityKgPerM3: 200,
   producedAt: '2026-06-01T00:00:00.000Z',
   organicCarbonPercent: 70,
   hcorg: 0.3,

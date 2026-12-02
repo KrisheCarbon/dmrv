@@ -88,10 +88,9 @@ export default function VolumePercentField({
         {formatAmount(batch.estimated_biochar_mass_kg, "kg")}
       </p>
       <p className="text-xs text-neutral-500">
-        Kiln capacity {formatAmount(batch.kontikki_capacity_liters, "L")}. Feedstock bulk
-        density {formatAmount(batch.biochar_bulk_density_kg_m3, "kg/m³")}. Volume is this
-        percent of the kiln. Mass is that volume times the catalog density. This is an
-        estimate until Rainbow confirms the method.
+        Kiln capacity {formatAmount(batch.kontikki_capacity_liters, "L")}. Average dry bulk
+        density {formatAmount(batch.biochar_bulk_density_kg_m3, "kg/m³")}, from the three readings
+        entered on the feedstock. Mass is the recorded volume times that average.
         {missingCapacity ? " This kontikki has no capacity, so the volume stays blank." : ""}
         {missingDensity ? " This feedstock has no bulk density, so the mass stays blank." : ""}
       </p>

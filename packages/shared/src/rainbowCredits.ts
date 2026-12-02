@@ -42,13 +42,14 @@ export function fperm100(hcorg: number, soilTempC: number): number | null {
   return value > 0 ? value : null;
 }
 
+/** Tonnes from recorded kiln volume and the batch average dry bulk density. */
 export function dryBiocharTonnes(
-  feedstockKg: number | null,
-  yieldPercent: number | null,
+  volumeLiters: number | null,
+  densityKgPerM3: number | null,
 ): number | null {
-  if (feedstockKg == null || yieldPercent == null) return null;
-  if (!(feedstockKg > 0) || !(yieldPercent > 0)) return null;
-  return (feedstockKg * (yieldPercent / 100)) / 1000;
+  if (volumeLiters == null || densityKgPerM3 == null) return null;
+  if (!(volumeLiters > 0) || !(densityKgPerM3 > 0)) return null;
+  return (volumeLiters * densityKgPerM3) / 1_000_000;
 }
 
 export function sampleStandardDeviation(values: number[]): number | null {
@@ -80,6 +81,10 @@ export interface RainbowCreditRun {
   batchNumber: string;
   feedstockKg: number | null;
   yieldPercent: number | null;
+  /** Litres of biochar in the kiln: capacity × recorded volume percent. */
+  volumeLiters?: number | null;
+  /** Average of the three dry bulk density readings, kg/m³. */
+  densityKgPerM3?: number | null;
   producedAt: string | null;
   organicCarbonPercent: number | null;
   hcorg: number | null;
@@ -181,7 +186,7 @@ export function assessRainbowCredits(input: {
   for (const run of input.runs) {
     if (!run.feedstockId) continue;
     const year = creditYear(run.producedAt);
-    const dry = dryBiocharTonnes(run.feedstockKg, run.yieldPercent);
+    const dry = dryBiocharTonnes(run.volumeLiters ?? null, run.densityKgPerM3 ?? null);
     if (year == null || dry == null) continue;
     const key = yearKey(run.feedstockId, year);
     producedByKey.set(key, (producedByKey.get(key) ?? 0) + dry);
@@ -289,7 +294,7 @@ function allocateDeliveredTonnes(
       .filter((run): run is RainbowCreditRun => Boolean(run))
       .map((run) => ({
         run,
-        dry: dryBiocharTonnes(run.feedstockKg, run.yieldPercent) ?? 0,
+        dry: dryBiocharTonnes(run.volumeLiters ?? null, run.densityKgPerM3 ?? null) ?? 0,
       }));
     const estimated = parts.reduce((sum, part) => sum + part.dry, 0);
     const asked =
@@ -369,10 +374,12 @@ function lineForGroup(
         `${label} is flagged because the kiln temperature dropped below ${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C. This run cannot be submitted for credit.`,
       );
     }
-    const estimatedDry = dryBiocharTonnes(run.feedstockKg, run.yieldPercent);
+    const estimatedDry = dryBiocharTonnes(run.volumeLiters ?? null, run.densityKgPerM3 ?? null);
     const deliveredDry = deliveredByRun.get(run.id);
     if (estimatedDry == null) {
-      reasons.push(`${label} has no feedstock quantity and yield, so dry biochar mass is unknown.`);
+      reasons.push(
+        `${label} has no recorded volume or batch density, so dry biochar mass is unknown.`,
+      );
       continue;
     }
     if (deliveredDry == null) continue;
@@ -590,7 +597,7 @@ export function coverRunsWithFeedstockLab<T extends RainbowCreditRun>(
 
     for (const item of ordered) {
       const producedAt = item.run.producedAt;
-      const dry = dryBiocharTonnes(item.run.feedstockKg, item.run.yieldPercent);
+      const dry = dryBiocharTonnes(item.run.volumeLiters ?? null, item.run.densityKgPerM3 ?? null);
       if (!producedAt || dry == null) continue;
       const producedMs = time(producedAt);
       if (!Number.isFinite(producedMs)) continue;
@@ -605,7 +612,7 @@ export function coverRunsWithFeedstockLab<T extends RainbowCreditRun>(
         const earlierMs = time(earlier.run.producedAt);
         if (earlierMs >= producedMs || earlierMs < time(sample.analyzedOn)) return sum;
         if (earlierMs >= plusMonths(sample.analyzedOn, RAINBOW_LAB_BATCH_MONTHS)) return sum;
-        return sum + (dryBiocharTonnes(earlier.run.feedstockKg, earlier.run.yieldPercent) ?? 0);
+        return sum + (dryBiocharTonnes(earlier.run.volumeLiters ?? null, earlier.run.densityKgPerM3 ?? null) ?? 0);
       }, 0);
       if (used >= RAINBOW_LAB_BATCH_TONNES) continue;
       if (used + dry > RAINBOW_LAB_BATCH_TOLERANCE_TONNES) continue;

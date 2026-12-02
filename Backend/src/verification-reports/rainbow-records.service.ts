@@ -376,6 +376,13 @@ export class RainbowRecordsService {
       (row) => Number(row.period_year) === year,
     );
     const kilns = new Set(methaneThisYear.map((row) => String(row.kontikki_id)));
+    const feedstockDensity = await this.feedstockDensity(feedstockId);
+    const capacityByKiln = new Map(
+      (kontikkis as Record<string, unknown>[]).map((row) => [
+        String(row.id),
+        numberOrNull(row.capacity),
+      ]),
+    );
     const notices = [
       feedstockLabNotice({
         samples: (labs as Record<string, unknown>[]).map((row) => ({
@@ -384,8 +391,8 @@ export class RainbowRecordsService {
         runs: submittedBatches.map((row) => ({
           producedAt: (row.created_at as string) ?? null,
           dryTonnes: dryBiocharTonnes(
-            numberOrNull(row.feedstock_quantity),
-            numberOrNull(row.yield_percent),
+            volumeLiters(numberOrNull(row.volume_percent), capacityByKiln.get(String(row.kontikki_id)) ?? null),
+            feedstockDensity,
           ),
         })),
       }).message,
@@ -515,19 +522,34 @@ export class RainbowRecordsService {
       );
     }
 
+    const density = await this.densityLookups();
     const runs = coverRunsWithFeedstockLab(
-      batchRows.map((row) => ({
+      batchRows.map((row) => {
+        const volume = volumeLiters(
+          numberOrNull(row.volume_percent),
+          density.capacity.get(String(row.kontikki_id)) ?? null,
+        );
+        const batchDensity = row.production_batch_id
+          ? density.batch.get(String(row.production_batch_id)) ?? null
+          : null;
+        const feedstockDensity = row.feedstock_id
+          ? density.feedstock.get(String(row.feedstock_id)) ?? null
+          : null;
+        return {
         id: String(row.id),
         feedstockId: (row.feedstock_id as string) ?? null,
         feedstockName: (row.feedstock_name as string) || 'Feedstock',
         batchNumber: (row.batch_number as string) || String(row.id),
         feedstockKg: numberOrNull(row.feedstock_quantity),
         yieldPercent: numberOrNull(row.yield_percent),
+        volumeLiters: volume,
+        densityKgPerM3: batchDensity ?? feedstockDensity,
         producedAt: (row.created_at as string) ?? null,
         organicCarbonPercent: null,
         hcorg: null,
         temperatureFlagged: temperatureFlags.get(String(row.id)) === true,
-      })),
+        };
+      }),
       (feedstockLabs as Record<string, unknown>[]).map((row) => ({
         feedstockId: String(row.feedstock_id),
         analyzedOn: String(row.analyzed_on),
@@ -622,7 +644,7 @@ export class RainbowRecordsService {
       this.db
         .from('rainbow_pyrolysis_batches')
         .select(
-          'id, batch_number, feedstock_id, feedstock_name, zone_name, feedstock_quantity, yield_percent, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
+          'id, batch_number, feedstock_id, feedstock_name, zone_name, feedstock_quantity, yield_percent, volume_percent, production_batch_id, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
         )
         .eq('submission_status', 'submitted')
         .order('created_at', { ascending: false })
@@ -643,7 +665,7 @@ export class RainbowRecordsService {
   private async loadKontikkis() {
     const { data, error } = await this.db
       .from('kontikkis')
-      .select('id, kontikki_code')
+      .select('id, kontikki_code, capacity')
       .order('kontikki_code');
     if (error) throw new BadRequestException(error.message);
     return data ?? [];
@@ -673,10 +695,57 @@ export class RainbowRecordsService {
     if (error) throw new BadRequestException(error.message);
     return data ?? [];
   }
+
+  private async feedstockDensity(feedstockId: string): Promise<number | null> {
+    const { data, error } = await this.db
+      .from('feedstocks')
+      .select('biochar_bulk_density_kg_m3')
+      .eq('id', feedstockId)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    return numberOrNull(data?.biochar_bulk_density_kg_m3);
+  }
+
+  private async densityLookups(): Promise<{
+    feedstock: Map<string, number>;
+    batch: Map<string, number>;
+    capacity: Map<string, number>;
+  }> {
+    const [feedstocks, batches, kilns] = await Promise.all([
+      this.db.from('feedstocks').select('id, biochar_bulk_density_kg_m3').is('deleted_at', null),
+      this.db.from('rainbow_production_batches').select('id, density_average_kg_m3'),
+      this.db.from('kontikkis').select('id, capacity'),
+    ]);
+    if (feedstocks.error) throw new BadRequestException(feedstocks.error.message);
+    if (batches.error) throw new BadRequestException(batches.error.message);
+    if (kilns.error) throw new BadRequestException(kilns.error.message);
+    const feedstock = new Map<string, number>();
+    for (const row of feedstocks.data ?? []) {
+      const density = numberOrNull(row.biochar_bulk_density_kg_m3);
+      if (density != null) feedstock.set(String(row.id), density);
+    }
+    const batch = new Map<string, number>();
+    for (const row of batches.data ?? []) {
+      const density = numberOrNull(row.density_average_kg_m3);
+      if (density != null) batch.set(String(row.id), density);
+    }
+    const capacity = new Map<string, number>();
+    for (const row of kilns.data ?? []) {
+      const liters = numberOrNull(row.capacity);
+      if (liters != null) capacity.set(String(row.id), liters);
+    }
+    return { feedstock, batch, capacity };
+  }
 }
 
 function numberOrNull(value: unknown): number | null {
   if (value == null || value === '') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function volumeLiters(volumePercent: number | null, capacityLiters: number | null): number | null {
+  if (volumePercent == null || capacityLiters == null) return null;
+  if (!(volumePercent > 0) || !(capacityLiters > 0)) return null;
+  return (capacityLiters * volumePercent) / 100;
 }
