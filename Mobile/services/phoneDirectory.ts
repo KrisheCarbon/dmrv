@@ -496,3 +496,26 @@ export async function ensureFarmerDetails(farmerId: string): Promise<Farmer> {
   if (!saved) throw new Error("Could not save this farmer on the phone.");
   return rowToFarmer(saved);
 }
+
+/** Which kilns on this phone are hub kilns and which are mobile kilns. */
+export async function directoryKilnUses(): Promise<{
+  hub: boolean;
+  mobile: boolean;
+  useByKontikki: Map<string, "hub" | "mobile">;
+}> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string; use_model: string | null }>(
+    "SELECT id, use_model FROM directory_kontikkis",
+  );
+  const useByKontikki = new Map<string, "hub" | "mobile">();
+  for (const row of rows) {
+    if (row.use_model === "hub" || row.use_model === "mobile") {
+      useByKontikki.set(row.id, row.use_model);
+    }
+  }
+  return {
+    hub: [...useByKontikki.values()].some((use) => use === "hub"),
+    mobile: [...useByKontikki.values()].some((use) => use === "mobile"),
+    useByKontikki,
+  };
+}

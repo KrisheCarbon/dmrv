@@ -490,7 +490,7 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
     errors.push("Draw where the biochar was applied on the farm.");
   }
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    errors.push("Scan at least one bag QR.");
+    errors.push("Select a kiln run, or scan a bag QR.");
   }
   if (!view.mediaLocalUri || !view.mediaType) {
     errors.push("Capture a photo or video.");
@@ -625,7 +625,7 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
   }
 
   if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
-    throw new Error("Scan at least one bag QR before sync.");
+    throw new Error("Select a kiln run, or scan a bag QR, before sync.");
   }
 
   const uploadedMedia = await uploadApplicationEntryMedia(entry.id, {

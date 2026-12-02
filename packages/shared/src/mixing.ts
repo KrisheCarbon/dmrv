@@ -168,5 +168,7 @@ export interface CreateMixingEntryPayload {
   bag_code?: string | null;
   biochar_kg?: number | null;
   buyer_name?: string | null;
+  /** Mobile mixes have no batch QR. The photos are the record. */
+  kiln_use?: 'hub' | 'mobile' | null;
   pyrolysis_batch_ids: string[];
 }

@@ -271,20 +271,31 @@ export class MixingEntriesService {
     assertSupervisorCannotEnter(user, 'mixing');
     this.validateCreatePayload(payload);
 
+    const batchIdsIn = payload.pyrolysis_batch_ids ?? [];
+    const mobileMix = payload.kiln_use === 'mobile' && batchIdsIn.length === 0;
+    if (mobileMix) {
+      if (!payload.biochar_photo_url || !payload.substrate_photo_url || !payload.mixing_photo_url) {
+        throw new BadRequestException('Photograph the biochar, the material, and the mix.');
+      }
+    }
+
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
-    const split = await this.assertPyrolysisBatchesAllowed(
-      payload.pyrolysis_batch_ids,
-      allowedKontikkiIds,
-    );
+    const split = mobileMix
+      ? { csiIds: [] as string[], rainbowIds: [] as string[] }
+      : await this.assertPyrolysisBatchesAllowed(batchIdsIn, allowedKontikkiIds);
     if (split.csiIds.length > 0 && split.rainbowIds.length > 0) {
       throw new BadRequestException(
         'CSI and Rainbow batches are stored separately. Mix them in two entries.',
       );
     }
 
-    const tables = split.rainbowIds.length > 0 ? RAINBOW_MIX : CSI_MIX;
+    const tables = mobileMix
+      ? await this.tableForMobileMix(user)
+      : split.rainbowIds.length > 0
+        ? RAINBOW_MIX
+        : CSI_MIX;
     const batchIds = tables.registry === 'rainbow' ? split.rainbowIds : split.csiIds;
-    if (tables.registry === 'rainbow') {
+    if (tables.registry === 'rainbow' && !mobileMix) {
       if (!isRainbowMixVolumeAllowed(payload.material_to_biochar_ratio)) {
         throw new BadRequestException(
           'Rainbow soil mixes must be under half biochar by volume. Use 2:1 or 3:1 material to biochar.',
@@ -307,7 +318,7 @@ export class MixingEntriesService {
         ? await this.fetchRainbowLinkMeta(batchIds)
         : await this.fetchLinkMeta(batchIds);
     const delivery =
-      tables.registry === 'rainbow'
+      tables.registry === 'rainbow' && !mobileMix
         ? await this.rainbowDeliveryColumns(payload, batchIds)
         : {};
 
@@ -355,10 +366,12 @@ export class MixingEntriesService {
         producer_name: meta?.producer_name ?? null,
       };
     });
-    const { error: linkError } = await this.db.from(tables.links).insert(linkRows);
-    if (linkError) {
-      await this.db.from(tables.entries).delete().eq('id', entry.id);
-      throw new BadRequestException(linkError.message);
+    if (linkRows.length > 0) {
+      const { error: linkError } = await this.db.from(tables.links).insert(linkRows);
+      if (linkError) {
+        await this.db.from(tables.entries).delete().eq('id', entry.id);
+        throw new BadRequestException(linkError.message);
+      }
     }
 
     const { error: statusError } = await this.db.from(tables.status).insert({
@@ -465,9 +478,20 @@ export class MixingEntriesService {
       throw new BadRequestException('Valid material_type is required.');
     }
 
-    if (!payload.pyrolysis_batch_ids?.length) {
+    if (!payload.pyrolysis_batch_ids?.length && payload.kiln_use !== 'mobile') {
       throw new BadRequestException('At least one pyrolysis batch must be linked.');
     }
+  }
+
+  /** A mobile mix has no kiln-run QR, so the table follows the mobile kilns on the zone. */
+  private async tableForMobileMix(user: AuthenticatedUser) {
+    const overview = await this.mobileNetworkService.getOverview(user);
+    const mobileKilns = overview.kontikkis.filter((kiln) => kiln.use_model === 'mobile');
+    const registries = new Set(
+      mobileKilns.map((kiln) => kiln.producer?.registry).filter((registry) => registry),
+    );
+    if (registries.size === 1 && registries.has('rainbow')) return RAINBOW_MIX;
+    return CSI_MIX;
   }
 
   private async getAllowedKontikkiIds(user: AuthenticatedUser): Promise<Set<string>> {

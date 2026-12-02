@@ -41,7 +41,7 @@ import {
   type MixingEntryView,
   type SelectablePyrolysisBatch,
 } from "../services/mixingService";
-import { listPhoneFarmers } from "../services/phoneDirectory";
+import { directoryKilnUses, listPhoneFarmers } from "../services/phoneDirectory";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
 import { readQrCodeFromPhoto } from "../utils/readQrCode";
@@ -66,6 +66,8 @@ export default function MixingEntryScreen({ navigation, route }) {
     Array<{ id: string; farmer_name: string; village: string | null; district: string | null }>
   >([]);
   const [pyrolysisBatches, setPyrolysisBatches] = useState<SelectablePyrolysisBatch[]>([]);
+  const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
+  const [pathChoice, setPathChoice] = useState<"hub" | "mobile" | null>(null);
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
   const [scanningBatch, setScanningBatch] = useState(false);
   const { qrNotice, showQrScanned } = useQrScannedNotice();
@@ -74,6 +76,28 @@ export default function MixingEntryScreen({ navigation, route }) {
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
 
   const isEditable = entry?.status === "draft" || entry?.uploadStatus === "local";
+  const mixPath: "hub" | "mobile" | null =
+    kilnUses?.mobile && !kilnUses.hub
+      ? "mobile"
+      : kilnUses?.hub && !kilnUses.mobile
+        ? "hub"
+        : kilnUses?.hub && kilnUses.mobile
+          ? pathChoice
+          : null;
+
+  useEffect(() => {
+    if (!entry || !isEditable || !mixPath) return;
+    if (mixPath === "mobile" && entry.kilnUse !== "mobile") {
+      void (async () => {
+        await updateMixingEntryLocal(entryId, { kilnUse: "mobile" });
+        await setMixingPyrolysisLinks(entryId, []);
+        await loadEntry();
+      })();
+    }
+    if (mixPath === "hub" && entry.kilnUse === "mobile") {
+      void updateMixingEntryLocal(entryId, { kilnUse: null }).then(() => loadEntry());
+    }
+  }, [entry, entryId, isEditable, loadEntry, mixPath]);
   const locationAutoFetchTried = useRef(false);
 
   const farmOptions = useMemo(
@@ -123,9 +147,10 @@ export default function MixingEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const [farmers, batches] = await Promise.all([
+        const [farmers, batches, uses] = await Promise.all([
           listPhoneFarmers(),
           fetchAvailablePyrolysisBatches(),
+          directoryKilnUses(),
         ]);
 
         if (cancelled) return;
@@ -141,6 +166,7 @@ export default function MixingEntryScreen({ navigation, route }) {
             })),
         );
         setPyrolysisBatches(batches);
+        setKilnUses({ hub: uses.hub, mobile: uses.mobile });
         await loadEntry();
         const current = await toMixingEntryView(await getMixingEntry(entryId));
         const selected = current.pyrolysisLinks.map((link) =>
@@ -543,6 +569,23 @@ export default function MixingEntryScreen({ navigation, route }) {
           {saving ? <Text style={styles.saveHint}>Saving…</Text> : null}
         </View>
 
+        {kilnUses?.hub && kilnUses.mobile ? (
+          <View style={styles.sectionCard}>
+            <FormPicker
+              label="This mix is for *"
+              value={pathChoice ?? ""}
+              options={[
+                { value: "mobile", label: "Mobile kiln — photos only" },
+                { value: "hub", label: "Hub kiln — scan the batch QR" },
+              ]}
+              onValueChange={(value) =>
+                setPathChoice(value === "mobile" ? "mobile" : value === "hub" ? "hub" : null)
+              }
+              enabled={isEditable}
+            />
+          </View>
+        ) : null}
+
         <View style={styles.sectionCard}>
           <FormPicker
             label="Select farm *"
@@ -553,6 +596,14 @@ export default function MixingEntryScreen({ navigation, route }) {
           />
         </View>
 
+        {mixPath === "mobile" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>Mixing photos *</Text>
+            <Text style={styles.sectionHint}>
+              A mobile kiln has no QR. Photograph the biochar, the material, and the mix.
+            </Text>
+          </View>
+        ) : (
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Produced batches *</Text>
           <Text style={styles.sectionHint}>
@@ -610,10 +661,13 @@ export default function MixingEntryScreen({ navigation, route }) {
             />
           ) : null}
         </View>
+        )}
 
-        {pyrolysisBatches.some(
+        {mixPath !== "mobile" &&
+        (pyrolysisBatches.some(
           (batch) => selectedBatchIds.includes(batch.id) && batch.protocol === "rainbow",
-        ) || entry.pyrolysisLinks.some((link) => link.protocol === "rainbow") ? (
+        ) ||
+          entry.pyrolysisLinks.some((link) => link.protocol === "rainbow")) ? (
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Delivery</Text>
             <Text style={styles.sectionHint}>

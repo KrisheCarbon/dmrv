@@ -599,7 +599,7 @@ export class ApplicationEntriesService {
     }
 
     if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('Scan at least one bag QR.');
+      throw new BadRequestException('Select the kiln runs, or scan a bag QR.');
     }
   }
 

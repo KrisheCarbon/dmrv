@@ -64,6 +64,7 @@ export type MixingEntryView = {
   bagCode: string | null;
   biocharKg: number | null;
   buyerName: string | null;
+  kilnUse: "hub" | "mobile" | null;
   uploadStatus: string;
   syncError: string | null;
   reviewStatus: string | null;
@@ -152,6 +153,7 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
     bagCode: entry.bagCode,
     biocharKg: entry.biocharKg,
     buyerName: entry.buyerName,
+    kilnUse: entry.kilnUse,
     uploadStatus: entry.uploadStatus,
     syncError: entry.syncError,
     reviewStatus: entry.reviewStatus,
@@ -260,6 +262,7 @@ export async function createMixingEntryLocal(operatorId: string): Promise<string
     bagCode: null,
     biocharKg: null,
     buyerName: null,
+    kilnUse: null,
     reviewStatus: null,
     reviewerNotes: null,
     uploadStatus: LOCAL_SYNC_STATUS,
@@ -313,6 +316,7 @@ export type MixingEntryUpdate = {
   bagCode?: string | null;
   biocharKg?: number | null;
   buyerName?: string | null;
+  kilnUse?: "hub" | "mobile" | null;
 };
 
 export async function updateMixingEntryLocal(entryId: string, patch: MixingEntryUpdate) {
@@ -365,6 +369,7 @@ export async function updateMixingEntryLocal(entryId: string, patch: MixingEntry
   if (patch.bagCode !== undefined) columns.bag_code = patch.bagCode;
   if (patch.biocharKg !== undefined) columns.biochar_kg = patch.biocharKg;
   if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
+  if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   columns.updated_at = Date.now();
 
   const { sql, args } = buildUpdate("mixing_entries", columns, "id = ?", [entryId]);
@@ -409,7 +414,8 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   if (view.locationLat == null || view.locationLng == null) {
     errors.push("Capture mixing location (GPS or map).");
   }
-  if (view.pyrolysisLinks.length === 0) {
+  const mobileMix = view.kilnUse === "mobile";
+  if (!mobileMix && view.pyrolysisLinks.length === 0) {
     errors.push("Link at least one pyrolysis batch.");
   }
   if (!view.biocharPhotoLocalUri) errors.push("Biochar photo is required.");
@@ -419,7 +425,7 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   }
   if (!view.substratePhotoLocalUri) errors.push("Substrate material photo is required.");
   if (!view.mixingPhotoLocalUri) errors.push("Mixing photo is required.");
-  if (view.pyrolysisLinks.some((link) => link.protocol === "rainbow")) {
+  if (!mobileMix && view.pyrolysisLinks.some((link) => link.protocol === "rainbow")) {
     errors.push(
       ...rainbowDeliveryProblems({
         bagCode: view.bagCode,
@@ -598,7 +604,8 @@ export async function syncMixingEntry(entry: MixingEntry) {
     throw new Error("Material type is required before sync.");
   }
 
-  if (view.pyrolysisLinks.length === 0) {
+  const mobileMix = view.kilnUse === "mobile";
+  if (!mobileMix && view.pyrolysisLinks.length === 0) {
     throw new Error("At least one pyrolysis batch must be linked before sync.");
   }
 
@@ -629,8 +636,11 @@ export async function syncMixingEntry(entry: MixingEntry) {
     mixing_photo_metadata: view.mixingPhotoMetadata,
     bag_code: view.bagCode,
     biochar_kg: view.biocharKg,
-    buyer_name: view.buyerName,
-    pyrolysis_batch_ids: view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    buyer_name: mobileMix ? null : view.buyerName,
+    kiln_use: mobileMix ? "mobile" : null,
+    pyrolysis_batch_ids: mobileMix
+      ? []
+      : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
   };
 
   const created = await backendFetch<MixingEntryRecord>("/mixing-entries", {

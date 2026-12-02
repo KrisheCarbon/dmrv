@@ -1275,6 +1275,7 @@ export interface MixingEntry {
   bagCode: string | null;
   biocharKg: number | null;
   buyerName: string | null;
+  kilnUse: "hub" | "mobile" | null;
   reviewStatus: string | null;
   reviewerNotes: string | null;
   uploadStatus: string;
@@ -1309,6 +1310,7 @@ interface MixingEntryRowRaw {
   bag_code: string | null;
   biochar_kg: number | null;
   buyer_name: string | null;
+  kiln_use?: string | null;
   review_status: string | null;
   reviewer_notes: string | null;
   sync_status: string;
@@ -1344,6 +1346,7 @@ export function rowToMixingEntry(row: MixingEntryRowRaw): MixingEntry {
     bagCode: row.bag_code,
     biocharKg: row.biochar_kg,
     buyerName: row.buyer_name,
+    kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     reviewStatus: row.review_status,
     reviewerNotes: row.reviewer_notes,
     uploadStatus: row.sync_status,
@@ -1379,6 +1382,7 @@ export function mixingEntryToRow(entry: Omit<MixingEntry, "id">): Record<string,
     bag_code: entry.bagCode,
     biochar_kg: entry.biocharKg,
     buyer_name: entry.buyerName,
+    kiln_use: entry.kilnUse,
     review_status: entry.reviewStatus,
     reviewer_notes: entry.reviewerNotes,
     sync_status: entry.uploadStatus,

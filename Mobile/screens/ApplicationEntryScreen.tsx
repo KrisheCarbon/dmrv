@@ -19,6 +19,7 @@ import {
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
+import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
 import LocationPickerModal, {
@@ -51,6 +52,7 @@ import {
   type SelectablePyrolysisBatch,
 } from "../services/applicationService";
 import { findPackedBagByQr } from "../services/packingService";
+import { directoryKilnUses } from "../services/phoneDirectory";
 import { readQrCodeFromPhoto } from "../utils/readQrCode";
 import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatches";
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
@@ -70,6 +72,11 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const [entry, setEntry] = useState<ApplicationEntryView | null>(null);
   const [farmers, setFarmers] = useState<ApplicationFarmerOption[]>([]);
   const [producedBatches, setProducedBatches] = useState<SelectablePyrolysisBatch[]>([]);
+  const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
+  const [useByKontikki, setUseByKontikki] = useState<Map<string, "hub" | "mobile">>(
+    () => new Map(),
+  );
+  const [pathChoice, setPathChoice] = useState<"hub" | "mobile" | null>(null);
   const [scanningBag, setScanningBag] = useState(false);
   const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
@@ -102,6 +109,19 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   );
   const selectedField =
     selectedFarmer?.fields.find((field) => field.id === entry?.farmFieldId) ?? null;
+  const applyPath: "hub" | "mobile" | null =
+    kilnUses?.mobile && !kilnUses.hub
+      ? "mobile"
+      : kilnUses?.hub && !kilnUses.mobile
+        ? "hub"
+        : kilnUses?.hub && kilnUses.mobile
+          ? pathChoice
+          : null;
+  const mobileRuns = useMemo(
+    () =>
+      producedBatches.filter((batch) => useByKontikki.get(batch.kontikki_id) === "mobile"),
+    [producedBatches, useByKontikki],
+  );
 
   const mediaPreviewUri = useMemo(() => {
     if (!entry?.mediaLocalUri && !entry?.mediaUrl) return null;
@@ -127,15 +147,18 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const [loadedFarmers, batches] = await Promise.all([
+        const [loadedFarmers, batches, uses] = await Promise.all([
           loadApplicationFarmers(),
           fetchAvailablePyrolysisBatches(),
+          directoryKilnUses(),
         ]);
 
         if (cancelled) return;
 
         setFarmers(loadedFarmers);
         setProducedBatches(batches);
+        setKilnUses({ hub: uses.hub, mobile: uses.mobile });
+        setUseByKontikki(uses.useByKontikki);
         await loadEntry();
       } catch (err) {
         Alert.alert(
@@ -549,6 +572,51 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         style={styles.container}
         contentContainerStyle={styles.content}
       >
+        {kilnUses?.hub && kilnUses.mobile ? (
+          <View style={styles.sectionCard}>
+            <FormPicker
+              label="What are you applying? *"
+              value={pathChoice ?? ""}
+              options={[
+                { value: "mobile", label: "Mobile kiln runs" },
+                { value: "hub", label: "Hub bags" },
+              ]}
+              onValueChange={(value) =>
+                setPathChoice(value === "mobile" ? "mobile" : value === "hub" ? "hub" : null)
+              }
+              enabled={isEditable}
+            />
+          </View>
+        ) : null}
+
+        {applyPath === "mobile" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>Kiln runs *</Text>
+            <Text style={styles.sectionHint}>
+              Select the mobile kiln runs. There is no QR. Then choose the farmer and draw the plot.
+            </Text>
+            <FormMultiSelectDropdown
+              label="Kiln runs"
+              placeholder="Select kiln runs"
+              values={entry.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId)}
+              options={mobileRuns.map((batch) => ({
+                value: batch.id,
+                label: producedBatchStoredId(batch),
+                subtitle: [batch.kontikki_code, batch.producer_name].filter(Boolean).join(" · "),
+              }))}
+              emptyText="No completed mobile kiln runs are on this phone yet."
+              enabled={isEditable}
+              onChange={(ids) => {
+                const selected = mobileRuns.filter((batch) => ids.includes(batch.id));
+                void (async () => {
+                  await setApplicationBagLinks(entryId, []);
+                  await setApplicationPyrolysisLinks(entryId, selected);
+                  await loadEntry();
+                })();
+              }}
+            />
+          </View>
+        ) : (
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Bags applied *</Text>
           <Text style={styles.sectionHint}>
@@ -624,6 +692,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             />
           ) : null}
         </View>
+        )}
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Entry started</Text>
