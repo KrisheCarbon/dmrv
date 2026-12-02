@@ -269,8 +269,8 @@ function buildActionCards(sync, dismissedCardIds) {
 function getVisibleModules(role?: string | null, kilnUses?: { hub: boolean; mobile: boolean } | null) {
   return BASE_MODULES.filter((module) => {
     if (module.roles && !(role && module.roles.includes(role))) return false;
-    if (!module.kilnUse || !kilnUses) return true;
-    if (!kilnUses.hub && !kilnUses.mobile) return true;
+    if (!module.kilnUse) return true;
+    if (!kilnUses || (!kilnUses.hub && !kilnUses.mobile)) return module.kilnUse === "hub";
     return module.kilnUse === "hub" ? kilnUses.hub : kilnUses.mobile;
   });
 }

@@ -591,13 +591,9 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
         {applyPath === "mobile" ? (
           <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Kiln runs *</Text>
-            <Text style={styles.sectionHint}>
-              Select the mobile kiln runs. There is no QR. Then choose the farmer and draw the plot.
-            </Text>
             <FormMultiSelectDropdown
-              label="Kiln runs"
-              placeholder="Select kiln runs"
+              label="Batches *"
+              placeholder="Select batches from mobile kilns"
               values={entry.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId)}
               options={mobileRuns.map((batch) => ({
                 value: batch.id,

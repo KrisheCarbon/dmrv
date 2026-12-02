@@ -509,9 +509,7 @@ export async function directoryKilnUses(): Promise<{
   );
   const useByKontikki = new Map<string, "hub" | "mobile">();
   for (const row of rows) {
-    if (row.use_model === "hub" || row.use_model === "mobile") {
-      useByKontikki.set(row.id, row.use_model);
-    }
+    useByKontikki.set(row.id, row.use_model === "mobile" ? "mobile" : "hub");
   }
   return {
     hub: [...useByKontikki.values()].some((use) => use === "hub"),

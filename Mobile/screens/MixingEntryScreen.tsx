@@ -596,14 +596,7 @@ export default function MixingEntryScreen({ navigation, route }) {
           />
         </View>
 
-        {mixPath === "mobile" ? (
-          <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Mixing photos *</Text>
-            <Text style={styles.sectionHint}>
-              A mobile kiln has no QR. Photograph the biochar, the material, and the mix.
-            </Text>
-          </View>
-        ) : (
+        {mixPath === "mobile" ? null : (
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Produced batches *</Text>
           <Text style={styles.sectionHint}>
