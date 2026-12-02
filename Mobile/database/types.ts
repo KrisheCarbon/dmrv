@@ -1507,6 +1507,7 @@ export interface ApplicationEntry {
   comment: string | null;
   buyerName: string | null;
   buyerContact: string | null;
+  mixingEntryId?: string | null;
   mediaType: string | null;
   mediaLocalUri: string | null;
   mediaUrl: string | null;
@@ -1537,6 +1538,7 @@ interface ApplicationEntryRowRaw {
   comment: string | null;
   buyer_name?: string | null;
   buyer_contact?: string | null;
+  mixing_entry_id?: string | null;
   media_type: string | null;
   media_local_uri: string | null;
   media_url: string | null;
@@ -1568,6 +1570,7 @@ export function rowToApplicationEntry(row: ApplicationEntryRowRaw): ApplicationE
     comment: row.comment,
     buyerName: row.buyer_name ?? null,
     buyerContact: row.buyer_contact ?? null,
+    mixingEntryId: row.mixing_entry_id ?? null,
     mediaType: row.media_type,
     mediaLocalUri: row.media_local_uri,
     mediaUrl: row.media_url,
@@ -1601,6 +1604,7 @@ export function applicationEntryToRow(
     comment: entry.comment,
     buyer_name: entry.buyerName,
     buyer_contact: entry.buyerContact,
+    mixing_entry_id: entry.mixingEntryId ?? null,
     media_type: entry.mediaType,
     media_local_uri: entry.mediaLocalUri,
     media_url: entry.mediaUrl,

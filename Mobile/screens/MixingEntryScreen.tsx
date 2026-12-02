@@ -407,6 +407,13 @@ export default function MixingEntryScreen({ navigation, route }) {
 
   async function handleScanDeliveryBag() {
     if (!entry || !isEditable) return;
+    if (!entry.farmId) {
+      Alert.alert(
+        "Choose the farmer",
+        "Choose the farmer this mix is for before scanning the packed biochar.",
+      );
+      return;
+    }
     try {
       setScanningBatch(true);
       let code = "";
@@ -523,6 +530,10 @@ export default function MixingEntryScreen({ navigation, route }) {
   }
 
   async function handleSubmit() {
+    if (kilnUses?.hub && kilnUses.mobile && !pathChoice) {
+      Alert.alert("Choose the kiln", "Choose whether this mix is for a hub kiln or a mobile kiln.");
+      return;
+    }
     const selected = pyrolysisBatches.filter((batch) => selectedBatchIds.includes(batch.id));
     const includesRainbow = selected.some((batch) => batch.protocol === "rainbow");
     if (includesRainbow && !isRainbowMixVolumeAllowed(entry?.materialToBiocharRatio)) {
@@ -644,7 +655,7 @@ export default function MixingEntryScreen({ navigation, route }) {
               value={pathChoice ?? ""}
               options={[
                 { value: "mobile", label: "Mobile kiln — photos only" },
-                { value: "hub", label: "Hub kiln — scan the batch QR" },
+                { value: "hub", label: "Hub kiln — scan packed bags" },
               ]}
               onValueChange={(value) =>
                 setPathChoice(value === "mobile" ? "mobile" : value === "hub" ? "hub" : null)
@@ -656,155 +667,91 @@ export default function MixingEntryScreen({ navigation, route }) {
 
         <View style={styles.sectionCard}>
           <FormPicker
-            label={mixPath === "mobile" ? "Farmer from a kiln run *" : "Select farm *"}
+            label={mixPath === "mobile" ? "Farmer from a kiln run *" : "Which farmer is this mix for? *"}
             value={entry.farmId ?? ""}
             options={farmOptions}
             onValueChange={handleFarmChange}
             enabled={isEditable}
           />
-          {mixPath === "mobile" ? (
-            <Text style={styles.sectionHint}>
-              {farmOptions.length === 0
+          <Text style={styles.sectionHint}>
+            {mixPath === "mobile"
+              ? farmOptions.length === 0
                 ? "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first."
-                : "These farmers already finished a kiln run on a mobile kontikki."}
-            </Text>
-          ) : null}
+                : "These farmers already finished a kiln run on a mobile kontikki."
+              : "Choose the farmer before scanning the packed biochar."}
+          </Text>
         </View>
 
-        {mixPath === "mobile" ? null : (
+        {mixPath === "hub" ? (
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Produced batches *</Text>
+          <Text style={styles.sectionTitle}>Packed biochar *</Text>
           <Text style={styles.sectionHint}>
-            Scan the QR on each batch. The ID is stored here, then you mix those batches.
-            Scan as many as you need. A batch that is already mixed cannot be scanned again.
+            Scan the QR on each packed bag for this farmer. One kiln run can be split across mixes. A bag can be mixed once.
           </Text>
-          {selectedBatchIds.length === 0 ? (
-            <Text style={styles.metaLine}>No batch IDs stored yet.</Text>
+          {entry.bagScans.length === 0 ? (
+            <Text style={styles.metaLine}>No bags scanned yet.</Text>
           ) : (
-            selectedBatchIds.map((batchId) => {
-              const batch = pyrolysisBatches.find((item) => item.id === batchId);
-              const link = entry.pyrolysisLinks.find(
-                (item) => item.pyrolysisBatchServerId === batchId,
-              );
-              const storedId = batch
-                ? producedBatchStoredId(batch)
-                : link?.batchNumber || link?.kontikkiCode || batchId;
-              return (
-                <View key={batchId} style={styles.batchRow}>
-                  <View style={styles.batchCopy}>
-                    <Text style={styles.batchId} selectable>
-                      {storedId}
-                    </Text>
-                    <Text style={styles.metaLine}>
-                      {[
-                        batch?.protocol === "rainbow" || link?.protocol === "rainbow"
-                          ? "Rainbow"
-                          : null,
-                        link?.kontikkiCode || batch?.kontikki_code,
-                        link?.zoneName || batch?.zone_name,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Text>
-                  </View>
-                  {isEditable ? (
-                    <Pressable
-                      style={styles.removeBatch}
-                      onPress={() =>
-                        void storeBatches(selectedBatchIds.filter((id) => id !== batchId))
-                      }
-                    >
-                      <Text style={styles.removeBatchText}>Remove</Text>
-                    </Pressable>
-                  ) : null}
+            entry.bagScans.map((scan) => (
+              <View key={scan.qrCode} style={styles.batchRow}>
+                <View style={styles.batchCopy}>
+                  <Text style={styles.batchId} selectable>
+                    {scan.qrCode}
+                  </Text>
+                  <Text style={styles.metaLine}>
+                    {scan.weightKg.toFixed(3)} kg
+                    {scan.productionBatchLabel ? ` · ${scan.productionBatchLabel}` : ""}
+                  </Text>
                 </View>
-              );
-            })
+                {isEditable ? (
+                  <Pressable
+                    style={styles.removeBatch}
+                    onPress={() => {
+                      const next = entry.bagScans.filter((item) => item.qrCode !== scan.qrCode);
+                      queueAutoSave({
+                        bagScans: next,
+                        biocharKg: next.reduce((sum, item) => sum + item.weightKg, 0),
+                      });
+                    }}
+                  >
+                    <Text style={styles.removeBatchText}>Remove</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))
           )}
+          <Text style={styles.sectionTitle}>
+            Packed {entry.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0).toFixed(3)} kg
+          </Text>
+          <Text style={styles.metaLine}>
+            Production batch{" "}
+            {[
+              ...new Set(
+                entry.bagScans.map((scan) => scan.productionBatchLabel).filter(Boolean),
+              ),
+            ].join(", ") || "—"}
+          </Text>
           {isEditable ? (
             <PrimaryButton
-              title={scanningBatch ? "Scanning…" : "Scan batch QR"}
+              title={scanningBatch ? "Scanning…" : "Scan bag QR"}
               loading={scanningBatch}
-              onPress={() => void handleScanBatch()}
+              onPress={() => void handleScanDeliveryBag()}
             />
           ) : null}
+          <FormInput
+            label="Buyer or user *"
+            placeholder="Who received the biochar"
+            value={entry.buyerName ?? ""}
+            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+            editable={isEditable}
+          />
+          <FormInput
+            label="Buyer contact *"
+            placeholder="Phone or other contact"
+            value={entry.buyerContact ?? ""}
+            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
+            editable={isEditable}
+          />
         </View>
-        )}
-
-        {mixPath !== "mobile" &&
-        (pyrolysisBatches.some(
-          (batch) => selectedBatchIds.includes(batch.id) && batch.protocol === "rainbow",
-        ) ||
-          entry.pyrolysisLinks.some((link) => link.protocol === "rainbow")) ? (
-          <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Delivery</Text>
-            <Text style={styles.sectionHint}>
-              Scan each bag QR. One kiln run can be split across deliveries. A bag can be delivered once.
-            </Text>
-            {entry.bagScans.length === 0 ? (
-              <Text style={styles.metaLine}>No bags scanned yet.</Text>
-            ) : (
-              entry.bagScans.map((scan) => (
-                <View key={scan.qrCode} style={styles.batchRow}>
-                  <View style={styles.batchCopy}>
-                    <Text style={styles.batchId} selectable>
-                      {scan.qrCode}
-                    </Text>
-                    <Text style={styles.metaLine}>
-                      {scan.weightKg.toFixed(3)} kg
-                      {scan.productionBatchLabel ? ` · ${scan.productionBatchLabel}` : ""}
-                    </Text>
-                  </View>
-                  {isEditable ? (
-                    <Pressable
-                      style={styles.removeBatch}
-                      onPress={() => {
-                        const next = entry.bagScans.filter((item) => item.qrCode !== scan.qrCode);
-                        queueAutoSave({
-                          bagScans: next,
-                          biocharKg: next.reduce((sum, item) => sum + item.weightKg, 0),
-                        });
-                      }}
-                    >
-                      <Text style={styles.removeBatchText}>Remove</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))
-            )}
-            <Text style={styles.sectionTitle}>
-              Delivered {entry.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0).toFixed(3)} kg
-            </Text>
-            <Text style={styles.metaLine}>
-              Production batch{" "}
-              {[
-                ...new Set(
-                  entry.bagScans.map((scan) => scan.productionBatchLabel).filter(Boolean),
-                ),
-              ].join(", ") || "—"}
-            </Text>
-            {isEditable ? (
-              <PrimaryButton
-                title={scanningBatch ? "Scanning…" : "Scan bag QR"}
-                loading={scanningBatch}
-                onPress={() => void handleScanDeliveryBag()}
-              />
-            ) : null}
-            <FormInput
-              label="Buyer or user *"
-              placeholder="Who received the biochar"
-              value={entry.buyerName ?? ""}
-              onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
-              editable={isEditable}
-            />
-            <FormInput
-              label="Buyer contact *"
-              placeholder="Phone or other contact"
-              value={entry.buyerContact ?? ""}
-              onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
-              editable={isEditable}
-            />
-          </View>
         ) : null}
 
         <View style={styles.sectionCard}>

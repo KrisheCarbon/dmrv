@@ -198,6 +198,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "directory_kontikkis", "use_model", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "kiln_use", "TEXT");
   await addColumnIfMissing(db, "application_entries", "kiln_use", "TEXT");
+  await addColumnIfMissing(db, "application_entries", "mixing_entry_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_url", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_metadata_json", "TEXT");

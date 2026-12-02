@@ -315,10 +315,19 @@ export class MixingEntriesService {
       tables.registry === 'rainbow'
         ? await this.fetchRainbowLinkMeta(batchIds)
         : await this.fetchLinkMeta(batchIds);
-    const delivery =
-      tables.registry === 'rainbow' && !mobileMix
-        ? await this.rainbowDeliveryColumns(payload, batchIds)
-        : { columns: {}, bags: [] as RainbowDeliveryBag[] };
+    const delivery = mobileMix
+      ? { columns: {} as Record<string, unknown>, bags: [] as RainbowDeliveryBag[], bagTable: null as string | null }
+      : tables.registry === 'rainbow'
+        ? {
+            ...(await this.rainbowDeliveryColumns(payload, batchIds)),
+            bagTable: 'rainbow_mixing_bag_links',
+          }
+        : {
+            ...(await this.csiBagColumns(payload)),
+            bagTable: (payload.bag_qr_codes ?? []).some((code) => canonicalCode(code))
+              ? 'csi_mixing_bag_links'
+              : null,
+          };
 
     const { data: entry, error: entryError } = await this.db
       .from(tables.entries)
@@ -381,8 +390,8 @@ export class MixingEntriesService {
       }
     }
 
-    if (delivery.bags.length > 0) {
-      const { error: bagError } = await this.db.from('rainbow_mixing_bag_links').insert(
+    if (delivery.bags.length > 0 && delivery.bagTable) {
+      const { error: bagError } = await this.db.from(delivery.bagTable).insert(
         delivery.bags.map((bag) => ({
           mixing_entry_id: entry.id,
           ...bag,
@@ -603,6 +612,54 @@ export class MixingEntriesService {
     return { csiIds, rainbowIds };
   }
 
+  private async csiBagColumns(payload: CreateMixingEntryPayload): Promise<{
+    columns: Record<string, unknown>;
+    bags: RainbowDeliveryBag[];
+  }> {
+    const codes = (payload.bag_qr_codes ?? []).map((code) => canonicalCode(code)).filter(Boolean);
+    if (codes.length === 0) return { columns: {}, bags: [] };
+    const scanned = await this.loadDeliveryBags(payload.bag_qr_codes ?? []);
+    const runIds = [
+      ...new Set(
+        scanned.map((bag) => bag.pyrolysis_batch_id).filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (runIds.length === 0) {
+      throw new BadRequestException('These bags are not tied to a kiln run.');
+    }
+    const { data, error } = await this.db
+      .from('csi_pyrolysis_batches')
+      .select('id, feedstock_quantity, yield_percent, batch_number')
+      .in('id', runIds);
+    if (error) throw new BadRequestException(error.message);
+    const runs = (data ?? []).map((row) => ({
+      ...row,
+      generated_batch_code: row.batch_number,
+    }));
+    await this.assertBagsWithinProduced(scanned, runs);
+    if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
+      throw new BadRequestException('Enter the buyer name and contact for this delivery.');
+    }
+    const labels = new Set(
+      scanned.map((bag) => bag.production_batch_label).filter((label): label is string => Boolean(label)),
+    );
+    if (labels.size > 1) {
+      throw new BadRequestException('A delivery can include kiln runs from only one production batch.');
+    }
+    const deliveredKg = scanned.reduce((sum, bag) => sum + bag.weight_kg, 0);
+    const productionBatchId = scanned.find((bag) => bag.production_batch_id)?.production_batch_id ?? null;
+    return {
+      columns: {
+        biochar_kg: deliveredKg,
+        buyer_name: payload.buyer_name.trim(),
+        buyer_contact: payload.buyer_contact.trim(),
+        production_batch_id: productionBatchId,
+        production_batch_code: [...labels][0] ?? null,
+      },
+      bags: scanned,
+    };
+  }
+
   private async rainbowDeliveryColumns(
     payload: CreateMixingEntryPayload,
     batchIds: string[],
@@ -704,13 +761,19 @@ export class MixingEntriesService {
       if (error) throw new BadRequestException(error.message);
       const row = data?.[0] as Record<string, unknown> | undefined;
       if (!row) throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
-      const { data: used, error: usedError } = await this.db
+      const { data: usedOnRainbow, error: usedError } = await this.db
         .from('rainbow_mixing_bag_links')
         .select('qr_code')
         .ilike('qr_code', code)
         .limit(1);
       if (usedError) throw new BadRequestException(usedError.message);
-      if (used?.length) {
+      const { data: usedOnCsi, error: csiUsedError } = await this.db
+        .from('csi_mixing_bag_links')
+        .select('qr_code')
+        .ilike('qr_code', code)
+        .limit(1);
+      if (csiUsedError) throw new BadRequestException(csiUsedError.message);
+      if (usedOnRainbow?.length || usedOnCsi?.length) {
         throw new BadRequestException(`Bag ${code} has already been delivered.`);
       }
       bags.push({
@@ -751,12 +814,20 @@ export class MixingEntriesService {
         );
       }
       const produced = (feedstock * yieldPercent) / 100;
-      const { data, error } = await this.db
+      const { data: rainbowUsed, error } = await this.db
         .from('rainbow_mixing_bag_links')
         .select('weight_kg')
         .eq('pyrolysis_batch_id', runId);
       if (error) throw new BadRequestException(error.message);
-      const already = (data ?? []).reduce((sum, row) => sum + Number(row.weight_kg), 0);
+      const { data: csiUsed, error: csiError } = await this.db
+        .from('csi_mixing_bag_links')
+        .select('weight_kg')
+        .eq('pyrolysis_batch_id', runId);
+      if (csiError) throw new BadRequestException(csiError.message);
+      const already = [...(rainbowUsed ?? []), ...(csiUsed ?? [])].reduce(
+        (sum, row) => sum + Number(row.weight_kg),
+        0,
+      );
       if (already + kg > produced + 0.05) {
         throw new BadRequestException(
           `These bags weigh more than kiln run ${String(run.generated_batch_code || runId)} still has left. Produced ${produced.toFixed(1)} kg, already delivered ${already.toFixed(1)} kg.`,

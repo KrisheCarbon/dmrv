@@ -57,6 +57,8 @@ const ENTRY_PORTAL_SELECT = `
   delivered_kg,
   production_batch_id,
   production_batch_code,
+  mixing_entry_id,
+  mixing_registry,
   media_type,
   media_url,
   media_metadata,
@@ -126,6 +128,8 @@ const ENTRY_SELECT = `
   delivered_kg,
   production_batch_id,
   production_batch_code,
+  mixing_entry_id,
+  mixing_registry,
   media_type,
   media_url,
   media_metadata,
@@ -306,9 +310,10 @@ export class ApplicationEntriesService {
       ),
     ];
     const bags = bagCodes.length ? await this.loadPackedBags(bagCodes) : [];
-    const mobileApplication = payload.kiln_use === 'mobile' && !bagCodes.length;
-    const batchIds = bagCodes.length || mobileApplication ? [] : (payload.pyrolysis_batch_ids ?? []);
-    if (!bagCodes.length && !mobileApplication) {
+    const fromMix = await this.loadMixForApplication(payload);
+    const mobileApplication = payload.kiln_use === 'mobile' && !bagCodes.length && !fromMix;
+    const batchIds = bagCodes.length || mobileApplication || fromMix ? [] : (payload.pyrolysis_batch_ids ?? []);
+    if (!bagCodes.length && !mobileApplication && !fromMix) {
       await this.assertPyrolysisBatchesAllowed(batchIds, allowedKontikkiIds);
     }
     const linkMeta = batchIds.length
@@ -320,8 +325,12 @@ export class ApplicationEntriesService {
       throw new BadRequestException('Draw the applied area inside the selected farm boundary.');
     }
 
-    const deliveredKg = bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0);
-    const productionBatchId = bags.length ? await this.productionBatchFromBags(bags) : null;
+    const deliveredKg = bags.length
+      ? bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0)
+      : fromMix?.deliveredKg ?? null;
+    const productionBatchId = bags.length
+      ? await this.productionBatchFromBags(bags)
+      : fromMix?.productionBatchId ?? null;
     if (bags.length) {
       if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
         throw new BadRequestException('Enter the buyer name and contact for this delivery.');
@@ -345,11 +354,13 @@ export class ApplicationEntriesService {
         comment: payload.comment ?? null,
         buyer_name: payload.buyer_name?.trim() || null,
         buyer_contact: payload.buyer_contact?.trim() || null,
-        delivered_kg: bags.length ? deliveredKg : null,
+        delivered_kg: bags.length || fromMix ? deliveredKg : null,
         production_batch_id: productionBatchId,
         production_batch_code: bags.length
           ? bags.find((bag) => bag.production_batch_label)?.production_batch_label ?? null
-          : null,
+          : fromMix?.productionBatchCode ?? null,
+        mixing_entry_id: fromMix?.id ?? null,
+        mixing_registry: fromMix?.registry ?? null,
         media_type: payload.media_type,
         media_url: payload.media_url ?? null,
         media_metadata: payload.media_metadata ?? null,
@@ -359,7 +370,26 @@ export class ApplicationEntriesService {
       .single();
 
     if (entryError || !entry) {
+      if (entryError?.code === '23505' && entryError.message?.includes('application_entries_one_mix')) {
+        throw new BadRequestException('This mixed biochar has already been applied.');
+      }
       throw new BadRequestException(entryError?.message ?? 'Could not create application entry.');
+    }
+
+    if (fromMix?.registry === 'csi' && fromMix.links.length) {
+      const { error: mixLinkError } = await this.db.from('application_pyrolysis_links').insert(
+        fromMix.links.map((link) => ({
+          application_entry_id: entry.id,
+          pyrolysis_batch_id: link.pyrolysis_batch_id,
+          kontikki_code: link.kontikki_code,
+          batch_number: link.batch_number,
+          zone_name: null,
+        })),
+      );
+      if (mixLinkError) {
+        await this.db.from('application_entries').delete().eq('id', entry.id);
+        throw new BadRequestException(mixLinkError.message);
+      }
     }
 
     if (bags.length) {
@@ -594,6 +624,79 @@ export class ApplicationEntriesService {
     });
   }
 
+  private async loadMixForApplication(payload: CreateApplicationEntryPayload): Promise<{
+    id: string;
+    registry: 'csi' | 'rainbow';
+    deliveredKg: number;
+    productionBatchId: string | null;
+    productionBatchCode: string | null;
+    links: Array<{ pyrolysis_batch_id: string; kontikki_code: string | null; batch_number: string | null }>;
+  } | null> {
+    const id = payload.mixing_entry_id?.trim();
+    if (!id) return null;
+    const registry = payload.mixing_registry === 'csi' || payload.mixing_registry === 'rainbow'
+      ? payload.mixing_registry
+      : null;
+    if (!registry) {
+      throw new BadRequestException('Choose the mixing entry this application comes from.');
+    }
+    const entries = registry === 'csi' ? 'csi_mixing_entries' : 'rainbow_mixing_entries';
+    const bagTable = registry === 'csi' ? 'csi_mixing_bag_links' : 'rainbow_mixing_bag_links';
+    const { data, error } = await this.db
+      .from(entries)
+      .select('id, farm_id, biochar_kg, production_batch_id, production_batch_code')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    if (!data) throw new BadRequestException('That mixing entry was not found.');
+    const mixFarmId = (data.farm_id as string | null) ?? null;
+    if (!mixFarmId || (payload.farm_id && mixFarmId !== payload.farm_id)) {
+      throw new BadRequestException('This mix was recorded for a different farmer.');
+    }
+    const { data: bags, error: bagError } = await this.db
+      .from(bagTable)
+      .select('weight_kg, production_batch_id, production_batch_label, pyrolysis_batch_id, kontikki_code, batch_number')
+      .eq('mixing_entry_id', id);
+    if (bagError) throw new BadRequestException(bagError.message);
+    if (!bags?.length) {
+      throw new BadRequestException('This mix has no packed biochar bags.');
+    }
+    const { data: used, error: usedError } = await this.db
+      .from('application_entries')
+      .select('id')
+      .eq('mixing_entry_id', id)
+      .eq('mixing_registry', registry)
+      .limit(1);
+    if (usedError) throw new BadRequestException(usedError.message);
+    if ((used ?? []).length > 0) {
+      throw new BadRequestException('This mixed biochar has already been applied.');
+    }
+    const deliveredKg = data.biochar_kg == null
+      ? bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0)
+      : Number(data.biochar_kg);
+    const links = new Map<string, { pyrolysis_batch_id: string; kontikki_code: string | null; batch_number: string | null }>();
+    for (const bag of bags) {
+      const batchId = bag.pyrolysis_batch_id as string | null;
+      if (!batchId || links.has(batchId)) continue;
+      links.set(batchId, {
+        pyrolysis_batch_id: batchId,
+        kontikki_code: (bag.kontikki_code as string | null) ?? null,
+        batch_number: (bag.batch_number as string | null) ?? null,
+      });
+    }
+    return {
+      id,
+      registry,
+      deliveredKg,
+      productionBatchId: (data.production_batch_id as string | null) ?? null,
+      productionBatchCode:
+        (data.production_batch_code as string | null) ??
+        (bags.find((bag) => bag.production_batch_label)?.production_batch_label as string | undefined) ??
+        null,
+      links: [...links.values()],
+    };
+  }
+
   private validateCreatePayload(payload: CreateApplicationEntryPayload) {
     if (!payload.applied_at) {
       throw new BadRequestException('applied_at is required.');
@@ -610,7 +713,7 @@ export class ApplicationEntriesService {
     const bagCodes = (payload.bag_qr_codes ?? [])
       .map((code) => normalizeBagQrCode(code))
       .filter(Boolean);
-    if (bagCodes.length || payload.kiln_use === 'mobile') {
+    if (bagCodes.length || payload.kiln_use === 'mobile' || payload.mixing_entry_id) {
       return;
     }
 
@@ -847,6 +950,10 @@ export class ApplicationEntriesService {
       delivered_kg: row.delivered_kg == null ? null : Number(row.delivered_kg),
       production_batch_id: (row.production_batch_id as string) ?? null,
       production_batch_code: (row.production_batch_code as string) ?? null,
+      mixing_entry_id: (row.mixing_entry_id as string) ?? null,
+      mixing_registry: row.mixing_registry === 'csi' || row.mixing_registry === 'rainbow'
+        ? row.mixing_registry
+        : null,
       media_type: row.media_type as ApplicationMediaType,
       media_url: (row.media_url as string) ?? null,
       media_metadata:

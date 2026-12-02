@@ -403,6 +403,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     applied_at TEXT NOT NULL,
     status TEXT NOT NULL,
     kiln_use TEXT,
+    mixing_entry_id TEXT,
     farm_id TEXT,
     farm_name TEXT,
     farm_field_id TEXT,

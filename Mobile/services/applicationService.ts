@@ -60,6 +60,7 @@ export type ApplicationEntryView = {
   comment: string | null;
   buyerName: string | null;
   buyerContact: string | null;
+  mixingEntryId: string | null;
   mediaType: ApplicationMediaType | null;
   mediaLocalUri: string | null;
   mediaUrl: string | null;
@@ -181,6 +182,7 @@ export async function toApplicationEntryView(
     comment: entry.comment,
     buyerName: entry.buyerName,
     buyerContact: entry.buyerContact,
+    mixingEntryId: entry.mixingEntryId ?? null,
     mediaType: entry.mediaType as ApplicationMediaType | null,
     mediaLocalUri: entry.mediaLocalUri,
     mediaUrl: entry.mediaUrl,
@@ -225,7 +227,8 @@ export function applicationDraftHasContent(entry: ApplicationEntryView): boolean
       entry.pyrolysisLinks.length > 0 ||
       entry.bagLinks.length > 0 ||
       entry.buyerName?.trim() ||
-      entry.buyerContact?.trim(),
+      entry.buyerContact?.trim() ||
+      entry.mixingEntryId,
   );
 }
 
@@ -355,6 +358,7 @@ export type ApplicationEntryUpdate = {
   kilnUse?: "hub" | "mobile" | null;
   buyerName?: string | null;
   buyerContact?: string | null;
+  mixingEntryId?: string | null;
   mediaType?: ApplicationMediaType | null;
   mediaLocalUri?: string | null;
   mediaUrl?: string | null;
@@ -384,6 +388,7 @@ export async function updateApplicationEntryLocal(
   if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
   if (patch.buyerContact !== undefined) columns.buyer_contact = patch.buyerContact;
+  if (patch.mixingEntryId !== undefined) columns.mixing_entry_id = patch.mixingEntryId;
   if (patch.mediaType !== undefined) columns.media_type = patch.mediaType;
   if (patch.mediaLocalUri !== undefined) columns.media_local_uri = patch.mediaLocalUri;
   if (patch.mediaUrl !== undefined) columns.media_url = patch.mediaUrl;
@@ -493,8 +498,12 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   if (view.applicationBoundary.length < 3) {
     errors.push("Draw where the biochar was applied on the farm.");
   }
+  if (view.kilnUse === "hub" && !view.mixingEntryId) {
+    errors.push("Choose a farmer who already has mixed biochar.");
+  }
   if (
     view.kilnUse !== "mobile" &&
+    view.kilnUse !== "hub" &&
     view.bagLinks.length === 0 &&
     view.pyrolysisLinks.length === 0
   ) {
@@ -503,7 +512,7 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   if (!view.mediaLocalUri || !view.mediaType) {
     errors.push("Capture a photo or video.");
   }
-  if (view.kilnUse !== "mobile" && view.bagLinks.length > 0) {
+  if (view.kilnUse !== "mobile" && view.kilnUse !== "hub" && view.bagLinks.length > 0) {
     const delivered = view.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0);
     if (!(delivered > 0)) errors.push("Each scanned bag needs a weight in kilograms.");
     const batches = new Set(
@@ -644,7 +653,30 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     }
   }
 
-  if (
+  let mixingServerId: string | null = null;
+  let mixingRegistry: "csi" | "rainbow" | null = null;
+  if (view.kilnUse === "hub") {
+    if (!view.mixingEntryId) {
+      throw new Error("Choose a farmer who already has mixed biochar.");
+    }
+    const mix = await db.getFirstAsync<{
+      server_id: string | null;
+      protocol: string | null;
+    }>(
+      `SELECT e.server_id,
+              (SELECT protocol FROM mixing_pyrolysis_links
+                WHERE mixing_entry_id = e.id AND protocol IS NOT NULL
+                LIMIT 1) AS protocol
+       FROM mixing_entries e
+       WHERE e.id = ?`,
+      [view.mixingEntryId],
+    );
+    if (!mix?.server_id) {
+      throw new Error("Sync the mixing entry before this application.");
+    }
+    mixingServerId = mix.server_id;
+    mixingRegistry = mix.protocol === "rainbow" ? "rainbow" : "csi";
+  } else if (
     view.kilnUse !== "mobile" &&
     view.bagLinks.length === 0 &&
     view.pyrolysisLinks.length === 0
@@ -669,15 +701,20 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     location_lng: view.locationLng,
     location_address: view.locationAddress,
     comment: view.comment,
-    buyer_name: view.kilnUse === "mobile" ? null : view.buyerName,
-    buyer_contact: view.kilnUse === "mobile" ? null : view.buyerContact,
-    bag_qr_codes: view.kilnUse === "mobile" ? [] : view.bagLinks.map((link) => link.qrCode),
+    buyer_name: view.kilnUse === "mobile" || view.kilnUse === "hub" ? null : view.buyerName,
+    buyer_contact: view.kilnUse === "mobile" || view.kilnUse === "hub" ? null : view.buyerContact,
+    bag_qr_codes:
+      view.kilnUse === "mobile" || view.kilnUse === "hub"
+        ? []
+        : view.bagLinks.map((link) => link.qrCode),
     kiln_use: view.kilnUse,
+    mixing_entry_id: mixingServerId,
+    mixing_registry: mixingRegistry,
     media_type: view.mediaType,
     media_url: uploadedMedia.media_url,
     media_metadata: view.mediaMetadata,
     pyrolysis_batch_ids:
-      view.kilnUse === "mobile"
+      view.kilnUse === "mobile" || view.kilnUse === "hub"
         ? []
         : view.bagLinks.length
           ? [
@@ -714,4 +751,64 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     ],
   );
   await stampUploadedAt(db, "application_entries", entry.id, serverUploadedAt(created));
+}
+
+export type HubMixForApplication = {
+  id: string;
+  serverId: string | null;
+  farmId: string;
+  farmName: string | null;
+  biocharKg: number | null;
+  startedAt: string;
+  bagCount: number;
+};
+
+/** Submitted hub mixes that still have packed bags and have not been applied. */
+export async function listHubMixesForApplication(
+  currentApplicationId: string,
+): Promise<HubMixForApplication[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    id: string;
+    server_id: string | null;
+    farm_id: string;
+    farm_name: string | null;
+    biochar_kg: number | null;
+    started_at: string;
+    bag_scans_json: string | null;
+  }>(
+    `SELECT id, server_id, farm_id, farm_name, biochar_kg, started_at, bag_scans_json
+     FROM mixing_entries
+     WHERE farm_id IS NOT NULL
+       AND status IN ('submitted', 'synced')
+       AND IFNULL(kiln_use, 'hub') != 'mobile'`,
+  );
+  const used = await db.getAllAsync<{ mixing_entry_id: string | null }>(
+    `SELECT mixing_entry_id FROM application_entries
+     WHERE mixing_entry_id IS NOT NULL AND id != ?`,
+    [currentApplicationId],
+  );
+  const usedIds = new Set(used.map((row) => row.mixing_entry_id).filter(Boolean));
+  return rows.flatMap((row) => {
+    if (usedIds.has(row.id)) return [];
+    let bagCount = 0;
+    try {
+      const parsed = JSON.parse(row.bag_scans_json || "[]") as unknown;
+      bagCount = Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      bagCount = 0;
+    }
+    if (bagCount === 0) return [];
+    return [
+      {
+        id: row.id,
+        serverId: row.server_id,
+        farmId: row.farm_id,
+        farmName: row.farm_name,
+        biocharKg: row.biochar_kg,
+        startedAt: row.started_at,
+        bagCount,
+      },
+    ];
+  });
 }

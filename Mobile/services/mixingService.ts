@@ -474,15 +474,29 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
     errors.push(
       view.kilnUse === "mobile"
         ? "Select a farmer who already finished a kiln run."
-        : "Select a farm.",
+        : "Choose the farmer this mix is for.",
     );
   }
   if (view.locationLat == null || view.locationLng == null) {
     errors.push("Capture mixing location (GPS or map).");
   }
   const mobileMix = view.kilnUse === "mobile";
+  if (!mobileMix && view.bagScans.length === 0) {
+    errors.push("Scan the QR on each packed biochar bag.");
+  }
   if (!mobileMix && view.pyrolysisLinks.length === 0) {
-    errors.push("Link at least one pyrolysis batch.");
+    errors.push("The scanned bags are not linked to a kiln run.");
+  }
+  if (
+    !mobileMix &&
+    !view.pyrolysisLinks.some((link) => link.protocol === "rainbow")
+  ) {
+    if (!view.buyerName?.trim()) {
+      errors.push("Enter the buyer or user who received the biochar.");
+    }
+    if (!view.buyerContact?.trim()) {
+      errors.push("Enter the buyer's phone or contact.");
+    }
   }
   if (!view.biocharPhotoLocalUri) errors.push("Biochar photo is required.");
   if (!view.materialType) errors.push("Select mixing material.");

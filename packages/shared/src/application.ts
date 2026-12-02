@@ -81,6 +81,9 @@ export interface ApplicationEntryRecord {
   delivered_kg?: number | null;
   production_batch_id?: string | null;
   production_batch_code?: string | null;
+  /** Hub application applies one mixing entry. The bags were scanned at mixing. */
+  mixing_entry_id?: string | null;
+  mixing_registry?: "csi" | "rainbow" | null;
   media_type: ApplicationMediaType;
   media_url?: string | null;
   media_metadata?: FieldPhotoMetadata | null;
@@ -124,6 +127,9 @@ export interface CreateApplicationEntryPayload {
   bag_qr_codes?: string[];
   /** Mobile application has no bag QR and no kiln-run list. */
   kiln_use?: "hub" | "mobile" | null;
+  /** Hub application selects a mixing entry. The packed bags were scanned there. */
+  mixing_entry_id?: string | null;
+  mixing_registry?: "csi" | "rainbow" | null;
   buyer_name?: string | null;
   buyer_contact?: string | null;
 }

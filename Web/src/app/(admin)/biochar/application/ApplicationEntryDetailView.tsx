@@ -182,7 +182,11 @@ export default function ApplicationEntryDetailView({
           </DetailRow>
         </dl>
         {(data.bag_links ?? []).length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-500">No packed bags scanned.</p>
+          <p className="mt-3 text-sm text-neutral-500">
+            {data.mixing_entry_id
+              ? "The packed bags were scanned when this biochar was mixed. This application uses that mix."
+              : "No packed bags scanned."}
+          </p>
         ) : (
           <div className="mt-3 divide-y divide-neutral-100">
             {(data.bag_links ?? []).map((link) => (
