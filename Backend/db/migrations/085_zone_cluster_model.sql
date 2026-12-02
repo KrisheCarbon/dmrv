@@ -1,6 +1,8 @@
 -- A cluster belongs to one zone, and inside that zone it is either hub or mobile.
 -- Hub sites may optionally name villages from the hub clusters.
 
+begin;
+
 alter table public.zone_clusters
   add column if not exists model text;
 
@@ -67,3 +69,5 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+commit;
