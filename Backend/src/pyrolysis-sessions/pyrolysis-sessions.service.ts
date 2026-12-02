@@ -167,6 +167,7 @@ export class PyrolysisSessionsService {
         id,
         kontikki_code,
         status,
+        use_model,
         biochar_producer_id,
         biochar_producer:biochar_producers ( registry, name )
       `,
@@ -182,6 +183,14 @@ export class PyrolysisSessionsService {
     if (inactive.length > 0) {
       throw new BadRequestException('Only active kontikkis can start a batch.');
     }
+    const uses = new Set(
+      (kontikkis ?? []).map((row) => (row.use_model === 'mobile' ? 'mobile' : 'hub')),
+    );
+    if (uses.size > 1) {
+      throw new BadRequestException(
+        'Start hub kilns and mobile kilns as separate runs. They follow different steps.',
+      );
+    }
 
     const sessionId = randomUUID();
     const csiRows = [];
@@ -193,6 +202,7 @@ export class PyrolysisSessionsService {
         | null;
       const producer = Array.isArray(producerRaw) ? producerRaw[0] : producerRaw;
       const protocol = pyrolysisProtocolForRegistry(producer?.registry);
+      const kilnUse = row.use_model === 'mobile' ? 'mobile' : 'hub';
       if (protocol === 'rainbow') {
         rainbowRows.push({
           session_id: sessionId,
@@ -200,12 +210,14 @@ export class PyrolysisSessionsService {
           kontikki_code: row.kontikki_code,
           producer_id: row.biochar_producer_id,
           producer_name: producer?.name ?? null,
+          kiln_use: kilnUse,
         });
       } else {
         csiRows.push({
           session_id: sessionId,
           kontikki_id: row.id,
           kontikki_code: row.kontikki_code,
+          kiln_use: kilnUse,
         });
       }
     }

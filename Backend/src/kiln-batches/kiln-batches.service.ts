@@ -82,7 +82,7 @@ export class KilnBatchesService {
       };
     }
 
-    await this.assertInsideProjectSite(kontikki.biochar_producer_id, batch);
+    await this.assertInsideProjectSite(kontikki, batch);
 
     const startTime = new Date(batch.start_time_utc);
     const endedAt = new Date(startTime.getTime() + batch.duration_seconds * 1000);
@@ -348,14 +348,15 @@ export class KilnBatchesService {
   }
 
   /**
-   * Hub producers register fixed project sites. A kiln run for one of those
-   * producers is stored only when its GPS falls inside a drawn site polygon.
-   * A mobile-only producer has no fixed site, so that check does not apply.
+   * A hub kiln sits inside a drawn site. A mobile kiln can run on a farm
+   * outside that polygon, including on a zone that also has hub kilns.
    */
   private async assertInsideProjectSite(
-    producerId: string | null | undefined,
+    kontikki: { biochar_producer_id?: string | null; use_model?: string | null },
     batch: RawEspBatch,
   ) {
+    if (kontikki.use_model === 'mobile') return;
+    const producerId = kontikki.biochar_producer_id;
     if (!producerId) return;
 
     const { data: producer, error: producerError } = await this.db

@@ -17,6 +17,8 @@ import FormPicker from "../components/FormPicker";
 import PrimaryButton from "../components/PrimaryButton";
 import KeyboardSafeScroll from "../components/KeyboardSafeScroll";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
+import { fetchMobileNetworkOverview, type NetworkKontikki } from "../services/backendApi";
+import { getDb } from "../database/db";
 import { LocationUnavailableError } from "../services/fieldPhoto";
 import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
 import {
@@ -69,6 +71,7 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
   const [capturing, setCapturing] = useState<string | null>(null);
   const [collection, setCollection] = useState<BiomassCollectionView | null>(null);
   const [sites, setSites] = useState<BiomassDropSite[]>([]);
+  const [kilns, setKilns] = useState<NetworkKontikki[]>([]);
   const [sitesLoading, setSitesLoading] = useState(true);
   const [farmerNames, setFarmerNames] = useState<BiomassFarmerName[]>([]);
   const [farmerNamesState, setFarmerNamesState] = useState<"idle" | "loading" | "ready">("idle");
@@ -131,11 +134,31 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
           rememberSources(initial);
         }
         if (!cancelled) setLoading(false);
-        const [loadedSites, used] = await Promise.all([
+        const [loadedSites, used, overview] = await Promise.all([
           loadBiomassDropSites().catch(() => [] as BiomassDropSite[]),
           loadCollectedAcres(collectionId).catch(() => ({}) as Record<string, number>),
+          fetchMobileNetworkOverview().catch(() => null),
         ]);
         if (cancelled) return;
+        const liveKilns = (overview?.kontikkis ?? []).filter((kiln) => kiln.status === "active");
+        if (liveKilns.length > 0) {
+          setKilns(liveKilns);
+        } else {
+          const db = await getDb();
+          const stored = await db.getAllAsync<{
+            id: string;
+            kontikki_code: string | null;
+            use_model: string | null;
+          }>("SELECT id, kontikki_code, use_model FROM directory_kontikkis");
+          setKilns(
+            stored.map((row) => ({
+              id: row.id,
+              kontikki_code: row.kontikki_code ?? "Kiln",
+              status: "active",
+              use_model: row.use_model === "mobile" || row.use_model === "hub" ? row.use_model : null,
+            })),
+          );
+        }
         setSites(loadedSites);
         setSitesLoading(false);
         setUsedAcres(used);
@@ -458,14 +481,75 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
       <ScreenHeader title="Biomass collection" onBack={() => navigation.goBack()} />
       <KeyboardSafeScroll style={styles.container} contentContainerStyle={styles.content}>
         <View style={styles.sectionCard}>
+          <FormPicker
+            label="Kiln *"
+            value={collection.kontikkiId ?? ""}
+            options={kilns.map((kiln) => ({
+              value: kiln.id,
+              label: `${kiln.kontikki_code} · ${kiln.use_model === "mobile" ? "Mobile" : "Hub"}`,
+            }))}
+            enabled={loadingEditable}
+            searchable
+            searchPlaceholder="Search kiln"
+            onValueChange={(kilnId) => {
+              const kiln = kilns.find((item) => item.id === kilnId);
+              const use = kiln?.use_model === "mobile" ? "mobile" : kiln ? "hub" : null;
+              void updateBiomassCollectionLocal(collectionId, {
+                kontikkiId: kilnId || null,
+                kilnUse: use,
+              }).then(() => reload());
+            }}
+          />
+          <Text style={styles.metaLine}>
+            {collection.kilnUse === "hub"
+              ? "This is a hub kiln. The farmer is not asked. Photograph the load at the hub."
+              : collection.kilnUse === "mobile"
+                ? "This is a mobile kiln. Record the farmer and farm plot the biomass came from."
+                : "Choose the kiln first. A mobile kiln asks for the farmer. A hub kiln does not."}
+          </Text>
+
           <View style={styles.stepHeader}>
-            <Text style={styles.stepTitle}>1. Loading at the farm</Text>
+            <Text style={styles.stepTitle}>
+              {collection.kilnUse === "hub" ? "1. Loading at the hub" : "1. Loading at the farm"}
+            </Text>
             <Text style={collection.status === "draft" ? styles.stepOpen : styles.stepDone}>
               {collection.status === "draft" ? "In progress" : "✓ Saved"}
             </Text>
           </View>
 
-          {sources.map((source, index) => {
+          {collection.kilnUse === "hub" ? (
+            <PyrolysisPhotoSlot
+              label="Loaded biomass"
+              required
+              localUri={collection.loadedPhotoLocalUri}
+              remoteUrl={collection.loadedPhotoUrl}
+              metadata={collection.loadedPhotoMetadata}
+              capturing={capturing === "hub-loaded"}
+              onCapture={() => {
+                void (async () => {
+                  try {
+                    setCapturing("hub-loaded");
+                    const photo = await captureAndSaveFieldPhoto();
+                    if (!photo) return;
+                    await updateBiomassCollectionLocal(collectionId, {
+                      loadedPhotoLocalUri: photo.uri,
+                      loadedPhotoMetadata: photo.metadata,
+                    });
+                    await reload();
+                  } catch (err) {
+                    Alert.alert(
+                      "Photo",
+                      err instanceof Error ? err.message : "Could not save the photo.",
+                    );
+                  } finally {
+                    setCapturing(null);
+                  }
+                })();
+              }}
+            />
+          ) : null}
+
+          {collection.kilnUse !== "hub" ? sources.map((source, index) => {
             const named = farmerNames.find((item) => item.id === source.farmId) ?? null;
             const farmerFields = source.farmId ? fieldsByFarmer[source.farmId] ?? [] : [];
             const field = farmerFields.find((item) => item.id === source.farmFieldId) ?? null;
@@ -686,8 +770,8 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
                 ) : null}
               </View>
             );
-          })}
-          {loadingEditable ? (
+          }) : null}
+          {loadingEditable && collection.kilnUse !== "hub" ? (
             <PrimaryButton
               title="Add another farm"
               variant="outline"

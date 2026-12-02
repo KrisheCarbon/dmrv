@@ -46,6 +46,7 @@ export default function KontikkisPage() {
                 : k.status === "active"
                   ? "Active"
                   : "—",
+            use_model: k.use_model === "mobile" ? "Mobile" : "Hub",
           };
         }),
       );
@@ -91,6 +92,7 @@ export default function KontikkisPage() {
         loading={loading}
         columns={[
           { key: "kontikki_code", label: "Kontikki ID" },
+          { key: "use_model", label: "Use" },
           { key: "module_id", label: "Module ID" },
           {
             key: "producer",

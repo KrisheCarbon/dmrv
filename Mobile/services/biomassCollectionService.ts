@@ -75,6 +75,8 @@ export type BiomassCollectionView = {
   producerId: string | null;
   producerSiteId: string | null;
   producerName: string | null;
+  kontikkiId: string | null;
+  kilnUse: "hub" | "mobile" | null;
   tractorNumber: string | null;
   loadedPhotoLocalUri: string | null;
   loadedPhotoUrl: string | null;
@@ -286,6 +288,8 @@ export function toBiomassCollectionView(
     producerId: row.producerId,
     producerSiteId: row.producerSiteId,
     producerName: row.producerName,
+    kontikkiId: row.kontikkiId,
+    kilnUse: row.kilnUse,
     tractorNumber: row.tractorNumber,
     loadedPhotoLocalUri: row.loadedPhotoLocalUri,
     loadedPhotoUrl: row.loadedPhotoUrl,
@@ -705,6 +709,8 @@ export async function createBiomassCollectionLocal(operatorId: string): Promise<
     producer_id: null,
     producer_site_id: null,
     producer_name: null,
+    kontikki_id: null,
+    kiln_use: null,
     tractor_number: null,
     loaded_photo_local_uri: null,
     loaded_photo_url: null,
@@ -730,6 +736,8 @@ export type BiomassCollectionUpdate = {
   producerId?: string | null;
   producerSiteId?: string | null;
   producerName?: string | null;
+  kontikkiId?: string | null;
+  kilnUse?: "hub" | "mobile" | null;
   tractorNumber?: string | null;
   loadedPhotoLocalUri?: string | null;
   loadedPhotoMetadata?: FieldPhotoMetadata | null;
@@ -759,6 +767,8 @@ async function ensureBiomassCollectionExists(id: string) {
     producer_id: null,
     producer_site_id: null,
     producer_name: null,
+    kontikki_id: null,
+    kiln_use: null,
     tractor_number: null,
     loaded_photo_local_uri: null,
     loaded_photo_url: null,
@@ -787,6 +797,8 @@ export async function updateBiomassCollectionLocal(id: string, patch: BiomassCol
   if (patch.producerId !== undefined) columns.producer_id = patch.producerId;
   if (patch.producerSiteId !== undefined) columns.producer_site_id = patch.producerSiteId;
   if (patch.producerName !== undefined) columns.producer_name = patch.producerName;
+  if (patch.kontikkiId !== undefined) columns.kontikki_id = patch.kontikkiId;
+  if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   if (patch.tractorNumber !== undefined) columns.tractor_number = patch.tractorNumber;
   if (patch.loadedPhotoLocalUri !== undefined) {
     columns.loaded_photo_local_uri = patch.loadedPhotoLocalUri;
@@ -818,6 +830,18 @@ export function validateLoadedStep(
   usedAcres: Record<string, number> = {},
 ): string[] {
   const errors: string[] = [];
+  if (!view.kontikkiId || !view.kilnUse) {
+    errors.push("Select the kiln this biomass is for.");
+    return errors;
+  }
+  if (view.kilnUse === "hub") {
+    if (!view.loadedPhotoLocalUri && !view.loadedPhotoUrl) {
+      errors.push("Take a photo of the biomass loaded for this hub kiln.");
+    } else if (!view.loadedPhotoMetadata) {
+      errors.push("The loading photo needs its time and GPS. Take it again.");
+    }
+    return errors;
+  }
   const started = view.sources.filter(
     (source) =>
       source.farmId ||
@@ -964,8 +988,14 @@ export async function syncBiomassCollection(row: BiomassCollection) {
   const sourceErrors = validateLoadedStep(view, farmers, used);
   if (sourceErrors.length) throw new Error(sourceErrors.join("\n"));
 
-  if (!view.farmId || !view.farmFieldId || !view.producerId || !view.producerSiteId) {
-    throw new Error("Farmer, farm plot, and dropping site are required before sync.");
+  if (!view.kontikkiId || !view.kilnUse) {
+    throw new Error("Select the kiln this biomass is for.");
+  }
+  if (view.kilnUse !== "hub" && (!view.farmId || !view.farmFieldId)) {
+    throw new Error("Select the farmer and the farm plot before sync.");
+  }
+  if (!view.producerId || !view.producerSiteId) {
+    throw new Error("Select the dropping site before sync.");
   }
   if (!view.unloadedPhotoMetadata) {
     throw new Error("The unloaded photo needs its time and GPS before sync.");
@@ -1030,15 +1060,18 @@ export async function syncBiomassCollection(row: BiomassCollection) {
     row.id,
   ]);
 
+  const hub = view.kilnUse === "hub";
   const payload: CreateBiomassCollectionPayload = {
-    farm_id: view.farmId,
-    farm_name: view.farmName,
-    farm_field_id: view.farmFieldId,
-    field_code: view.fieldCode,
-    sources,
+    farm_id: hub ? null : view.farmId,
+    farm_name: hub ? null : view.farmName,
+    farm_field_id: hub ? null : view.farmFieldId,
+    field_code: hub ? null : view.fieldCode,
+    sources: hub ? [] : sources,
     producer_id: view.producerId,
     producer_site_id: view.producerSiteId,
     producer_name: view.producerName,
+    kontikki_id: view.kontikkiId,
+    kiln_use: view.kilnUse,
     tractor_number: view.tractorNumber,
     loaded_at: loadedMeta.captured_at,
     loaded_photo_url: loadedUrl,

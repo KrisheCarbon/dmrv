@@ -45,6 +45,7 @@ interface KontikkiFormState {
   producer_registry: string;
   operator_ids: string[];
   status: KontikkiStatus;
+  use_model: "hub" | "mobile";
   top_diameter_cm: string;
   bottom_diameter_cm: string;
   depth_cm: string;
@@ -84,6 +85,7 @@ function toFormState(
     })(),
     operator_ids: extractOperatorIds(data?.kontikki_operators),
     status: (data?.status as KontikkiStatus) ?? "active",
+    use_model: data?.use_model === "mobile" ? "mobile" : "hub",
     top_diameter_cm: String(data?.top_diameter_cm ?? ""),
     bottom_diameter_cm: String(data?.bottom_diameter_cm ?? ""),
     depth_cm: String(data?.depth_cm ?? ""),
@@ -359,6 +361,7 @@ export default function KontikkiForm({
         module_id: form.module_id.trim() || null,
         biochar_producer_id: form.producer_id,
         status: form.status,
+        use_model: form.use_model,
         top_diameter_cm: Number(form.top_diameter_cm),
         bottom_diameter_cm: Number(form.bottom_diameter_cm),
         depth_cm: Number(form.depth_cm),
@@ -475,6 +478,33 @@ export default function KontikkiForm({
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-neutral-700">Kiln use *</label>
+          <select
+            className={inputClass}
+            value={form.use_model}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                use_model: e.target.value === "mobile" ? "mobile" : "hub",
+              })
+            }
+          >
+            <option value="hub">Hub — pack bags and transport them</option>
+            <option value="mobile">Mobile — leave biochar on the field</option>
+          </select>
+          {data?.use_history?.length ? (
+            <p className="text-sm text-neutral-500">
+              {data.use_history
+                .map((period) => {
+                  const from = new Date(period.from).toLocaleDateString();
+                  const to = period.to ? new Date(period.to).toLocaleDateString() : "now";
+                  return `${period.use === "mobile" ? "Mobile" : "Hub"} ${from} – ${to}`;
+                })
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">

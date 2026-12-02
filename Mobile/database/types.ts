@@ -2124,6 +2124,8 @@ export interface BiomassCollection {
   producerId: string | null;
   producerSiteId: string | null;
   producerName: string | null;
+  kontikkiId: string | null;
+  kilnUse: "hub" | "mobile" | null;
   tractorNumber: string | null;
   loadedPhotoLocalUri: string | null;
   loadedPhotoUrl: string | null;
@@ -2150,6 +2152,8 @@ interface BiomassCollectionRowRaw {
   producer_id: string | null;
   producer_site_id: string | null;
   producer_name: string | null;
+  kontikki_id?: string | null;
+  kiln_use?: string | null;
   tractor_number: string | null;
   loaded_photo_local_uri: string | null;
   loaded_photo_url: string | null;
@@ -2177,6 +2181,8 @@ export function rowToBiomassCollection(row: BiomassCollectionRowRaw): BiomassCol
     producerId: row.producer_id,
     producerSiteId: row.producer_site_id ?? null,
     producerName: row.producer_name,
+    kontikkiId: row.kontikki_id ?? null,
+    kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     tractorNumber: row.tractor_number,
     loadedPhotoLocalUri: row.loaded_photo_local_uri,
     loadedPhotoUrl: row.loaded_photo_url,

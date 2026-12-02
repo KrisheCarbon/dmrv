@@ -8,6 +8,7 @@ export interface KontikkiSavePayload {
   module_id?: string | null;
   biochar_producer_id: string;
   status: "active" | "inactive";
+  use_model: "hub" | "mobile";
   top_diameter_cm: number;
   bottom_diameter_cm: number;
   depth_cm: number;

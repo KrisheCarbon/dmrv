@@ -19,6 +19,7 @@ import { ClimapreneursModule } from './climapreneurs/climapreneurs.module';
 import { MixingEntriesModule } from './mixing-entries/mixing-entries.module';
 import { ApplicationEntriesModule } from './application-entries/application-entries.module';
 import { PackedBagsModule } from './packed-bags/packed-bags.module';
+import { KilnCustodyModule } from './kiln-custody/kiln-custody.module';
 import { BiomassCollectionsModule } from './biomass-collections/biomass-collections.module';
 import { KilnBatchesModule } from './kiln-batches/kiln-batches.module';
 import { SensorReadingsModule } from './sensor-readings/sensor-readings.module';
@@ -53,6 +54,7 @@ import { DashboardController } from './dashboard/dashboard.controller';
     MixingEntriesModule,
     ApplicationEntriesModule,
     PackedBagsModule,
+    KilnCustodyModule,
     BiomassCollectionsModule,
     KilnBatchesModule,
     SensorReadingsModule,

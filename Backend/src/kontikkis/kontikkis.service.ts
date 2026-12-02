@@ -10,8 +10,12 @@ import {
   canAccessNetwork,
   canViewNetwork,
   isDmrvViewer,
+  isKilnUse,
+  nextKilnUseHistory,
   pyrolysisProtocolForRegistry,
   withoutPeopleForDmrvViewer,
+  type KilnUse,
+  type KilnUsePeriod,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -43,6 +47,8 @@ export interface KontikkiRecord {
   top_photo_urls?: string[] | null;
   bottom_photo_urls?: string[] | null;
   plan_pdf_url: string | null;
+  use_model?: KilnUse | null;
+  use_history?: KilnUsePeriod[];
   created_at?: string;
   updated_at?: string;
   biochar_producer?:
@@ -65,6 +71,7 @@ export interface CreateKontikkiPayload {
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
   bottom_photo_urls?: string[];
+  use_model: KilnUse;
 }
 
 export interface UpdateKontikkiPayload {
@@ -80,6 +87,7 @@ export interface UpdateKontikkiPayload {
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
   bottom_photo_urls?: string[];
+  use_model?: KilnUse;
 }
 
 const KONTIKKI_OPERATORS_SELECT = `
@@ -103,6 +111,7 @@ const KONTIKKI_LIST_SELECT = `
   bottom_diameter_cm,
   depth_cm,
   biochar_producer_id,
+  use_model,
   biochar_producer:biochar_producers (
     id,
     name
@@ -132,7 +141,9 @@ const KONTIKKI_DETAIL_SELECT = `
   bottom_photo_urls,
   top_photo_url,
   side_photo_url,
-  plan_pdf_url
+  plan_pdf_url,
+  use_model,
+  use_history
 `;
 
 @Injectable()
@@ -237,8 +248,12 @@ export class KontikkisService {
       top_photo_urls,
       bottom_photo_urls,
       plan_pdf_url,
+      use_model,
       ...row
     } = payload;
+    const useModel = this.requireUseModel(use_model);
+    await this.assertUseAllowed(payload.biochar_producer_id, useModel);
+    const openedAt = new Date().toISOString();
 
     const { data, error } = await this.db
       .from('kontikkis')
@@ -249,6 +264,8 @@ export class KontikkisService {
         top_photo_url: null,
         side_photo_url: null,
         plan_pdf_url: plan_pdf_url ?? null,
+        use_model: useModel,
+        use_history: nextKilnUseHistory([], useModel, openedAt),
       })
       .select('id')
       .single();
@@ -296,11 +313,27 @@ export class KontikkisService {
       operator_ids,
       top_photo_urls,
       bottom_photo_urls,
+      use_model,
       ...row
     } = payload;
 
     const nextProducerId =
       row.biochar_producer_id ?? existing.biochar_producer_id;
+    if (use_model !== undefined) {
+      const useModel = this.requireUseModel(use_model);
+      if (nextProducerId) await this.assertUseAllowed(nextProducerId, useModel);
+      const current = await this.db
+        .from('kontikkis')
+        .select('use_model, use_history')
+        .eq('id', id)
+        .maybeSingle();
+      if (current.error) throw new BadRequestException(current.error.message);
+      const changedAt = new Date().toISOString();
+      Object.assign(row, {
+        use_model: useModel,
+        use_history: nextKilnUseHistory(current.data?.use_history, useModel, changedAt),
+      });
+    }
     const nextModuleId =
       'module_id' in row ? row.module_id : existing.module_id;
     if (nextProducerId) {
@@ -375,10 +408,34 @@ export class KontikkisService {
     }
   }
 
+  private requireUseModel(value: unknown): KilnUse {
+    if (!isKilnUse(value)) {
+      throw new BadRequestException('Choose whether this kiln is used for a hub or for mobile.');
+    }
+    return value;
+  }
+
+  private async assertUseAllowed(producerId: string, use: KilnUse) {
+    const { data, error } = await this.db
+      .from('biochar_producers')
+      .select('operation_model')
+      .eq('id', producerId)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    const model = data?.operation_model;
+    if (model === 'hub' && use !== 'hub') {
+      throw new BadRequestException('A hub zone can only register hub kilns.');
+    }
+    if (model === 'mobile' && use !== 'mobile') {
+      throw new BadRequestException('A mobile zone can only register mobile kilns.');
+    }
+  }
+
   private validateCoreFields(payload: CreateKontikkiPayload): void {
     if (!payload.kontikki_code?.trim()) {
       throw new BadRequestException('Kontikki code is required.');
     }
+    this.requireUseModel(payload.use_model);
     if (payload.module_id !== undefined && payload.module_id !== null) {
       const normalized = this.normalizeModuleId(payload.module_id);
       if (normalized && normalized.length > 128) {

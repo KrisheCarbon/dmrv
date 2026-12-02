@@ -90,13 +90,15 @@ export interface BiomassCollectionSource {
 }
 
 export interface CreateBiomassCollectionPayload {
-  farm_id: string;
+  farm_id?: string | null;
   farm_name?: string | null;
-  farm_field_id: string;
+  farm_field_id?: string | null;
   field_code?: string | null;
   producer_id: string;
   producer_name?: string | null;
   producer_site_id?: string | null;
+  kontikki_id?: string | null;
+  kiln_use?: 'hub' | 'mobile' | null;
   tractor_number?: string | null;
   loaded_at: string;
   loaded_photo_url: string;

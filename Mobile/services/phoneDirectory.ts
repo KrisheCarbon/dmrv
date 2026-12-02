@@ -27,8 +27,10 @@ export type PhoneDirectoryPayload = {
   }>;
   kontikkis: Array<{
     id: string;
+    kontikki_code: string | null;
     registry_name: string | null;
     volume: number | null;
+    use_model: "hub" | "mobile" | null;
   }>;
 };
 
@@ -138,8 +140,10 @@ async function fetchDirectoryFromExistingRoutes(): Promise<PhoneDirectoryPayload
     })),
     kontikkis: (overview?.kontikkis ?? []).map((row) => ({
       id: row.id,
+      kontikki_code: row.kontikki_code ?? null,
       registry_name: row.producer?.registry ?? null,
       volume: row.capacity == null ? null : Number(row.capacity),
+      use_model: row.use_model === "mobile" || row.use_model === "hub" ? row.use_model : null,
     })),
   };
 }
@@ -206,8 +210,10 @@ async function runDirectorySync() {
     for (const kontikki of data.kontikkis ?? []) {
       const { sql, args } = buildInsert("directory_kontikkis", {
         id: kontikki.id,
+        kontikki_code: kontikki.kontikki_code ?? null,
         registry_name: kontikki.registry_name ?? null,
         volume: kontikki.volume ?? null,
+        use_model: kontikki.use_model ?? null,
       });
       await db.runAsync(sql, args);
     }

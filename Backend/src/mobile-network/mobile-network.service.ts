@@ -60,6 +60,7 @@ export interface MobileNetworkKontikki {
   status: string;
   capacity?: number | null;
   biochar_producer_id?: string | null;
+  use_model?: 'hub' | 'mobile' | null;
   producer?: MobileNetworkProducer | null;
   operators?: MobileNetworkPerson[];
 }
@@ -111,8 +112,10 @@ export interface MobileDirectoryFarm {
 
 export interface MobileDirectoryKontikki {
   id: string;
+  kontikki_code: string | null;
   registry_name: string | null;
   volume: number | null;
+  use_model: 'hub' | 'mobile' | null;
 }
 
 export interface MobileDirectory {
@@ -137,6 +140,7 @@ const KONTIKKI_SELECT = `
   module_id,
   status,
   capacity,
+  use_model,
   biochar_producer_id,
   biochar_producer:biochar_producers (
     id,
@@ -423,7 +427,9 @@ export class MobileNetworkService {
         .select(
           `
           id,
+          kontikki_code,
           capacity,
+          use_model,
           biochar_producer:biochar_producers ( registry )
         `,
         )
@@ -444,10 +450,13 @@ export class MobileNetworkService {
           ? ((producer as { registry?: string | null }).registry ?? null)
           : null;
       const capacity = row.capacity;
+      const useModel = row.use_model === 'mobile' || row.use_model === 'hub' ? row.use_model : null;
       return {
         id: row.id as string,
+        kontikki_code: (row.kontikki_code as string | null) ?? null,
         registry_name: registry,
         volume: capacity == null ? null : Number(capacity),
+        use_model: useModel,
       };
     });
   }
@@ -752,6 +761,7 @@ export class MobileNetworkService {
       module_id: (row.module_id as string | null) ?? null,
       status: row.status as string,
       capacity: (row.capacity as number | null) ?? null,
+      use_model: row.use_model === 'mobile' || row.use_model === 'hub' ? row.use_model : null,
       biochar_producer_id: (row.biochar_producer_id as string | null) ?? null,
       producer,
       operators,

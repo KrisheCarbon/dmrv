@@ -57,6 +57,8 @@ export interface Kontikki extends DbRow {
   kontikki_code?: string;
   module_id?: string | null;
   status?: KontikkiStatus;
+  use_model?: "hub" | "mobile" | null;
+  use_history?: Array<{ use: "hub" | "mobile"; from: string; to: string | null }>;
   kp_number?: string | null;
   biochar_producer_id?: string | null;
   artisan_pro?: { id: string; name: string } | { id: string; name: string }[];
@@ -94,6 +96,7 @@ export interface KontikkiTableRow extends DbRow {
   capacity: string;
   operators: string;
   status: string;
+  use_model: string;
 }
 
 export interface ClusterPerson {

@@ -146,9 +146,12 @@ export class BiomassCollectionsService {
     const dropSite = await this.resolveDropSite(user, payload);
     const resolved = { ...payload, ...dropSite };
     const sources = this.normalizeSources(resolved);
-    this.validateCreatePayload(resolved, sources);
-    await this.assertLoadedPhotoNearFarm(user, resolved, sources);
-    await this.assertAcresWithinFarms(user, sources);
+    const kiln = await this.resolveKiln(resolved.kontikki_id);
+    this.validateCreatePayload(resolved, sources, kiln?.use ?? null);
+    if (kiln?.use !== 'hub') {
+      await this.assertLoadedPhotoNearFarm(user, resolved, sources);
+      await this.assertAcresWithinFarms(user, sources);
+    }
     const first = sources[0];
 
     const { data, error } = await this.db
@@ -162,6 +165,8 @@ export class BiomassCollectionsService {
         producer_id: resolved.producer_id,
         producer_site_id: resolved.producer_site_id ?? null,
         producer_name: resolved.producer_name ?? null,
+        kontikki_id: kiln?.id ?? null,
+        kiln_use: kiln?.use ?? null,
         tractor_number: resolved.tractor_number?.trim() || null,
         loaded_at: resolved.loaded_at,
         loaded_photo_url: resolved.loaded_photo_url,
@@ -242,9 +247,9 @@ export class BiomassCollectionsService {
       ? sources
       : [
           {
-            farm_id: payload.farm_id,
+            farm_id: payload.farm_id ?? "",
             farm_name: payload.farm_name,
-            farm_field_id: payload.farm_field_id,
+            farm_field_id: payload.farm_field_id ?? "",
             field_code: payload.field_code,
             acres: 0,
             biomass_tonnes: null,
@@ -517,14 +522,28 @@ export class BiomassCollectionsService {
     };
   }
 
+  private async resolveKiln(kontikkiId?: string | null) {
+    if (!kontikkiId) return null;
+    const { data, error } = await this.db
+      .from('kontikkis')
+      .select('id, use_model')
+      .eq('id', kontikkiId)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    if (!data) throw new BadRequestException('Select the kiln this biomass is for.');
+    const use = data.use_model === 'mobile' ? 'mobile' : 'hub';
+    return { id: String(data.id), use: use as 'hub' | 'mobile' };
+  }
+
   private validateCreatePayload(
     payload: CreateBiomassCollectionPayload,
     sources: BiomassCollectionSource[],
+    kilnUse: 'hub' | 'mobile' | null,
   ) {
-    if (sources.length === 0 && (!payload.farm_id || !payload.farm_field_id)) {
+    if (kilnUse !== 'hub' && sources.length === 0 && (!payload.farm_id || !payload.farm_field_id)) {
       throw new BadRequestException('Select the farmer and the farm plot.');
     }
-    if (sources.length === 0 && Array.isArray(payload.sources)) {
+    if (kilnUse !== 'hub' && sources.length === 0 && Array.isArray(payload.sources)) {
       throw new BadRequestException('Add at least one farm.');
     }
     if (!payload.producer_id) {

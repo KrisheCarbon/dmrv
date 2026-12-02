@@ -27,6 +27,7 @@ import { listPyrolysisSessions } from "../services/pyrolysisService";
 import { resetOfflineAppData } from "../utils/appDataReset";
 import { colors, fonts, spacing, radius, logos, typeScale } from "../constants/theme";
 import { listUpdateInbox } from "../services/updatesService";
+import { getDb } from "../database/db";
 
 const BASE_MODULES = [
   {
@@ -66,11 +67,30 @@ const BASE_MODULES = [
   {
     id: "packing",
     title: "Packing",
-    desc: "Pack biochar into bags and scan each bag QR",
+    desc: "Pack hub-kiln biochar into bags and scan each bag QR",
     active: true,
     screen: "PackingDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
+    kilnUse: "hub",
     showSyncStatus: true
+  },
+  {
+    id: "on-site-store",
+    title: "Left on site",
+    desc: "Mobile kilns leave the biochar where it was made",
+    active: true,
+    screen: "OnSiteStore",
+    roles: ["admin", "manager", "supervisor", "climapreneur"],
+    kilnUse: "mobile"
+  },
+  {
+    id: "transport",
+    title: "Transport",
+    desc: "Send packed hub bags out from the site",
+    active: true,
+    screen: "BagTransport",
+    roles: ["admin", "manager", "supervisor", "climapreneur"],
+    kilnUse: "hub"
   },
   {
     id: "mixing",
@@ -246,10 +266,12 @@ function buildActionCards(sync, dismissedCardIds) {
   return cards;
 }
 
-function getVisibleModules(role?: string | null) {
+function getVisibleModules(role?: string | null, kilnUses?: { hub: boolean; mobile: boolean } | null) {
   return BASE_MODULES.filter((module) => {
-    if (!module.roles) return true;
-    return role ? module.roles.includes(role) : false;
+    if (module.roles && !(role && module.roles.includes(role))) return false;
+    if (!module.kilnUse || !kilnUses) return true;
+    if (!kilnUses.hub && !kilnUses.mobile) return true;
+    return module.kilnUse === "hub" ? kilnUses.hub : kilnUses.mobile;
   });
 }
 
@@ -271,6 +293,7 @@ export default function HomeScreen({ navigation }) {
   const [inProgressPyrolysis, setInProgressPyrolysis] = useState([]);
   const [unreadUpdates, setUnreadUpdates] = useState(0);
   const [latestUpdateTitle, setLatestUpdateTitle] = useState<string | null>(null);
+  const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
 
   useEffect(() => {
     loadSummary();
@@ -323,6 +346,19 @@ export default function HomeScreen({ navigation }) {
     }
 
     try {
+      const db = await getDb();
+      const kilnRows = await db.getAllAsync<{ use_model: string | null }>(
+        "SELECT use_model FROM directory_kontikkis",
+      );
+      setKilnUses({
+        hub: kilnRows.some((row) => row.use_model === "hub"),
+        mobile: kilnRows.some((row) => row.use_model === "mobile"),
+      });
+    } catch {
+      setKilnUses(null);
+    }
+
+    try {
       const inbox = await listUpdateInbox();
       setUnreadUpdates(inbox.unread_count);
       setLatestUpdateTitle(
@@ -334,8 +370,8 @@ export default function HomeScreen({ navigation }) {
   }
 
   const modules = useMemo(
-    () => getVisibleModules(userRole?.role),
-    [userRole?.role]
+    () => getVisibleModules(userRole?.role, kilnUses),
+    [userRole?.role, kilnUses]
   );
 
   const actionCards = useMemo(

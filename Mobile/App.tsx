@@ -54,6 +54,8 @@ import MixingDashboardScreen from "./screens/MixingDashboardScreen";
 import MixingEntryScreen from "./screens/MixingEntryScreen";
 import PackingDashboardScreen from "./screens/PackingDashboardScreen";
 import PackingBagScreen from "./screens/PackingBagScreen";
+import OnSiteStoreScreen from "./screens/OnSiteStoreScreen";
+import BagTransportScreen from "./screens/BagTransportScreen";
 import ApplicationDashboardScreen from "./screens/ApplicationDashboardScreen";
 import ApplicationEntryScreen from "./screens/ApplicationEntryScreen";
 import BiomassCollectionDashboardScreen from "./screens/BiomassCollectionDashboardScreen";
@@ -164,6 +166,8 @@ function MainStack() {
         component={screen(PackingDashboardScreen)}
       />
       <Stack.Screen name="PackingBag" component={screen(PackingBagScreen)} />
+      <Stack.Screen name="OnSiteStore" component={screen(OnSiteStoreScreen)} />
+      <Stack.Screen name="BagTransport" component={screen(BagTransportScreen)} />
       <Stack.Screen
         name="ApplicationDashboard"
         component={screen(ApplicationDashboardScreen)}

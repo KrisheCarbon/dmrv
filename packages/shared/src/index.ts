@@ -665,6 +665,15 @@ export {
 } from "./packedBags";
 export type { PackedBagRecord, CreatePackedBagPayload } from "./packedBags";
 export {
+  KILN_USES,
+  isKilnUse,
+  kilnUseLabel,
+  parseKilnUseHistory,
+  nextKilnUseHistory,
+  openKilnUse,
+} from "./kilnUse";
+export type { KilnUse, KilnUsePeriod } from "./kilnUse";
+export {
   APPLICATION_MEDIA_TYPES,
   APPLICATION_FARM_EDGE_TOLERANCE_M,
   APPLICATION_PHOTO_NEAR_APPLIED_M,

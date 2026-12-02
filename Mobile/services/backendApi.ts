@@ -333,6 +333,7 @@ export interface NetworkKontikki {
   status: string;
   capacity?: number | null;
   biochar_producer_id?: string | null;
+  use_model?: "hub" | "mobile" | null;
   producer?: NetworkProducer | null;
   operators?: NetworkPerson[];
 }
