@@ -17,8 +17,8 @@ export interface BiomassCollectionTableRow extends DbRow {
   farm_id?: string | null;
   field_code: string;
   farm_acres: string;
-  producer_name: string;
-  producer_site_id: string;
+  zone_name: string;
+  zone_site_id: string;
   site_name: string;
   tractor_number: string;
   operator_name: string;
@@ -95,10 +95,11 @@ export function biomassCollectionSearchIndex(record: BiomassCollectionRecord): s
       photoMetadataSearchParts(source.loaded_photo_metadata),
     ]),
     formatApplicationAcres(record.farm_area_acres),
-    record.producer_name,
+    record.zone_name,
     record.site_name,
     record.tractor_number,
     record.operator_name,
+    record.operator_email,
     record.loaded_at,
     record.unloaded_at,
     formatDateTime(record.loaded_at),

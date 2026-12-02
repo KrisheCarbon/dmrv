@@ -893,7 +893,7 @@ function RateCardList({
   if (cards.length === 0) {
     return <p className="text-sm text-neutral-500">No rate cards in this list.</p>;
   }
-  const producerName = new Map((options?.producers ?? []).map((item) => [item.id, item.name]));
+  const zoneName = new Map((options?.zones ?? []).map((item) => [item.id, item.name]));
   const villageName = new Map((options?.villages ?? []).map((item) => [item.id, item.name]));
   const activityLabel = new Map(
     (options?.activities ?? []).map((item) => [item.activity, item.label]),
@@ -903,12 +903,12 @@ function RateCardList({
     <div className="space-y-3">
       {cards.map((card) => {
         const places = [
-          ...card.producer_ids.map((id) => producerName.get(id) ?? "Site"),
+          ...card.zone_ids.map((id) => zoneName.get(id) ?? "Site"),
           ...card.village_ids.map((id) => villageName.get(id) ?? "Village"),
         ];
         const where =
-          card.scope === "all_producers"
-            ? SCOPE_LABELS.all_producers
+          card.scope === "all_zones"
+            ? SCOPE_LABELS.all_zones
             : places.join(", ") || SCOPE_LABELS[card.scope];
         return (
           <article key={card.id} className="rounded-2xl border border-neutral-200 bg-white p-4">
@@ -916,12 +916,12 @@ function RateCardList({
               <div>
                 <h3 className="text-base font-medium text-neutral-950">{card.name}</h3>
                 <p className="mt-1 text-sm text-neutral-500">
-                  {card.scope === "all_producers"
-                    ? SCOPE_LABELS.all_producers
-                    : card.producer_ids.length > 0 && card.village_ids.length > 0
-                      ? "Producers and villages"
+                  {card.scope === "all_zones"
+                    ? SCOPE_LABELS.all_zones
+                    : card.zone_ids.length > 0 && card.village_ids.length > 0
+                      ? "Zones and villages"
                       : SCOPE_LABELS[card.scope]}
-                  {card.scope === "all_producers" ? "" : where ? ` · ${where}` : ""} · {formatDisplayDate(card.effective_from)}
+                  {card.scope === "all_zones" ? "" : where ? ` · ${where}` : ""} · {formatDisplayDate(card.effective_from)}
                   {card.effective_to ? ` to ${formatDisplayDate(card.effective_to)}` : " onward"}
                 </p>
               </div>

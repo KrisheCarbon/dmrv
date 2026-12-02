@@ -24,8 +24,8 @@ export interface PyrolysisBatchListItem extends DbRow {
   session_status: string;
   operator_id: string;
   operator_name: string;
-  producer_id?: string | null;
-  producer_name: string;
+  zone_id?: string | null;
+  zone_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -120,8 +120,8 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   session_completed_at?: string | null;
   operator_id: string;
   operator_name: string;
-  producer_id?: string | null;
-  producer_name: string;
+  zone_id?: string | null;
+  zone_name: string;
   protocol?: "csi" | "rainbow";
   kiln_photo_url?: string | null;
   kiln_photo_captured_at?: string | null;
@@ -163,8 +163,8 @@ export interface PyrolysisBatchTableRow extends DbRow {
   id: string;
   batch_label: string;
   kontikki_code: string;
-  producer: string;
-  producer_id?: string | null;
+  zone: string;
+  zone_id?: string | null;
   operator_name: string;
   session_status: string;
   review_status: string;
@@ -213,8 +213,8 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.generated_batch_code,
     batch.kontikki_code,
     batch.kontikki_id,
-    batch.producer_name,
-    batch.producer_id,
+    batch.zone_name,
+    batch.zone_id,
     batch.operator_name,
     batch.session_status,
     batch.review_status,

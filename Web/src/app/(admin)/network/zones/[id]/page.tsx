@@ -7,19 +7,19 @@ import { useParams, useRouter } from "next/navigation";
 import DataTable from "@/components/table/DataTable";
 import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import { parseBoundaryGeojson } from "@krishecarbon/shared";
-import ProducerDocumentsSection from "../ProducerDocumentsSection";
-import { deleteProducer, getProducer } from "../actions";
+import ZoneDocumentsSection from "../ZoneDocumentsSection";
+import { deleteZone, getZone } from "../actions";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
-  affiliationFromProducer,
-  formatProducerClass,
-  formatProducerRegistry,
+  affiliationFromZone,
+  formatZoneClass,
+  formatZoneRegistry,
   formatSiteModel,
   resolveAffiliationLabel,
   resolveKontikkiOperators,
   resolveSiteAffiliation,
-} from "../producerLib";
-import type { BiocharProducerDetail } from "@/types";
+} from "../zoneLib";
+import type { ZoneDetail } from "@/types";
 
 interface KontikkiRow extends Record<string, unknown> {
   id: string;
@@ -38,12 +38,12 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-export default function BiocharProducerViewPage() {
+export default function ZoneViewPage() {
   const readOnly = useIsDmrvViewer();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
-  const [data, setData] = useState<BiocharProducerDetail | null>(null);
+  const [data, setData] = useState<ZoneDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -56,13 +56,13 @@ export default function BiocharProducerViewPage() {
     setError(null);
 
     try {
-      const producer = unwrapQuery(
-        await getProducer(id),
-        "Failed to load producer",
+      const zone = unwrapQuery(
+        await getZone(id),
+        "Failed to load zone",
       );
-      setData(producer);
+      setData(zone);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load producer");
+      setError(err instanceof Error ? err.message : "Failed to load zone");
       setData(null);
     }
 
@@ -79,7 +79,7 @@ export default function BiocharProducerViewPage() {
     if (!data?.id) return;
 
     const confirmed = window.confirm(
-      "This will permanently delete this producer.\n\nThis action cannot be undone.\n\nContinue?",
+      "This will permanently delete this zone.\n\nThis action cannot be undone.\n\nContinue?",
     );
 
     if (!confirmed) return;
@@ -87,10 +87,10 @@ export default function BiocharProducerViewPage() {
     setDeleting(true);
 
     try {
-      await deleteProducer(data.id);
-      router.push("/network/biochar-producers");
+      await deleteZone(data.id);
+      router.push("/network/zones");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete producer");
+      setError(err instanceof Error ? err.message : "Failed to delete zone");
       setDeleting(false);
     }
   }
@@ -102,28 +102,28 @@ export default function BiocharProducerViewPage() {
   if (error && !data) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-red-600">Could not load producer: {error}</p>
+        <p className="text-sm text-red-600">Could not load zone: {error}</p>
         <button
           type="button"
-          onClick={() => router.push("/network/biochar-producers")}
+          onClick={() => router.push("/network/zones")}
           className="text-sm text-brand-dark hover:underline"
         >
-          Back to producers
+          Back to zones
         </button>
       </div>
     );
   }
 
   if (!data) {
-    return <p className="text-sm text-red-600">Producer not found.</p>;
+    return <p className="text-sm text-red-600">Zone not found.</p>;
   }
 
-  const producerLocation = data.producer_location;
-  const sites = data.producer_sites ?? [];
+  const zoneLocation = data.zone_location;
+  const sites = data.zone_sites ?? [];
   const kontikkis = data.kontikkis ?? [];
 
   const supervisors =
-    data.biochar_producer_supervisors?.map((assignment) => {
+    data.zone_supervisors?.map((assignment) => {
       const user = Array.isArray(assignment.users)
         ? assignment.users[0]
         : assignment.users;
@@ -131,7 +131,7 @@ export default function BiocharProducerViewPage() {
     }) ?? [];
 
   const clusters =
-    data.biochar_producer_clusters?.map((assignment) => {
+    data.zone_clusters?.map((assignment) => {
       const cluster = Array.isArray(assignment.clusters)
         ? assignment.clusters[0]
         : assignment.clusters;
@@ -156,26 +156,26 @@ export default function BiocharProducerViewPage() {
       <div>
         <button
           type="button"
-          onClick={() => router.push("/network/biochar-producers")}
+          onClick={() => router.push("/network/zones")}
           className="text-sm font-medium text-neutral-500 transition hover:text-neutral-950"
         >
-          ← Back to producers
+          ← Back to zones
         </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
           {data.name}
         </h1>
-        {data.producer_code ? (
+        {data.zone_code ? (
           <p className="mt-1 text-sm text-neutral-500">
-            Producer ID: {data.producer_code}
+            Zone ID: {data.zone_code}
             {data.registry
-              ? ` · ${formatProducerRegistry(data.registry)}`
+              ? ` · ${formatZoneRegistry(data.registry)}`
               : ""}
-            {data.registry_producer_id
-              ? ` · Registry ID: ${data.registry_producer_id}`
+            {data.registry_zone_id
+              ? ` · Registry ID: ${data.registry_zone_id}`
               : ""}
           </p>
         ) : (
-          <p className="mt-1 text-sm text-neutral-400">Producer ID: Not assigned</p>
+          <p className="mt-1 text-sm text-neutral-400">Zone ID: Not assigned</p>
         )}
       </div>
 
@@ -191,7 +191,7 @@ export default function BiocharProducerViewPage() {
           <div className="flex items-center gap-2">
             {readOnly ? null : (
               <Link
-                href={`/network/biochar-producers/${data.id}/edit`}
+                href={`/network/zones/${data.id}/edit`}
                 className="inline-flex min-h-[38px] min-w-[70px] items-center justify-center rounded-xl border border-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
               >
                 Edit
@@ -214,7 +214,7 @@ export default function BiocharProducerViewPage() {
           <DetailRow label="Name">{data.name}</DetailRow>
 
           <DetailRow label="Registry">
-            <span>{formatProducerRegistry(data.registry)}</span>
+            <span>{formatZoneRegistry(data.registry)}</span>
             {data.registry ? (
               <span className="mt-1 block text-xs text-neutral-500">
                 Locked at registration. CSI and Rainbow production data cannot be mixed.
@@ -222,16 +222,16 @@ export default function BiocharProducerViewPage() {
             ) : null}
           </DetailRow>
 
-          <DetailRow label="Registry producer ID">
-            {data.registry_producer_id ? (
-              <span className="font-mono">{data.registry_producer_id}</span>
+          <DetailRow label="Registry zone ID">
+            {data.registry_zone_id ? (
+              <span className="font-mono">{data.registry_zone_id}</span>
             ) : (
               "—"
             )}
           </DetailRow>
 
           <DetailRow label="Class">
-            {formatProducerClass(data.producer_class)}
+            {formatZoneClass(data.zone_class)}
           </DetailRow>
 
           <DetailRow label="Status">
@@ -258,7 +258,7 @@ export default function BiocharProducerViewPage() {
 
           <DetailRow label="Affiliation">
             {resolveAffiliationLabel({
-              ...affiliationFromProducer(data),
+              ...affiliationFromZone(data),
               partner_organizations: data.partner_organizations,
             })}
           </DetailRow>
@@ -267,10 +267,10 @@ export default function BiocharProducerViewPage() {
             {data.operation_model ? formatSiteModel(data.operation_model) : "—"}
           </DetailRow>
 
-          <DetailRow label="Producer location">
-            {producerLocation?.place_name ??
-              (producerLocation
-                ? `${producerLocation.lat}, ${producerLocation.lng}`
+          <DetailRow label="Zone location">
+            {zoneLocation?.place_name ??
+              (zoneLocation
+                ? `${zoneLocation.lat}, ${zoneLocation.lng}`
                 : "—")}
           </DetailRow>
 
@@ -317,12 +317,12 @@ export default function BiocharProducerViewPage() {
           <div>
             <h2 className="text-lg font-semibold text-neutral-900">Project sites</h2>
             <p className="mt-0.5 text-sm text-neutral-500">
-              Fixed project sites for this producer.
+              Fixed project sites for this zone.
             </p>
           </div>
           {readOnly ? null : (
             <Link
-              href={`/network/biochar-producers/${data.id}/edit`}
+              href={`/network/zones/${data.id}/edit`}
               className="inline-flex items-center justify-center rounded-xl border border-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
             >
               Add site
@@ -361,7 +361,7 @@ export default function BiocharProducerViewPage() {
                           />
                         </div>
                       ) : (
-                        "Not drawn yet. Edit this producer and trace the site before the next kiln run."
+                        "Not drawn yet. Edit this zone and trace the site before the next kiln run."
                       )}
                     </DetailRow>
                     <DetailRow label="Site manager">
@@ -385,12 +385,12 @@ export default function BiocharProducerViewPage() {
           <div>
             <h2 className="text-lg font-semibold text-neutral-900">Kontikkis</h2>
             <p className="mt-0.5 text-sm text-neutral-500">
-              Pyrolysis units assigned to this producer.
+              Pyrolysis units assigned to this zone.
             </p>
           </div>
           {readOnly ? null : (
             <Link
-              href={`/network/kontikkis/new?producerId=${data.id}`}
+              href={`/network/kontikkis/new?zoneId=${data.id}`}
               className="inline-flex items-center justify-center rounded-xl bg-brand-dark px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
             >
               + Add kontikki
@@ -400,7 +400,7 @@ export default function BiocharProducerViewPage() {
 
         <div className="px-6 py-4">
           <DataTable
-            emptyText="No kontikkis assigned to this producer yet."
+            emptyText="No kontikkis assigned to this zone yet."
             columns={[
               { key: "code", label: "Kontikki ID" },
               { key: "status", label: "Status" },
@@ -422,8 +422,8 @@ export default function BiocharProducerViewPage() {
         </div>
       </section>
 
-      <ProducerDocumentsSection
-        producerId={data.id}
+      <ZoneDocumentsSection
+        zoneId={data.id}
         contractUrl={data.contract_url}
         trainingCertUrl={data.training_cert_url}
         onUpdated={() => fetchData({ silent: true })}

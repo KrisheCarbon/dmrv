@@ -60,7 +60,7 @@ export interface Kontikki extends DbRow {
   use_model?: "hub" | "mobile" | null;
   use_history?: Array<{ use: "hub" | "mobile"; from: string; to: string | null }>;
   kp_number?: string | null;
-  biochar_producer_id?: string | null;
+  zone_id?: string | null;
   artisan_pro?: { id: string; name: string } | { id: string; name: string }[];
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
@@ -78,21 +78,20 @@ export interface KontikkiDetail extends Kontikki {
   side_photo_url?: string;
   plan_pdf_url?: string;
   artisan_pro?: { id: string; name: string };
-  biochar_producer?: {
+  zone?: {
     id: string;
     name: string;
-    producer_code?: string;
+    zone_code?: string;
     registry?: string | null;
   };
-  producer?: { id: string; name: string };
 }
 
 export interface KontikkiTableRow extends DbRow {
   id: string;
   kontikki_code: string;
   module_id: string;
-  producer: string;
-  producer_id: string | null;
+  zone: string;
+  zone_id: string | null;
   capacity: string;
   operators: string;
   status: string;
@@ -270,8 +269,8 @@ export interface ClimapreneurTableRow extends DbRow {
 export interface TrainingRecord extends DbRow {
   id: string;
   supervisor_id: string;
-  biochar_producer_id?: string | null;
-  producer_site_id?: string | null;
+  zone_id?: string | null;
+  zone_site_id?: string | null;
   certificate_url: string;
   created_by?: string | null;
   created_at?: string;
@@ -280,11 +279,11 @@ export interface TrainingRecord extends DbRow {
     id: string;
     full_name?: string | null;
   } | null;
-  biochar_producer?: {
+  zone?: {
     id: string;
     name?: string | null;
   } | null;
-  producer_site?: {
+  zone_site?: {
     id: string;
     site_name?: string | null;
   } | null;
@@ -296,7 +295,7 @@ export interface TrainingSupervisorOption {
 }
 
 export interface TrainingLocationOption {
-  type: "producer" | "site";
+  type: "zone" | "site";
   id: string;
   label: string;
 }
@@ -314,19 +313,19 @@ export interface TrainingTableRow extends DbRow {
   raw: TrainingRecord;
 }
 
-export type BiocharProducerClass = "artisan_pro" | "csink" | "not_registered";
+export type ZoneClass = "artisan_pro" | "csink" | "not_registered";
 
-export type ProducerRegistry = "csi" | "rainbow" | "both";
+export type ZoneRegistry = "csi" | "rainbow" | "both";
 
-export type BiocharProducerStatus = "active" | "inactive";
+export type ZoneStatus = "active" | "inactive";
 
-export type ProducerSiteModel = "hub" | "mobile" | "both";
+export type ZoneSiteModel = "hub" | "mobile" | "both";
 
-export interface ProducerSite extends DbRow {
+export interface ZoneSite extends DbRow {
   id: string;
-  biochar_producer_id?: string;
+  zone_id?: string;
   site_name?: string | null;
-  site_model?: ProducerSiteModel;
+  site_model?: ZoneSiteModel;
   site_location?: LocationValue | null;
   boundary_geojson?: string | Record<string, unknown> | null;
   partner_organization_id?: string | null;
@@ -341,7 +340,7 @@ export interface ProducerSite extends DbRow {
   } | null;
 }
 
-export interface ProducerSupervisorAssignment extends DbRow {
+export interface ZoneSupervisorAssignment extends DbRow {
   supervisor_id: string;
   users?: {
     id: string;
@@ -351,7 +350,7 @@ export interface ProducerSupervisorAssignment extends DbRow {
   };
 }
 
-export interface ProducerClusterAssignment extends DbRow {
+export interface ZoneClusterAssignment extends DbRow {
   cluster_id: string;
   clusters?:
     | {
@@ -365,7 +364,7 @@ export interface ProducerClusterAssignment extends DbRow {
     | null;
 }
 
-export interface ProducerKontikkiRow extends DbRow {
+export interface ZoneKontikkiRow extends DbRow {
   id: string;
   kontikki_code?: string;
   status?: string;
@@ -373,20 +372,20 @@ export interface ProducerKontikkiRow extends DbRow {
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
 
-export interface BiocharProducer extends DbRow {
+export interface Zone extends DbRow {
   id: string;
-  producer_code?: string;
-  registry_producer_id?: string | null;
-  registry?: ProducerRegistry | null;
+  zone_code?: string;
+  registry_zone_id?: string | null;
+  registry?: ZoneRegistry | null;
   name?: string;
-  producer_class?: BiocharProducerClass;
-  status?: BiocharProducerStatus;
+  zone_class?: ZoneClass;
+  status?: ZoneStatus;
   contact_name?: string;
   email?: string;
   mobile_number?: string;
   production_started_on?: string | null;
-  producer_location?: LocationValue | null;
-  operation_model?: ProducerSiteModel | null;
+  zone_location?: LocationValue | null;
+  operation_model?: ZoneSiteModel | null;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -400,19 +399,19 @@ export interface BiocharProducer extends DbRow {
   other_document_urls?: string[] | null;
 }
 
-export interface BiocharProducerDetail extends BiocharProducer {
-  producer_sites?: ProducerSite[];
-  biochar_producer_supervisors?: ProducerSupervisorAssignment[];
-  biochar_producer_clusters?: ProducerClusterAssignment[];
-  kontikkis?: ProducerKontikkiRow[];
+export interface ZoneDetail extends Zone {
+  zone_sites?: ZoneSite[];
+  zone_supervisors?: ZoneSupervisorAssignment[];
+  zone_clusters?: ZoneClusterAssignment[];
+  kontikkis?: ZoneKontikkiRow[];
 }
 
-export interface BiocharProducerTableRow extends DbRow {
+export interface ZoneTableRow extends DbRow {
   id: string;
   code: string;
   registryId: string;
   name: string;
-  producer_class: string;
+  zone_class: string;
   contact_name: string;
   mobile_number: string;
   models: string;
@@ -425,9 +424,9 @@ export interface AffiliationFields {
   is_from_krishe: boolean;
 }
 
-export interface ProducerSiteDraft extends AffiliationFields {
+export interface ZoneSiteDraft extends AffiliationFields {
   clientId: string;
-  /** Persisted producer_sites.id. Absent until the site has been saved. */
+  /** Persisted zone_sites.id. Absent until the site has been saved. */
   id?: string;
   site_name: string;
   site_location: LocationValue | null;
@@ -457,17 +456,17 @@ export type MethaneCompensationStrategy =
   | "offsetting_from_scp_fraction"
   | "csi_approved_avoidance_of_ghg";
 
-export interface FeedstockProducerRef extends DbRow {
+export interface FeedstockZoneRef extends DbRow {
   id: string;
   name?: string;
-  producer_code?: string | null;
+  zone_code?: string | null;
   registry?: string | null;
 }
 
 export interface FeedstockDetail extends DbRow {
   id: string;
   biomass_type: string;
-  biochar_producer_id: string;
+  zone_id: string;
   biochar_bulk_density_kg_m3: number;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
@@ -480,9 +479,9 @@ export interface FeedstockDetail extends DbRow {
   lab_report_image_url?: string | null;
   ghg_avoidance_approval_doc_url?: string | null;
   ghg_avoidance_approval_image_url?: string | null;
-  biochar_producer?:
-    | FeedstockProducerRef
-    | FeedstockProducerRef[]
+  zone?:
+    | FeedstockZoneRef
+    | FeedstockZoneRef[]
     | null;
   created_at?: string;
   updated_at?: string;
@@ -491,8 +490,8 @@ export interface FeedstockDetail extends DbRow {
 export interface FeedstockTableRow extends DbRow {
   id: string;
   biomass_type: string;
-  producer: string;
-  producer_id: string;
+  zone: string;
+  zone_id: string;
   lab_status: string;
   bulk_density: string;
   carbon_content: string;

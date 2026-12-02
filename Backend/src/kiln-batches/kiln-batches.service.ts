@@ -11,7 +11,7 @@ import { canAccessNetwork, isDmrvViewer } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
-import { kilnRunFitsProjectSites } from '../biochar-producers/site-boundary';
+import { kilnRunFitsProjectSites } from '../zones/site-boundary';
 import {
   KilnBatchParseError,
   KilnBatchParserService,
@@ -352,30 +352,30 @@ export class KilnBatchesService {
    * outside that polygon, including on a zone that also has hub kilns.
    */
   private async assertInsideProjectSite(
-    kontikki: { biochar_producer_id?: string | null; use_model?: string | null },
+    kontikki: { zone_id?: string | null; use_model?: string | null },
     batch: RawEspBatch,
   ) {
     if (kontikki.use_model === 'mobile') return;
-    const producerId = kontikki.biochar_producer_id;
-    if (!producerId) return;
+    const zoneId = kontikki.zone_id;
+    if (!zoneId) return;
 
-    const { data: producer, error: producerError } = await this.db
-      .from('biochar_producers')
+    const { data: zone, error: zoneError } = await this.db
+      .from('zones')
       .select('operation_model')
-      .eq('id', producerId)
+      .eq('id', zoneId)
       .maybeSingle();
 
-    if (producerError) {
-      throw new BadRequestException(producerError.message);
+    if (zoneError) {
+      throw new BadRequestException(zoneError.message);
     }
 
-    const model = producer?.operation_model;
+    const model = zone?.operation_model;
     if (model !== 'hub' && model !== 'both') return;
 
     const { data: sites, error: sitesError } = await this.db
-      .from('producer_sites')
+      .from('zone_sites')
       .select('site_name, boundary_geojson')
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (sitesError) {
       throw new BadRequestException(sitesError.message);

@@ -141,7 +141,7 @@ async function fetchDirectoryFromExistingRoutes(): Promise<PhoneDirectoryPayload
     kontikkis: (overview?.kontikkis ?? []).map((row) => ({
       id: row.id,
       kontikki_code: row.kontikki_code ?? null,
-      registry_name: row.producer?.registry ?? null,
+      registry_name: row.zone?.registry ?? null,
       volume: row.capacity == null ? null : Number(row.capacity),
       use_model: row.use_model === "mobile" || row.use_model === "hub" ? row.use_model : null,
     })),

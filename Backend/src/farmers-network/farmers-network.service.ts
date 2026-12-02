@@ -704,23 +704,23 @@ export class FarmersNetworkService {
 
     const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
-      .select('biochar_producer_id')
+      .select('zone_id')
       .in('id', kontikkiIds);
     if (kError) throw new BadRequestException(kError.message);
 
-    const producerIds = [
+    const zoneIds = [
       ...new Set(
         (kontikkis ?? [])
-          .map((row) => row.biochar_producer_id as string | null)
+          .map((row) => row.zone_id as string | null)
           .filter((id): id is string => Boolean(id)),
       ),
     ];
-    if (producerIds.length === 0) return [];
+    if (zoneIds.length === 0) return [];
 
     const { data: supervisorLinks, error: sError } = await this.db
-      .from('biochar_producer_supervisors')
+      .from('zone_supervisors')
       .select('supervisor_id')
-      .in('biochar_producer_id', producerIds);
+      .in('zone_id', zoneIds);
     if (sError) throw new BadRequestException(sError.message);
 
     const supervisorIds = [
@@ -846,22 +846,22 @@ export class FarmersNetworkService {
     return test;
   }
 
-  /** Climapreneurs on kontikkis of producers this supervisor oversees. */
+  /** Climapreneurs on kontikkis of zones this supervisor oversees. */
   private async supervisedCollectorIds(supervisorId: string): Promise<string[]> {
-    const { data: producerLinks, error: pError } = await this.db
-      .from('biochar_producer_supervisors')
-      .select('biochar_producer_id')
+    const { data: zoneLinks, error: pError } = await this.db
+      .from('zone_supervisors')
+      .select('zone_id')
       .eq('supervisor_id', supervisorId);
     if (pError) throw new BadRequestException(pError.message);
-    const producerIds = (producerLinks ?? []).map(
-      (row) => row.biochar_producer_id as string,
+    const zoneIds = (zoneLinks ?? []).map(
+      (row) => row.zone_id as string,
     );
-    if (producerIds.length === 0) return [];
+    if (zoneIds.length === 0) return [];
 
     const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
       .select('id')
-      .in('biochar_producer_id', producerIds);
+      .in('zone_id', zoneIds);
     if (kError) throw new BadRequestException(kError.message);
     const kontikkiIds = (kontikkis ?? []).map((row) => row.id as string);
     if (kontikkiIds.length === 0) return [];

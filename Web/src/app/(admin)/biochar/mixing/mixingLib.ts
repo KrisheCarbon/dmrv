@@ -107,7 +107,7 @@ export function mixingEntrySearchIndex(entry: MixingEntryListItem): string {
     formatDateTime(entry.started_at),
     entry.pyrolysis_links,
     entry.pyrolysis_links.map((link) => formatLinkedBatchLabel(link)),
-    entry.pyrolysis_links.map((link) => link.producer_name),
+    entry.pyrolysis_links.map((link) => link.zone_name),
     photoMetadataSearchParts(entry.biochar_photo_metadata),
     photoMetadataSearchParts(entry.substrate_photo_metadata),
     photoMetadataSearchParts(entry.mixing_photo_metadata),

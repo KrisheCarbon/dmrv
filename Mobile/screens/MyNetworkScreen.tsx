@@ -16,7 +16,7 @@ import {
   type NetworkFarm,
   type NetworkKontikki,
   type NetworkPerson,
-  type NetworkProducer,
+  type NetworkZone,
   type NetworkSite,
   type NetworkFeedstock,
 } from "../services/backendApi";
@@ -59,33 +59,33 @@ function PersonCard({ person }: { person: NetworkPerson }) {
   );
 }
 
-function ProducerCard({
-  producer,
+function ZoneCard({
+  zone,
   sites,
 }: {
-  producer: NetworkProducer;
+  zone: NetworkZone;
   sites: NetworkSite[];
 }) {
   const droppingSites = sites
-    .filter((site) => site.biochar_producer_id === producer.id)
+    .filter((site) => site.zone_id === zone.id)
     .map((site) => site.site_name);
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{producer.name}</Text>
-      {producer.producer_code ? (
-        <Text style={styles.cardMeta}>{producer.producer_code}</Text>
+      <Text style={styles.cardTitle}>{zone.name}</Text>
+      {zone.zone_code ? (
+        <Text style={styles.cardMeta}>{zone.zone_code}</Text>
       ) : null}
       {droppingSites.length > 0 ? (
         <Text style={styles.cardDetail}>Dropping sites: {droppingSites.join(", ")}</Text>
       ) : null}
-      {producer.contact_name ? (
-        <Text style={styles.cardDetail}>Contact: {producer.contact_name}</Text>
+      {zone.contact_name ? (
+        <Text style={styles.cardDetail}>Contact: {zone.contact_name}</Text>
       ) : null}
-      {producer.mobile_number ? (
-        <Text style={styles.cardDetail}>{producer.mobile_number}</Text>
+      {zone.mobile_number ? (
+        <Text style={styles.cardDetail}>{zone.mobile_number}</Text>
       ) : null}
-      {producer.status ? (
-        <Text style={styles.cardBadge}>{producer.status}</Text>
+      {zone.status ? (
+        <Text style={styles.cardBadge}>{zone.status}</Text>
       ) : null}
     </View>
   );
@@ -99,8 +99,8 @@ function KontikkiCard({ kontikki }: { kontikki: NetworkKontikki }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{kontikki.kontikki_code}</Text>
-      {kontikki.producer?.name ? (
-        <Text style={styles.cardMeta}>{kontikki.producer.name}</Text>
+      {kontikki.zone?.name ? (
+        <Text style={styles.cardMeta}>{kontikki.zone.name}</Text>
       ) : null}
       <Text style={styles.cardDetail}>
         Status: {kontikki.status}
@@ -117,8 +117,8 @@ function FeedstockCard({ item }: { item: NetworkFeedstock }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{item.biomass_type}</Text>
-      {item.producer?.name ? (
-        <Text style={styles.cardMeta}>{item.producer.name}</Text>
+      {item.zone?.name ? (
+        <Text style={styles.cardMeta}>{item.zone.name}</Text>
       ) : null}
       <Text style={styles.cardDetail}>Lab status: {item.lab_status}</Text>
     </View>
@@ -221,19 +221,19 @@ export default function MyNetworkScreen({ navigation }) {
               <View style={styles.noteCard}>
                 <Text style={styles.noteText}>
                   {isAdminView
-                    ? "All producers, kontikkis, and farms across the network."
-                    : "Read-only view of producers, kontikkis, and people linked to your work."}
+                    ? "All zones, kontikkis, and farms across the network."
+                    : "Read-only view of zones, kontikkis, and people linked to your work."}
                 </Text>
               </View>
 
-              <Section title="Producers" count={data.producers.length}>
-                {data.producers.length === 0 ? (
-                  <EmptyRow message="No producers assigned yet." />
+              <Section title="Zones" count={data.zones.length}>
+                {data.zones.length === 0 ? (
+                  <EmptyRow message="No zones assigned yet." />
                 ) : (
-                  data.producers.map((producer) => (
-                    <ProducerCard
-                      key={producer.id}
-                      producer={producer}
+                  data.zones.map((zone) => (
+                    <ZoneCard
+                      key={zone.id}
+                      zone={zone}
                       sites={data.sites ?? []}
                     />
                   ))

@@ -196,7 +196,7 @@ function BatchDetail({
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{card.batch_code}</h2>
         <p className="text-sm text-text-secondary">
-          {card.site_name} · {card.feedstock_name} · {card.producer_name}
+          {card.site_name} · {card.feedstock_name} · {card.zone_name}
         </p>
         <p className="text-sm text-text-secondary">
           {formatTonnes(card.dry_biochar_tonnes)} from {card.run_count.toLocaleString("en-IN")} kiln runs.

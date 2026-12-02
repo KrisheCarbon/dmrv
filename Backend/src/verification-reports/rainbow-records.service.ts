@@ -609,7 +609,7 @@ export class RainbowRecordsService {
   private async loadFeedstocks() {
     const { data, error } = await this.db
       .from('feedstocks')
-      .select('id, biomass_type, biochar_producer:biochar_producers(name)')
+      .select('id, biomass_type, zone:zones(name)')
       .is('deleted_at', null)
       .order('biomass_type');
     if (error) throw new BadRequestException(error.message);
@@ -621,7 +621,7 @@ export class RainbowRecordsService {
       this.db
         .from('rainbow_pyrolysis_batches')
         .select(
-          'id, batch_number, feedstock_id, feedstock_name, producer_name, feedstock_quantity, yield_percent, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
+          'id, batch_number, feedstock_id, feedstock_name, zone_name, feedstock_quantity, yield_percent, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
         )
         .eq('submission_status', 'submitted')
         .order('created_at', { ascending: false })

@@ -308,7 +308,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
     }
     const village = villages.find((item) => item.id === form.cluster_village_id);
     const rainbowFarmer =
-      pyrolysisProtocolForRegistry(village?.producer_registry) === "rainbow";
+      pyrolysisProtocolForRegistry(village?.zone_registry) === "rainbow";
     if ((rainbowFarmer || !isEdit) && !form.farmer_photo_uri && !form.farmer_photo_url) {
       Alert.alert("Required", "Take a farmer photo.");
       return;
@@ -491,7 +491,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
           required={
             !isEdit ||
             pyrolysisProtocolForRegistry(
-              villages.find((item) => item.id === form.cluster_village_id)?.producer_registry,
+              villages.find((item) => item.id === form.cluster_village_id)?.zone_registry,
             ) === "rainbow"
           }
           uri={form.farmer_photo_uri || form.farmer_photo_url}

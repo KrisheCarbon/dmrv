@@ -1,23 +1,23 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import Modal from "@/components/Modal";
-import type { BioCharProducerRecord, UploadFieldProps } from "./section-types";
+import type { ZoneRecord, UploadFieldProps } from "./section-types";
 
-const BIOCHAR_PRODUCER_SEED: BioCharProducerRecord[] = [
+const ZONE_SEED: ZoneRecord[] = [
   { id: "bp-1", name: "Arun Sharma", designation: "Supervisor", email: "arun@example.com", phone: "9876543210", projectSiteMode: "Input Coordinate", lat: "17.385", lng: "78.486", searchQuery: "", mapsUrl: "", contractName: "", contractType: "", trainingCertName: "", trainingCertType: "", addressProofName: "", addressProofType: "" },
   { id: "bp-2", name: "Deepa Rao", designation: "Climapreneur", email: "deepa@example.com", phone: "9123456780", projectSiteMode: "Search location", lat: "", lng: "", searchQuery: "Hyderabad", mapsUrl: "", contractName: "", contractType: "", trainingCertName: "", trainingCertType: "", addressProofName: "", addressProofType: "" },
 ];
 
-function loadBioCharProducersFromStorage(): BioCharProducerRecord[] {
+function loadZonesFromStorage(): ZoneRecord[] {
   try {
-    const saved = JSON.parse(localStorage.getItem("csink:biochar-producers") || "[]") as BioCharProducerRecord[];
+    const saved = JSON.parse(localStorage.getItem("csink:zones") || "[]") as ZoneRecord[];
     if (Array.isArray(saved) && saved.length > 0) {
       return saved;
     }
-    localStorage.setItem("csink:biochar-producers", JSON.stringify(BIOCHAR_PRODUCER_SEED));
-    return BIOCHAR_PRODUCER_SEED;
+    localStorage.setItem("csink:zones", JSON.stringify(ZONE_SEED));
+    return ZONE_SEED;
   } catch {
-    return BIOCHAR_PRODUCER_SEED;
+    return ZONE_SEED;
   }
 }
 
@@ -39,18 +39,18 @@ function UploadField({ label, accept, onChange, selectedName }: UploadFieldProps
   );
 }
 
-export default function BioCharProducerSection() {
+export default function ZoneSection() {
   const columns = ["Name", "Designation", "Phone", ""];
   const headerSpanClasses = ["col-span-4", "col-span-3", "col-span-4", "col-span-1"];
 
-  const [producers, setProducers] = useState<BioCharProducerRecord[]>(loadBioCharProducersFromStorage);
+  const [zones, setZones] = useState<ZoneRecord[]>(loadZonesFromStorage);
   const [openAdd, setOpenAdd] = useState(false);
   const [openView, setOpenView] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
-  const [form, setForm] = useState<BioCharProducerRecord>({
+  const [form, setForm] = useState<ZoneRecord>({
     id: "", // internal id
     name: "",
     designation: "Supervisor",
@@ -71,9 +71,9 @@ export default function BioCharProducerSection() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("csink:biochar-producers", JSON.stringify(producers));
+      localStorage.setItem("csink:zones", JSON.stringify(zones));
     } catch {}
-  }, [producers]);
+  }, [zones]);
 
   useEffect(() => {
     function onDoc(e: Event) {
@@ -115,17 +115,17 @@ export default function BioCharProducerSection() {
   function submitForm() {
     if (!form.name || !form.designation || !form.phone) return;
     if (editing) {
-      setProducers((prev) => prev.map((p) => (p.id === editing ? { ...form, id: editing } : p)));
+      setZones((prev) => prev.map((p) => (p.id === editing ? { ...form, id: editing } : p)));
     } else {
       const id = crypto?.randomUUID?.() || String(Date.now());
-      setProducers((prev) => [...prev, { ...form, id }]);
+      setZones((prev) => [...prev, { ...form, id }]);
     }
     setOpenAdd(false);
     setEditing(null);
   }
 
   function onEdit(id: string) {
-    const found = producers.find((p) => p.id === id);
+    const found = zones.find((p) => p.id === id);
     if (!found) return;
     setForm({ ...found });
     setEditing(id);
@@ -134,7 +134,7 @@ export default function BioCharProducerSection() {
   }
 
   function onDelete(id: string) {
-    setProducers((prev) => prev.filter((p) => p.id !== id));
+    setZones((prev) => prev.filter((p) => p.id !== id));
     setMenuOpenId(null);
   }
 
@@ -157,7 +157,7 @@ export default function BioCharProducerSection() {
   function onFileChange(e: ChangeEvent<HTMLInputElement>, which: string) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const map: Record<string, [keyof BioCharProducerRecord, keyof BioCharProducerRecord]> = {
+    const map: Record<string, [keyof ZoneRecord, keyof ZoneRecord]> = {
       contract: ["contractName", "contractType"],
       training: ["trainingCertName", "trainingCertType"],
       address: ["addressProofName", "addressProofType"],
@@ -171,7 +171,7 @@ export default function BioCharProducerSection() {
     <>
       <details className="group rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md" open>
         <summary className="flex cursor-pointer select-none items-center justify-between gap-4 px-5 py-4">
-          <span className="text-lg font-semibold text-slate-900">BioChar Producer</span>
+          <span className="text-lg font-semibold text-slate-900">Zone</span>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -207,7 +207,7 @@ export default function BioCharProducerSection() {
               ))}
             </div>
             <ul className="divide-y divide-slate-100 text-sm">
-              {producers.map((row) => (
+              {zones.map((row) => (
                 <li key={row.id} className="px-4 py-3 bg-white/60 hover:bg-slate-50 transition-colors">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center text-slate-700">
                     <div className="sm:col-span-4">{row.name}</div>
@@ -257,7 +257,7 @@ export default function BioCharProducerSection() {
                   </div>
                 </li>
               ))}
-              {producers.length === 0 ? (
+              {zones.length === 0 ? (
                 <li className="px-4 py-6 text-center text-xs text-slate-500">No records yet. Click “Add record” to create one.</li>
               ) : null}
             </ul>
@@ -272,7 +272,7 @@ export default function BioCharProducerSection() {
           setOpenAdd(false);
           setEditing(null);
         }}
-        title={editing ? "Edit BioChar Producer" : "Add BioChar Producer"}
+        title={editing ? "Edit Zone" : "Add Zone"}
         footer={
           <>
             <button onClick={() => { setOpenAdd(false); setEditing(null); }} className="rounded-md border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50">
@@ -379,9 +379,9 @@ export default function BioCharProducerSection() {
       </Modal>
 
       {/* View Modal */}
-      <Modal open={!!openView} onClose={() => setOpenView(null)} title="BioChar Producer Details">
+      <Modal open={!!openView} onClose={() => setOpenView(null)} title="Zone Details">
         {(() => {
-          const data = producers.find((p) => p.id === openView);
+          const data = zones.find((p) => p.id === openView);
           if (!data) return <p className="text-sm text-gray-600">Record not found.</p>;
           return (
             <div className="grid gap-4">

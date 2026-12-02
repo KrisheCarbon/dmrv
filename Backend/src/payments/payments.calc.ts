@@ -56,15 +56,15 @@ function covers(card: RateCardRecord, day: string): boolean {
   return card.status === 'active' && inWindow(day, card.effective_from, card.effective_to);
 }
 
-/** 3 = this village, 2 = this producer site, 1 = every site, 0 = no match. */
+/** 3 = this village, 2 = this zone site, 1 = every site, 0 = no match. */
 function matchRank(card: RateCardRecord, location: WorkLocation): number {
-  if (card.scope === 'all_producers') return 1;
+  if (card.scope === 'all_zones') return 1;
   const villageHit = Boolean(location.village_id && card.village_ids.includes(location.village_id));
-  const producerHit = card.producer_ids.some((id) => location.producer_ids.includes(id));
-  if (card.scope === 'producers') return producerHit ? 2 : 0;
+  const zoneHit = card.zone_ids.some((id) => location.zone_ids.includes(id));
+  if (card.scope === 'zones') return zoneHit ? 2 : 0;
   if (card.scope === 'villages') {
     if (villageHit) return 3;
-    if (producerHit) return 2;
+    if (zoneHit) return 2;
     return 0;
   }
   return 0;

@@ -9,7 +9,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { FarmsModule } from './farms/farms.module';
 import { KontikkisModule } from './kontikkis/kontikkis.module';
-import { BiocharProducersModule } from './biochar-producers/biochar-producers.module';
+import { ZonesModule } from './zones/zones.module';
 import { PartnersModule } from './partners/partners.module';
 import { FeedstocksModule } from './feedstocks/feedstocks.module';
 import { MobileNetworkModule } from './mobile-network/mobile-network.module';
@@ -44,7 +44,7 @@ import { DashboardController } from './dashboard/dashboard.controller';
     HealthModule,
     FarmsModule,
     KontikkisModule,
-    BiocharProducersModule,
+    ZonesModule,
     PartnersModule,
     FeedstocksModule,
     MobileNetworkModule,

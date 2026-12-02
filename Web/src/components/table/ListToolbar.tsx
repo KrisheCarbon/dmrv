@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 export interface ListFilterOption {
   value: string;
   label: string;
-  /** Groups this option under a heading, such as a producer name. */
+  /** Groups this option under a heading, such as a zone name. */
   group?: string;
 }
 

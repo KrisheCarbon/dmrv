@@ -850,7 +850,7 @@ export interface PyrolysisBatch {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  producerName: string | null;
+  zoneName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
   feedstockQuantity: number | null;
@@ -953,7 +953,7 @@ interface PyrolysisBatchRowRaw {
   server_id: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  producer_name: string | null;
+  zone_name: string | null;
   batch_number: string | null;
   generated_batch_code?: string | null;
   feedstock_quantity: number | null;
@@ -1057,7 +1057,7 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     serverId: row.server_id,
     kontikkiId: row.kontikki_id,
     kontikkiCode: row.kontikki_code,
-    producerName: row.producer_name,
+    zoneName: row.zone_name,
     batchNumber: row.batch_number,
     generatedBatchCode: row.generated_batch_code ?? null,
     feedstockQuantity: row.feedstock_quantity,
@@ -1163,7 +1163,7 @@ export function pyrolysisBatchToRow(
     server_id: batch.serverId,
     kontikki_id: batch.kontikkiId,
     kontikki_code: batch.kontikkiCode,
-    producer_name: batch.producerName,
+    zone_name: batch.zoneName,
     batch_number: batch.batchNumber,
     generated_batch_code: batch.generatedBatchCode,
     feedstock_quantity: batch.feedstockQuantity,
@@ -1419,7 +1419,7 @@ export interface MixingPyrolysisLink {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  producerName: string | null;
+  zoneName: string | null;
   protocol: string | null;
   productionBatchId: string | null;
 }
@@ -1431,7 +1431,7 @@ interface MixingPyrolysisLinkRowRaw {
   pyrolysis_batch_local_id: string | null;
   kontikki_code: string | null;
   batch_number: string | null;
-  producer_name: string | null;
+  zone_name: string | null;
   protocol: string | null;
   production_batch_id: string | null;
 }
@@ -1444,7 +1444,7 @@ export function rowToMixingPyrolysisLink(row: MixingPyrolysisLinkRowRaw): Mixing
     pyrolysisBatchLocalId: row.pyrolysis_batch_local_id,
     kontikkiCode: row.kontikki_code,
     batchNumber: row.batch_number,
-    producerName: row.producer_name,
+    zoneName: row.zone_name,
     protocol: row.protocol ?? null,
     productionBatchId: row.production_batch_id ?? null,
   };
@@ -1459,7 +1459,7 @@ export function mixingPyrolysisLinkToRow(
     pyrolysis_batch_local_id: link.pyrolysisBatchLocalId,
     kontikki_code: link.kontikkiCode,
     batch_number: link.batchNumber,
-    producer_name: link.producerName,
+    zone_name: link.zoneName,
     protocol: link.protocol,
     production_batch_id: link.productionBatchId,
   };
@@ -1601,7 +1601,7 @@ export interface ApplicationPyrolysisLink {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  producerName: string | null;
+  zoneName: string | null;
 }
 
 interface ApplicationPyrolysisLinkRowRaw {
@@ -1611,7 +1611,7 @@ interface ApplicationPyrolysisLinkRowRaw {
   pyrolysis_batch_local_id: string | null;
   kontikki_code: string | null;
   batch_number: string | null;
-  producer_name: string | null;
+  zone_name: string | null;
 }
 
 export function rowToApplicationPyrolysisLink(
@@ -1624,7 +1624,7 @@ export function rowToApplicationPyrolysisLink(
     pyrolysisBatchLocalId: row.pyrolysis_batch_local_id,
     kontikkiCode: row.kontikki_code,
     batchNumber: row.batch_number,
-    producerName: row.producer_name,
+    zoneName: row.zone_name,
   };
 }
 
@@ -1637,7 +1637,7 @@ export function applicationPyrolysisLinkToRow(
     pyrolysis_batch_local_id: link.pyrolysisBatchLocalId,
     kontikki_code: link.kontikkiCode,
     batch_number: link.batchNumber,
-    producer_name: link.producerName,
+    zone_name: link.zoneName,
   };
 }
 
@@ -1700,8 +1700,8 @@ export interface RainbowPyrolysisBatch {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  producerId: string | null;
-  producerName: string | null;
+  zoneId: string | null;
+  zoneName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
   feedstockQuantity: number | null;
@@ -1791,8 +1791,8 @@ interface RainbowPyrolysisBatchRowRaw {
   server_id: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  producer_id: string | null;
-  producer_name: string | null;
+  zone_id: string | null;
+  zone_name: string | null;
   batch_number: string | null;
   generated_batch_code?: string | null;
   feedstock_quantity: number | null;
@@ -1883,8 +1883,8 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     serverId: row.server_id,
     kontikkiId: row.kontikki_id,
     kontikkiCode: row.kontikki_code,
-    producerId: row.producer_id,
-    producerName: row.producer_name,
+    zoneId: row.zone_id,
+    zoneName: row.zone_name,
     batchNumber: row.batch_number,
     generatedBatchCode: row.generated_batch_code ?? null,
     feedstockQuantity: row.feedstock_quantity,
@@ -1981,8 +1981,8 @@ export function rainbowPyrolysisBatchToRow(
     server_id: batch.serverId,
     kontikki_id: batch.kontikkiId,
     kontikki_code: batch.kontikkiCode,
-    producer_id: batch.producerId,
-    producer_name: batch.producerName,
+    zone_id: batch.zoneId,
+    zone_name: batch.zoneName,
     batch_number: batch.batchNumber,
     generated_batch_code: batch.generatedBatchCode,
     feedstock_quantity: batch.feedstockQuantity,
@@ -2157,9 +2157,9 @@ export interface BiomassCollection {
   farmName: string | null;
   farmFieldId: string | null;
   fieldCode: string | null;
-  producerId: string | null;
-  producerSiteId: string | null;
-  producerName: string | null;
+  zoneId: string | null;
+  zoneSiteId: string | null;
+  zoneName: string | null;
   kontikkiId: string | null;
   kilnUse: "hub" | "mobile" | null;
   tractorNumber: string | null;
@@ -2185,9 +2185,9 @@ interface BiomassCollectionRowRaw {
   farm_name: string | null;
   farm_field_id: string | null;
   field_code: string | null;
-  producer_id: string | null;
-  producer_site_id: string | null;
-  producer_name: string | null;
+  zone_id: string | null;
+  zone_site_id: string | null;
+  zone_name: string | null;
   kontikki_id?: string | null;
   kiln_use?: string | null;
   tractor_number: string | null;
@@ -2214,9 +2214,9 @@ export function rowToBiomassCollection(row: BiomassCollectionRowRaw): BiomassCol
     farmName: row.farm_name,
     farmFieldId: row.farm_field_id,
     fieldCode: row.field_code,
-    producerId: row.producer_id,
-    producerSiteId: row.producer_site_id ?? null,
-    producerName: row.producer_name,
+    zoneId: row.zone_id,
+    zoneSiteId: row.zone_site_id ?? null,
+    zoneName: row.zone_name,
     kontikkiId: row.kontikki_id ?? null,
     kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     tractorNumber: row.tractor_number,

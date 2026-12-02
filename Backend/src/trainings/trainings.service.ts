@@ -16,7 +16,7 @@ export interface TrainingSupervisorOption {
 }
 
 export interface TrainingLocationOption {
-  type: 'producer' | 'site';
+  type: 'zone' | 'site';
   id: string;
   label: string;
 }
@@ -29,8 +29,8 @@ export interface TrainingFormOptions {
 export interface TrainingRecord {
   id: string;
   supervisor_id: string;
-  biochar_producer_id?: string | null;
-  producer_site_id?: string | null;
+  zone_id?: string | null;
+  zone_site_id?: string | null;
   certificate_url: string;
   created_by?: string | null;
   created_at?: string;
@@ -39,11 +39,11 @@ export interface TrainingRecord {
     id: string;
     full_name?: string | null;
   } | null;
-  biochar_producer?: {
+  zone?: {
     id: string;
     name?: string | null;
   } | null;
-  producer_site?: {
+  zone_site?: {
     id: string;
     site_name?: string | null;
   } | null;
@@ -52,14 +52,14 @@ export interface TrainingRecord {
 export interface CreateTrainingPayload {
   id?: string;
   supervisor_id: string;
-  location_type: 'producer' | 'site';
+  location_type: 'zone' | 'site';
   location_id: string;
   certificate_url: string;
 }
 
 export interface UpdateTrainingPayload {
   supervisor_id?: string;
-  location_type?: 'producer' | 'site';
+  location_type?: 'zone' | 'site';
   location_id?: string;
   certificate_url?: string;
 }
@@ -67,8 +67,8 @@ export interface UpdateTrainingPayload {
 const TRAINING_SELECT = `
   id,
   supervisor_id,
-  biochar_producer_id,
-  producer_site_id,
+  zone_id,
+  zone_site_id,
   certificate_url,
   created_by,
   created_at,
@@ -77,11 +77,11 @@ const TRAINING_SELECT = `
     id,
     full_name
   ),
-  biochar_producer:biochar_producers (
+  zone:zones (
     id,
     name
   ),
-  producer_site:producer_sites (
+  zone_site:zone_sites (
     id,
     site_name
   )
@@ -95,8 +95,8 @@ export class TrainingsService {
 
   private normalizeTrainingRecord(row: Record<string, unknown>): TrainingRecord {
     const supervisor = row.supervisor;
-    const biocharProducer = row.biochar_producer;
-    const producerSite = row.producer_site;
+    const zone = row.zone;
+    const zoneSite = row.zone_site;
     const base = row as unknown as TrainingRecord;
 
     return {
@@ -104,12 +104,12 @@ export class TrainingsService {
       supervisor: Array.isArray(supervisor)
         ? ((supervisor[0] as TrainingRecord['supervisor']) ?? null)
         : ((supervisor as TrainingRecord['supervisor']) ?? null),
-      biochar_producer: Array.isArray(biocharProducer)
-        ? ((biocharProducer[0] as TrainingRecord['biochar_producer']) ?? null)
-        : ((biocharProducer as TrainingRecord['biochar_producer']) ?? null),
-      producer_site: Array.isArray(producerSite)
-        ? ((producerSite[0] as TrainingRecord['producer_site']) ?? null)
-        : ((producerSite as TrainingRecord['producer_site']) ?? null),
+      zone: Array.isArray(zone)
+        ? ((zone[0] as TrainingRecord['zone']) ?? null)
+        : ((zone as TrainingRecord['zone']) ?? null),
+      zone_site: Array.isArray(zoneSite)
+        ? ((zoneSite[0] as TrainingRecord['zone_site']) ?? null)
+        : ((zoneSite as TrainingRecord['zone_site']) ?? null),
     };
   }
 
@@ -165,27 +165,27 @@ export class TrainingsService {
   async getFormOptions(user: AuthenticatedUser): Promise<TrainingFormOptions> {
     this.assertCanView(user);
 
-    const [supervisorsResult, producersResult, sitesResult] = await Promise.all([
+    const [supervisorsResult, zonesResult, sitesResult] = await Promise.all([
       this.db
         .from('users')
         .select('id, full_name')
         .eq('role', 'supervisor')
         .order('full_name', { ascending: true }),
       this.db
-        .from('biochar_producers')
+        .from('zones')
         .select('id, name')
         .order('name', { ascending: true }),
       this.db
-        .from('producer_sites')
-        .select('id, site_name, biochar_producer_id, biochar_producers(name)')
+        .from('zone_sites')
+        .select('id, site_name, zone_id, zones(name)')
         .order('site_name', { ascending: true }),
     ]);
 
     if (supervisorsResult.error) {
       throw new BadRequestException(supervisorsResult.error.message);
     }
-    if (producersResult.error) {
-      throw new BadRequestException(producersResult.error.message);
+    if (zonesResult.error) {
+      throw new BadRequestException(zonesResult.error.message);
     }
     if (sitesResult.error) {
       throw new BadRequestException(sitesResult.error.message);
@@ -200,27 +200,27 @@ export class TrainingsService {
 
     const locations: TrainingLocationOption[] = [];
 
-    for (const producer of producersResult.data ?? []) {
+    for (const zone of zonesResult.data ?? []) {
       locations.push({
-        type: 'producer',
-        id: producer.id as string,
-        label: (producer.name as string | null)?.trim() || 'Unnamed producer',
+        type: 'zone',
+        id: zone.id as string,
+        label: (zone.name as string | null)?.trim() || 'Unnamed zone',
       });
     }
 
     for (const site of sitesResult.data ?? []) {
-      const producer = Array.isArray(site.biochar_producers)
-        ? site.biochar_producers[0]
-        : site.biochar_producers;
-      const producerName =
-        (producer?.name as string | null)?.trim() || 'Producer';
+      const zone = Array.isArray(site.zones)
+        ? site.zones[0]
+        : site.zones;
+      const zoneName =
+        (zone?.name as string | null)?.trim() || 'Zone';
       const siteName =
         (site.site_name as string | null)?.trim() || 'Unnamed site';
 
       locations.push({
         type: 'site',
         id: site.id as string,
-        label: `${siteName} (${producerName})`,
+        label: `${siteName} (${zoneName})`,
       });
     }
 
@@ -240,8 +240,8 @@ export class TrainingsService {
 
     const insertRow: Record<string, string | null> = {
       supervisor_id: payload.supervisor_id.trim(),
-      biochar_producer_id: location.biochar_producer_id,
-      producer_site_id: location.producer_site_id,
+      zone_id: location.zone_id,
+      zone_site_id: location.zone_site_id,
       certificate_url: payload.certificate_url.trim(),
       created_by: user.id,
     };
@@ -285,8 +285,8 @@ export class TrainingsService {
         payload.location_type,
         payload.location_id,
       );
-      updates.biochar_producer_id = location.biochar_producer_id;
-      updates.producer_site_id = location.producer_site_id;
+      updates.zone_id = location.zone_id;
+      updates.zone_site_id = location.zone_site_id;
     }
 
     if (payload.certificate_url !== undefined) {
@@ -329,27 +329,27 @@ export class TrainingsService {
   }
 
   private resolveLocation(
-    locationType: 'producer' | 'site',
+    locationType: 'zone' | 'site',
     locationId: string,
   ): {
-    biochar_producer_id: string | null;
-    producer_site_id: string | null;
+    zone_id: string | null;
+    zone_site_id: string | null;
   } {
     const id = locationId.trim();
     if (!id) {
       throw new BadRequestException('Training location is required.');
     }
 
-    if (locationType === 'producer') {
+    if (locationType === 'zone') {
       return {
-        biochar_producer_id: id,
-        producer_site_id: null,
+        zone_id: id,
+        zone_site_id: null,
       };
     }
 
     return {
-      biochar_producer_id: null,
-      producer_site_id: id,
+      zone_id: null,
+      zone_site_id: id,
     };
   }
 

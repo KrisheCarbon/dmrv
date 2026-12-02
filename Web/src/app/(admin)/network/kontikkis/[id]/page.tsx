@@ -13,7 +13,7 @@ import {
   normalizeKontikkiPhotoPaths,
 } from "@/lib/uploadKontikkiAssets";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "../kontikkiLib";
-import { formatProducerRegistry } from "../../biochar-producers/producerLib";
+import { formatZoneRegistry } from "../../zones/zoneLib";
 import type { KontikkiDetail } from "@/types";
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -129,9 +129,9 @@ export default function KontikkiViewPage() {
     return <p className="text-sm text-red-600">Kontikki not found.</p>;
   }
 
-  const producer = Array.isArray(data.biochar_producer)
-    ? data.biochar_producer[0]
-    : data.biochar_producer;
+  const zone = Array.isArray(data.zone)
+    ? data.zone[0]
+    : data.zone;
 
   const operators =
     data.kontikki_operators?.map((assignment) => {
@@ -227,21 +227,21 @@ export default function KontikkiViewPage() {
             )}
           </DetailRow>
 
-          <DetailRow label="Producer">
-            {producer?.id || data.biochar_producer_id ? (
+          <DetailRow label="Zone">
+            {zone?.id || data.zone_id ? (
               <Link
-                href={`/network/biochar-producers/${producer?.id ?? data.biochar_producer_id}`}
+                href={`/network/zones/${zone?.id ?? data.zone_id}`}
                 className="font-medium text-brand-dark hover:underline"
               >
-                {producer?.name ?? "View producer"}
+                {zone?.name ?? "View zone"}
               </Link>
             ) : (
               "—"
             )}
-            {producer?.registry ? (
+            {zone?.registry ? (
               <span className="mt-1 block text-xs text-neutral-500">
-                {formatProducerRegistry(producer.registry)}
-                {producer.registry === "rainbow" || producer.registry === "both"
+                {formatZoneRegistry(zone.registry)}
+                {zone.registry === "rainbow" || zone.registry === "both"
                   ? " · hardware module ID is required"
                   : ""}
               </span>

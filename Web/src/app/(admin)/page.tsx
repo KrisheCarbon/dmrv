@@ -118,10 +118,10 @@ export default async function Home() {
             {showNetworkQuickActions ? (
               <>
                 <Link
-                  href="/network/biochar-producers"
+                  href="/network/zones"
                   className="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 transition"
                 >
-                  Producers
+                  Zones
                 </Link>
                 <Link
                   href="/network/farmers"

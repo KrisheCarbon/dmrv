@@ -12,8 +12,8 @@ import {
   feedstockSearchIndex,
   formatLabStatus,
   LAB_STATUS_OPTIONS,
-  producerLabel,
-  resolveFeedstockProducer,
+  zoneLabel,
+  resolveFeedstockZone,
 } from "./feedstockLib";
 import type { FeedstockDetail, FeedstockLabStatus } from "@/types";
 import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
@@ -21,8 +21,8 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 type FeedstockListRow = {
   id: string;
   biomass_type: string;
-  producer: string;
-  producer_id: string;
+  zone: string;
+  zone_id: string;
   lab_status: string;
   lab_status_raw: FeedstockLabStatus | null;
   bulk_density: string;
@@ -53,12 +53,12 @@ export default function FeedstockPage() {
       const data = await listFeedstocks();
       setRows(
         data.map((feedstock: FeedstockDetail) => {
-          const producer = resolveFeedstockProducer(feedstock);
+          const zone = resolveFeedstockZone(feedstock);
           return {
             id: feedstock.id,
             biomass_type: feedstock.biomass_type,
-            producer: producerLabel(producer),
-            producer_id: producer?.id ?? feedstock.biochar_producer_id,
+            zone: zoneLabel(zone),
+            zone_id: zone?.id ?? feedstock.zone_id,
             lab_status: formatLabStatus(feedstock.lab_status),
             lab_status_raw: feedstock.lab_status ?? null,
             bulk_density: `${feedstock.biochar_bulk_density_kg_m3} kg/m³`,
@@ -107,7 +107,7 @@ export default function FeedstockPage() {
             Feedstock
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Manage biomass feedstock sources, lab results, and producer supply
+            Manage biomass feedstock sources, lab results, and zone supply
             chains.
           </p>
         </div>
@@ -134,7 +134,7 @@ export default function FeedstockPage() {
         onAddSearchFilter={addSearchFilter}
         onRemoveSearchFilter={removeSearchFilter}
         onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search biomass, producer, lab notes, preparation instructions…"
+        searchPlaceholder="Search biomass, zone, lab notes, preparation instructions…"
         filteredCount={filteredRows.length}
         totalCount={rows.length}
         filters={[
@@ -161,7 +161,7 @@ export default function FeedstockPage() {
         }
         columns={[
           { key: "biomass_type", label: "Biomass type" },
-          { key: "producer", label: "Producer" },
+          { key: "zone", label: "Zone" },
           { key: "bulk_density", label: "Bulk density" },
           { key: "carbon_content", label: "Carbon content" },
           { key: "lab_status", label: "Lab status" },

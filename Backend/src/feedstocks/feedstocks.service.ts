@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { DatabaseClient } from '@krishecarbon/shared';
-import { canManageProducers, isDmrvViewer } from '@krishecarbon/shared';
+import { canManageZones, isDmrvViewer } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
@@ -23,7 +23,7 @@ export type MethaneCompensationStrategy =
 export interface FeedstockRecord {
   id: string;
   biomass_type: string;
-  biochar_producer_id: string;
+  zone_id: string;
   biochar_bulk_density_kg_m3: number;
   carbon_content_percent: number;
   hc_ratio: number;
@@ -40,23 +40,23 @@ export interface FeedstockRecord {
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-  biochar_producer?:
+  zone?:
     | {
         id: string;
         name?: string;
-        producer_code?: string | null;
+        zone_code?: string | null;
       }
     | {
         id: string;
         name?: string;
-        producer_code?: string | null;
+        zone_code?: string | null;
       }[]
     | null;
 }
 
 export interface CreateFeedstockPayload {
   biomass_type: string;
-  biochar_producer_id: string;
+  zone_id: string;
   biochar_bulk_density_kg_m3: number;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
@@ -76,7 +76,7 @@ export interface UpdateFeedstockPayload extends Partial<CreateFeedstockPayload> 
 const FEEDSTOCK_LIST_SELECT = `
   id,
   biomass_type,
-  biochar_producer_id,
+  zone_id,
   biochar_bulk_density_kg_m3,
   carbon_content_percent,
   hc_ratio,
@@ -84,20 +84,20 @@ const FEEDSTOCK_LIST_SELECT = `
   lab_submission_date,
   lab_analysis_date,
   methane_compensation_strategy,
-  biochar_producer:biochar_producers (
+  zone:zones (
     id,
     name,
-    producer_code,
+    zone_code,
     registry
   )
 `;
 
 const FEEDSTOCK_DETAIL_SELECT = `
   *,
-  biochar_producer:biochar_producers (
+  zone:zones (
     id,
     name,
-    producer_code,
+    zone_code,
     registry
   )
 `;
@@ -109,13 +109,13 @@ export class FeedstocksService {
   ) {}
 
   private assertCanView(user: AuthenticatedUser): void {
-    if (!canManageProducers(user.role) && !isDmrvViewer(user.role)) {
+    if (!canManageZones(user.role) && !isDmrvViewer(user.role)) {
       throw new ForbiddenException('Not allowed to view feedstock records');
     }
   }
 
   private assertCanManage(user: AuthenticatedUser): void {
-    if (!canManageProducers(user.role)) {
+    if (!canManageZones(user.role)) {
       throw new ForbiddenException('Not allowed to manage feedstock records');
     }
   }
@@ -162,7 +162,7 @@ export class FeedstocksService {
     payload: CreateFeedstockPayload,
   ): Promise<FeedstockRecord> {
     this.assertCanManage(user);
-    const registry = await this.registryFor(payload.biochar_producer_id);
+    const registry = await this.registryFor(payload.zone_id);
     this.validatePayload(payload, false, registry);
 
     const { data, error } = await this.db
@@ -191,7 +191,7 @@ export class FeedstocksService {
     const existing = await this.findById(user, id);
 
     if (Object.keys(payload).length > 0) {
-      const registry = await this.registryFor(existing.biochar_producer_id);
+      const registry = await this.registryFor(existing.zone_id);
       this.validatePayload(payload, true, registry);
       if (registry !== 'rainbow') this.assertLabReportPresent(existing, payload);
     }
@@ -230,12 +230,12 @@ export class FeedstocksService {
     }
   }
 
-  private async registryFor(producerId?: string | null): Promise<string | null> {
-    if (!producerId) return null;
+  private async registryFor(zoneId?: string | null): Promise<string | null> {
+    if (!zoneId) return null;
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('registry')
-      .eq('id', producerId)
+      .eq('id', zoneId)
       .maybeSingle();
     if (error) throw new BadRequestException(error.message);
     return (data?.registry as string | undefined) ?? null;
@@ -253,9 +253,9 @@ export class FeedstocksService {
       }
     }
 
-    if (!partial || payload.biochar_producer_id !== undefined) {
-      if (!payload.biochar_producer_id) {
-        throw new BadRequestException('Producer is required.');
+    if (!partial || payload.zone_id !== undefined) {
+      if (!payload.zone_id) {
+        throw new BadRequestException('Zone is required.');
       }
     }
 

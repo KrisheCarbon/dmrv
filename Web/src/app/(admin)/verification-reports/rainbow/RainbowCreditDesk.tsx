@@ -21,7 +21,7 @@ export interface RainbowCreditInputs {
   feedstocks: {
     id: string;
     biomass_type: string;
-    biochar_producer?: { name?: string } | { name?: string }[] | null;
+    zone?: { name?: string } | { name?: string }[] | null;
   }[];
   batches: {
     id: string;
@@ -44,17 +44,17 @@ export interface RainbowCreditInputs {
   soilTemps: Record<string, unknown>[];
 }
 
-function producerName(
+function zoneName(
   row: RainbowCreditInputs["feedstocks"][number],
 ): string {
-  const value = row.biochar_producer;
+  const value = row.zone;
   const one = Array.isArray(value) ? value[0] : value;
   return one?.name ? ` · ${one.name}` : "";
 }
 
 function feedstockLabel(inputs: RainbowCreditInputs, id: unknown): string {
   const row = inputs.feedstocks.find((item) => item.id === id);
-  return row ? `${row.biomass_type}${producerName(row)}` : String(id ?? "—");
+  return row ? `${row.biomass_type}${zoneName(row)}` : String(id ?? "—");
 }
 
 function textOf(row: Record<string, unknown>, key: string): string {
@@ -512,7 +512,7 @@ function FeedstockSelect({ inputs }: { inputs: RainbowCreditInputs }) {
         {inputs.feedstocks.map((row) => (
           <option key={row.id} value={row.id}>
             {row.biomass_type}
-            {producerName(row)}
+            {zoneName(row)}
           </option>
         ))}
       </select>

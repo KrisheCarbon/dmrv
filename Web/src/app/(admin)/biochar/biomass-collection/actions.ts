@@ -6,7 +6,7 @@ import type { BiomassCollectionRecord } from "@krishecarbon/shared";
 export type BiomassDropSiteOption = {
   id: string;
   site_name: string;
-  producer_name: string | null;
+  zone_name: string | null;
 };
 
 export async function listBiomassCollections() {

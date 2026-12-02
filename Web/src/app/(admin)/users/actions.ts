@@ -241,23 +241,23 @@ export interface RoleChangeNamedItem {
 export interface RoleChangeKontikkiItem {
   id: string;
   code: string;
-  producerId: string | null;
-  producerName: string;
+  zoneId: string | null;
+  zoneName: string;
 }
 
 export interface RoleChangeImpact {
   currentRole: string;
   operatorKontikkis: RoleChangeKontikkiItem[];
-  supervisedProducers: RoleChangeNamedItem[];
+  supervisedZones: RoleChangeNamedItem[];
   pendingSoilSamples: number;
   hasBankAccount: boolean;
-  producers: RoleChangeNamedItem[];
+  zones: RoleChangeNamedItem[];
   otherSupervisors: RoleChangeNamedItem[];
 }
 
 export interface RoleChangePlan {
   keepOperatorAssignments: boolean;
-  producerIds: string[];
+  zoneIds: string[];
   reassignSoilSamplesTo: string | null;
 }
 
@@ -265,7 +265,7 @@ function asName(
   value: { name?: string } | { name?: string }[] | null | undefined,
 ): string {
   const row = Array.isArray(value) ? value[0] : value;
-  return row?.name?.trim() || "Unnamed producer";
+  return row?.name?.trim() || "Unnamed zone";
 }
 
 async function getUserRoleChangeImpactOrThrow(
@@ -287,7 +287,7 @@ async function getUserRoleChangeImpactOrThrow(
     supervisorLinks,
     soilCount,
     bankAccount,
-    producers,
+    zones,
     supervisors,
   ] = await Promise.all([
     (await rows())
@@ -295,8 +295,8 @@ async function getUserRoleChangeImpactOrThrow(
       .select("kontikki_id")
       .eq("operator_id", id),
     (await rows())
-      .from("biochar_producer_supervisors")
-      .select("biochar_producer_id")
+      .from("zone_supervisors")
+      .select("zone_id")
       .eq("supervisor_id", id),
     (await rows())
       .from("soil_tests")
@@ -309,7 +309,7 @@ async function getUserRoleChangeImpactOrThrow(
       .eq("user_id", id)
       .maybeSingle(),
     (await rows())
-      .from("biochar_producers")
+      .from("zones")
       .select("id, name")
       .order("name"),
     (await rows())
@@ -324,7 +324,7 @@ async function getUserRoleChangeImpactOrThrow(
   if (supervisorLinks.error) throw new Error(supervisorLinks.error.message);
   if (soilCount.error) throw new Error(soilCount.error.message);
   if (bankAccount.error) throw new Error(bankAccount.error.message);
-  if (producers.error) throw new Error(producers.error.message);
+  if (zones.error) throw new Error(zones.error.message);
   if (supervisors.error) throw new Error(supervisors.error.message);
 
   const kontikkiIds = (operatorLinks.data ?? []).map(
@@ -336,7 +336,7 @@ async function getUserRoleChangeImpactOrThrow(
     const { data: kontikkis, error: kontikkiError } = await (await rows())
       .from("kontikkis")
       .select(
-        "id, kontikki_code, biochar_producer_id, biochar_producer:biochar_producers ( id, name )",
+        "id, kontikki_code, zone_id, zone:zones ( id, name )",
       )
       .in("id", kontikkiIds)
       .order("kontikki_code");
@@ -344,36 +344,36 @@ async function getUserRoleChangeImpactOrThrow(
     if (kontikkiError) throw new Error(kontikkiError.message);
 
     operatorKontikkis = (kontikkis ?? []).map((row) => {
-      const producer = Array.isArray(row.biochar_producer)
-        ? row.biochar_producer[0]
-        : row.biochar_producer;
+      const zone = Array.isArray(row.zone)
+        ? row.zone[0]
+        : row.zone;
       return {
         id: row.id,
         code: row.kontikki_code,
-        producerId: (row.biochar_producer_id as string | null) ?? producer?.id ?? null,
-        producerName: asName(producer),
+        zoneId: (row.zone_id as string | null) ?? zone?.id ?? null,
+        zoneName: asName(zone),
       };
     });
   }
 
-  const producerNameById = new Map(
-    (producers.data ?? []).map((row) => [row.id as string, asName(row)]),
+  const zoneNameById = new Map(
+    (zones.data ?? []).map((row) => [row.id as string, asName(row)]),
   );
-  const supervisedProducers = (supervisorLinks.data ?? []).map((row) => {
-    const producerId = row.biochar_producer_id as string;
+  const supervisedZones = (supervisorLinks.data ?? []).map((row) => {
+    const zoneId = row.zone_id as string;
     return {
-      id: producerId,
-      name: producerNameById.get(producerId) ?? "Unnamed producer",
+      id: zoneId,
+      name: zoneNameById.get(zoneId) ?? "Unnamed zone",
     };
   });
 
   return {
     currentRole: target.role,
     operatorKontikkis,
-    supervisedProducers,
+    supervisedZones,
     pendingSoilSamples: soilCount.count ?? 0,
     hasBankAccount: Boolean(bankAccount.data),
-    producers: (producers.data ?? []).map((row) => ({
+    zones: (zones.data ?? []).map((row) => ({
       id: row.id as string,
       name: asName(row),
     })),
@@ -393,26 +393,26 @@ async function applyRoleChangePlan(
   if (!isClimapreneurSupervisorSwap(fromRole, toRole)) return;
 
   const keepOperators = plan?.keepOperatorAssignments ?? true;
-  const producerIds = [...new Set(plan?.producerIds ?? [])].filter(Boolean);
+  const zoneIds = [...new Set(plan?.zoneIds ?? [])].filter(Boolean);
 
   if (toRole === "supervisor") {
-    if (producerIds.length === 0) {
+    if (zoneIds.length === 0) {
       throw new Error(
-        "Assign at least one producer. Supervisors belong to a producer site.",
+        "Assign at least one zone. Supervisors belong to a zone site.",
       );
     }
 
     const { error: deleteError } = await (await rows())
-      .from("biochar_producer_supervisors")
+      .from("zone_supervisors")
       .delete()
       .eq("supervisor_id", userId);
     if (deleteError) throw new Error(deleteError.message);
 
     const { error: insertError } = await (await rows())
-      .from("biochar_producer_supervisors")
+      .from("zone_supervisors")
       .insert(
-        producerIds.map((biochar_producer_id) => ({
-          biochar_producer_id,
+        zoneIds.map((zone_id) => ({
+          zone_id,
           supervisor_id: userId,
         })),
       );
@@ -442,7 +442,7 @@ async function applyRoleChangePlan(
     }
 
     const { error: unlinkError } = await (await rows())
-      .from("biochar_producer_supervisors")
+      .from("zone_supervisors")
       .delete()
       .eq("supervisor_id", userId);
     if (unlinkError) throw new Error(unlinkError.message);

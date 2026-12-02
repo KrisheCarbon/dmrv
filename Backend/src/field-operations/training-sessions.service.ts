@@ -28,14 +28,14 @@ export interface TrainingSessionRecord {
   longitude: number;
   location_label: string | null;
   created_at: string;
-  producers: { id: string; name: string }[];
+  zones: { id: string; name: string }[];
   files: StoredFileRecord[];
 }
 
 interface CreateTrainingSessionBody {
   held_at?: unknown;
   trainer_name?: unknown;
-  producer_ids?: unknown;
+  zone_ids?: unknown;
   latitude?: unknown;
   longitude?: unknown;
   location_label?: unknown;
@@ -55,7 +55,7 @@ export class TrainingSessionsService {
       .from('training_sessions')
       .select(
         `id, held_at, trainer_name, latitude, longitude, location_label, created_at,
-         training_session_producers(producer_id, biochar_producers(id, name)),
+         training_session_zones(zone_id, zones(id, name)),
          training_session_files(id, kind, bucket, path, file_name, content_type)`,
       )
       .order('held_at', { ascending: false });
@@ -68,16 +68,16 @@ export class TrainingSessionsService {
 
   async options(user: AuthenticatedUser) {
     this.assertView(user);
-    return { producers: await this.producers() };
+    return { zones: await this.zones() };
   }
 
   async create(user: AuthenticatedUser, body: CreateTrainingSessionBody) {
     this.assertManage(user);
     const heldAt = parseHeldAt(body.held_at);
     const trainerName = requiredName(body.trainer_name, 'Enter the trainer’s name.');
-    const producerIds = uniqueIds(body.producer_ids);
-    if (producerIds.length === 0) {
-      throw new BadRequestException('Select at least one producer.');
+    const zoneIds = uniqueIds(body.zone_ids);
+    if (zoneIds.length === 0) {
+      throw new BadRequestException('Select at least one zone.');
     }
     const point = parsePoint(body.latitude, body.longitude);
     const locationLabel = optionalLabel(body.location_label);
@@ -93,7 +93,7 @@ export class TrainingSessionsService {
       },
       required: ['attendance', 'photo'],
     });
-    await this.assertProducersExist(producerIds);
+    await this.assertZonesExist(zoneIds);
 
     const { data, error } = await this.db
       .from('training_sessions')
@@ -112,8 +112,8 @@ export class TrainingSessionsService {
     }
     const id = data.id as string;
 
-    const { error: linkError } = await this.db.from('training_session_producers').insert(
-      producerIds.map((producerId) => ({ training_id: id, producer_id: producerId })),
+    const { error: linkError } = await this.db.from('training_session_zones').insert(
+      zoneIds.map((zoneId) => ({ training_id: id, zone_id: zoneId })),
     );
     if (linkError) {
       await this.db.from('training_sessions').delete().eq('id', id);
@@ -142,12 +142,12 @@ export class TrainingSessionsService {
   }
 
   private async shape(row: Record<string, unknown>): Promise<TrainingSessionRecord> {
-    const links = asArray(row.training_session_producers);
-    const producers = links
+    const links = asArray(row.training_session_zones);
+    const zones = links
       .map((link) => {
-        const producer = first(link.biochar_producers);
-        const id = (producer?.id as string) || (link.producer_id as string);
-        const name = ((producer?.name as string) || '').trim() || 'Producer';
+        const zone = first(link.zones);
+        const id = (zone?.id as string) || (link.zone_id as string);
+        const name = ((zone?.name as string) || '').trim() || 'Zone';
         return id ? { id, name } : null;
       })
       .filter((item): item is { id: string; name: string } => Boolean(item));
@@ -170,7 +170,7 @@ export class TrainingSessionsService {
       longitude: Number(row.longitude),
       location_label: (row.location_label as string | null) ?? null,
       created_at: String(row.created_at),
-      producers,
+      zones,
       files,
     };
   }
@@ -184,23 +184,23 @@ export class TrainingSessionsService {
     );
   }
 
-  private async producers() {
+  private async zones() {
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('id, name')
       .order('name', { ascending: true });
     if (error) throw new BadRequestException(error.message);
     return (data ?? []).map((row) => ({
       id: row.id as string,
-      name: ((row.name as string | null) ?? '').trim() || 'Producer',
+      name: ((row.name as string | null) ?? '').trim() || 'Zone',
     }));
   }
 
-  private async assertProducersExist(ids: string[]) {
-    const { data, error } = await this.db.from('biochar_producers').select('id').in('id', ids);
+  private async assertZonesExist(ids: string[]) {
+    const { data, error } = await this.db.from('zones').select('id').in('id', ids);
     if (error) throw new BadRequestException(error.message);
     if ((data ?? []).length !== ids.length) {
-      throw new BadRequestException('One of the selected producers was not found.');
+      throw new BadRequestException('One of the selected zones was not found.');
     }
   }
 

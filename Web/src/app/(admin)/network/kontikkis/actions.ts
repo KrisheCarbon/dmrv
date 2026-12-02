@@ -6,7 +6,7 @@ import type { KontikkiDetail } from "@/types";
 export interface KontikkiSavePayload {
   kontikki_code: string;
   module_id?: string | null;
-  biochar_producer_id: string;
+  zone_id: string;
   status: "active" | "inactive";
   use_model: "hub" | "mobile";
   top_diameter_cm: number;
@@ -21,9 +21,9 @@ export interface KontikkiSavePayload {
 
 export type KontikkiUpdatePayload = Partial<KontikkiSavePayload>;
 
-export async function listKontikkis(biocharProducerId?: string) {
-  const query = biocharProducerId
-    ? `?biochar_producer_id=${encodeURIComponent(biocharProducerId)}`
+export async function listKontikkis(zoneId?: string) {
+  const query = zoneId
+    ? `?zone_id=${encodeURIComponent(zoneId)}`
     : "";
   return backendFetch<KontikkiDetail[]>(`/kontikkis${query}`);
 }

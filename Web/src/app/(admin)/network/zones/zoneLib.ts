@@ -4,13 +4,13 @@ import {
 } from "@krishecarbon/shared";
 import type {
   AffiliationFields,
-  BiocharProducerClass,
-  BiocharProducerStatus,
+  ZoneClass,
+  ZoneStatus,
   LocationValue,
-  ProducerRegistry,
-  ProducerSite,
-  ProducerSiteDraft,
-  ProducerSiteModel,
+  ZoneRegistry,
+  ZoneSite,
+  ZoneSiteDraft,
+  ZoneSiteModel,
 } from "@/types";
 
 // --- Affiliation ---
@@ -88,7 +88,7 @@ export function resolveSiteAffiliation(site: {
   return orgName?.trim() || "—";
 }
 
-export function producerRequiresSites(operationModel?: string | null): boolean {
+export function zoneRequiresSites(operationModel?: string | null): boolean {
   return operationModel === "hub" || operationModel === "both";
 }
 
@@ -103,7 +103,7 @@ export function affiliationToDb(fields: AffiliationFields) {
   };
 }
 
-export function affiliationFromProducer(row: {
+export function affiliationFromZone(row: {
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -117,7 +117,7 @@ export function affiliationFromProducer(row: {
 
 // --- Sites ---
 
-export function createEmptySiteDraft(): ProducerSiteDraft {
+export function createEmptySiteDraft(): ZoneSiteDraft {
   return {
     clientId: crypto.randomUUID(),
     site_name: "",
@@ -130,7 +130,7 @@ export function createEmptySiteDraft(): ProducerSiteDraft {
   };
 }
 
-export function siteToDraft(site: ProducerSite): ProducerSiteDraft {
+export function siteToDraft(site: ZoneSite): ZoneSiteDraft {
   return {
     clientId: site.id,
     id: site.id,
@@ -154,7 +154,7 @@ export function isLocationComplete(
   return Boolean(location?.lat && location?.lng);
 }
 
-export function isSiteComplete(site: ProducerSiteDraft): boolean {
+export function isSiteComplete(site: ZoneSiteDraft): boolean {
   return (
     Boolean(site.site_name.trim()) &&
     site.boundaryPoints.length >= 3 &&
@@ -166,18 +166,18 @@ export function isSiteComplete(site: ProducerSiteDraft): boolean {
   );
 }
 
-export function validateProducerCore(input: {
+export function validateZoneCore(input: {
   name: string;
   contactName: string;
   email: string;
   mobileNumber: string;
   productionStartedOn: string;
-  producerLocation: LocationValue | null;
+  zoneLocation: LocationValue | null;
   affiliation: AffiliationFields;
-  operationModel: ProducerSiteModel | "";
-  registry: ProducerRegistry | "";
+  operationModel: ZoneSiteModel | "";
+  registry: ZoneRegistry | "";
 }): string | null {
-  if (!input.name.trim()) return "Producer name is required.";
+  if (!input.name.trim()) return "Zone name is required.";
   if (!input.contactName.trim()) return "Contact name is required.";
   if (!input.email.trim()) return "Email is required.";
   if (!input.mobileNumber.trim()) return "Mobile number is required.";
@@ -188,8 +188,8 @@ export function validateProducerCore(input: {
   ) {
     return "Production start date is required for Rainbow.";
   }
-  if (!isLocationComplete(input.producerLocation)) {
-    return "Producer location is required.";
+  if (!isLocationComplete(input.zoneLocation)) {
+    return "Zone location is required.";
   }
   if (!isAffiliationComplete(input.affiliation)) {
     return "Affiliation is required.";
@@ -200,8 +200,8 @@ export function validateProducerCore(input: {
   return null;
 }
 
-export function validateProducerSites(
-  sites: ProducerSiteDraft[],
+export function validateZoneSites(
+  sites: ZoneSiteDraft[],
 ): string | null {
   if (sites.length === 0) return "Add at least one project site.";
   const incomplete = sites.find((site) => !isSiteComplete(site));
@@ -213,14 +213,14 @@ export function validateProducerSites(
 
 // --- Display formatters ---
 
-export function formatProducerClass(value?: string) {
+export function formatZoneClass(value?: string) {
   if (value === "artisan_pro") return "Artisan Pro";
   if (value === "csink") return "CSink";
   if (value === "not_registered") return "Not Registered";
   return value ?? "—";
 }
 
-export function formatProducerRegistry(value?: string | null) {
+export function formatZoneRegistry(value?: string | null) {
   if (value === "csi") return "CSI";
   if (value === "rainbow") return "Rainbow";
   if (value === "both") return "CSI + Rainbow";
@@ -310,7 +310,7 @@ export function extractClusterIds(
 
 // --- API payload ---
 
-export interface ProducerSitePayload {
+export interface ZoneSitePayload {
   id?: string;
   site_name: string;
   site_location: LocationValue;
@@ -323,18 +323,18 @@ export interface ProducerSitePayload {
   is_from_krishe?: boolean;
 }
 
-export interface ProducerSavePayload {
-  registry_producer_id?: string | null;
-  registry: ProducerRegistry;
+export interface ZoneSavePayload {
+  registry_zone_id?: string | null;
+  registry: ZoneRegistry;
   name: string;
-  producer_class: string;
-  status: BiocharProducerStatus;
-  producer_location: LocationValue;
+  zone_class: string;
+  status: ZoneStatus;
+  zone_location: LocationValue;
   contact_name?: string | null;
   email?: string | null;
   mobile_number?: string | null;
   production_started_on?: string | null;
-  operation_model: ProducerSiteModel;
+  operation_model: ZoneSiteModel;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -342,12 +342,12 @@ export interface ProducerSavePayload {
   training_cert_url?: string | null;
   other_document_url?: string | null;
   other_document_urls?: string[] | null;
-  sites?: ProducerSitePayload[];
+  sites?: ZoneSitePayload[];
   supervisor_ids?: string[];
   cluster_ids?: string[];
 }
 
-function siteDraftToPayload(site: ProducerSiteDraft): ProducerSitePayload {
+function siteDraftToPayload(site: ZoneSiteDraft): ZoneSitePayload {
   return {
     ...(site.id ? { id: site.id } : {}),
     site_name: site.site_name.trim(),
@@ -367,34 +367,34 @@ function siteDraftToPayload(site: ProducerSiteDraft): ProducerSitePayload {
   };
 }
 
-export function buildProducerSavePayload(input: {
-  registryProducerId: string;
-  registry: ProducerRegistry;
+export function buildZoneSavePayload(input: {
+  registryZoneId: string;
+  registry: ZoneRegistry;
   name: string;
-  producerClass: BiocharProducerClass;
-  status: BiocharProducerStatus;
-  producerLocation: LocationValue;
+  zoneClass: ZoneClass;
+  status: ZoneStatus;
+  zoneLocation: LocationValue;
   contactName: string;
   email: string;
   mobileNumber: string;
   productionStartedOn: string;
   affiliation: AffiliationFields;
-  operationModel: ProducerSiteModel;
-  confirmedSites: ProducerSiteDraft[];
+  operationModel: ZoneSiteModel;
+  confirmedSites: ZoneSiteDraft[];
   supervisorIds: string[];
   clusterIds: string[];
   contractUrl?: string | null;
   trainingCertUrl?: string | null;
   otherDocumentUrl?: string | null;
   otherDocumentUrls?: string[] | null;
-}): ProducerSavePayload {
-  const payload: ProducerSavePayload = {
-    registry_producer_id: input.registryProducerId.trim() || null,
+}): ZoneSavePayload {
+  const payload: ZoneSavePayload = {
+    registry_zone_id: input.registryZoneId.trim() || null,
     registry: input.registry,
     name: input.name.trim(),
-    producer_class: input.producerClass,
+    zone_class: input.zoneClass,
     status: input.status,
-    producer_location: input.producerLocation,
+    zone_location: input.zoneLocation,
     contact_name: input.contactName.trim(),
     email: input.email.trim(),
     mobile_number: input.mobileNumber.trim(),
@@ -422,15 +422,15 @@ export function buildProducerSavePayload(input: {
   return payload;
 }
 
-export function normalizeOtherDocumentPaths(producer: {
+export function normalizeOtherDocumentPaths(zone: {
   other_document_urls?: string[] | null;
   other_document_url?: string | null;
 }): string[] {
-  if (producer.other_document_urls?.length) {
-    return producer.other_document_urls.filter(Boolean);
+  if (zone.other_document_urls?.length) {
+    return zone.other_document_urls.filter(Boolean);
   }
-  if (producer.other_document_url) {
-    return [producer.other_document_url];
+  if (zone.other_document_url) {
+    return [zone.other_document_url];
   }
   return [];
 }

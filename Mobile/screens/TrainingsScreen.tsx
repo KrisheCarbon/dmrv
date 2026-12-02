@@ -30,7 +30,7 @@ import {
   pickVideos,
   trainingOptions,
   uploadPicked,
-  type OpsProducer,
+  type OpsZone,
   type PickedFile,
   type TrainingSession,
 } from "../services/fieldOperations";
@@ -87,7 +87,7 @@ export default function TrainingsScreen({ navigation }) {
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <ScreenHeader title="Trainings" />
-        <Text style={styles.caption}>Sessions for producers</Text>
+        <Text style={styles.caption}>Sessions for zones</Text>
         {mode === "form" ? (
           <TrainingForm
             onCancel={() => setMode("list")}
@@ -109,7 +109,7 @@ export default function TrainingsScreen({ navigation }) {
                 <Pressable key={row.id} style={styles.card} onPress={() => setOpenId(open ? null : row.id)}>
                   <Text style={styles.cardTitle}>{row.trainer_name}</Text>
                   <Text style={styles.caption}>
-                    {formatWhen(row.held_at)} · {row.producers.map((producer) => producer.name).join(", ")}
+                    {formatWhen(row.held_at)} · {row.zones.map((zone) => zone.name).join(", ")}
                   </Text>
                   {open ? <FileList files={row.files} place={row.location_label} lat={row.latitude} lng={row.longitude} /> : null}
                 </Pressable>
@@ -124,10 +124,10 @@ export default function TrainingsScreen({ navigation }) {
 }
 
 function TrainingForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
-  const [producers, setProducers] = useState<OpsProducer[]>([]);
+  const [zones, setZones] = useState<OpsZone[]>([]);
   const [heldAt, setHeldAt] = useState(new Date());
   const [trainer, setTrainer] = useState("");
-  const [producerIds, setProducerIds] = useState<string[]>([]);
+  const [zoneIds, setZoneIds] = useState<string[]>([]);
   const [place, setPlace] = useState<{ latitude: number; longitude: number; address: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [attendance, setAttendance] = useState<PickedFile[]>([]);
@@ -140,8 +140,8 @@ function TrainingForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
   useFocusEffect(
     useCallback(() => {
       void trainingOptions()
-        .then((options) => setProducers(options.producers))
-        .catch((err) => setError(err instanceof Error ? err.message : "Could not load producers."));
+        .then((options) => setZones(options.zones))
+        .catch((err) => setError(err instanceof Error ? err.message : "Could not load zones."));
     }, []),
   );
 
@@ -160,7 +160,7 @@ function TrainingForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
   async function save() {
     setError("");
     if (!trainer.trim()) return setError("Enter the trainer’s name.");
-    if (producerIds.length === 0) return setError("Select at least one producer.");
+    if (zoneIds.length === 0) return setError("Select at least one zone.");
     if (!place) return setError("Choose the location on the map.");
     if (attendance.length === 0) return setError("Upload at least one attendance sheet.");
     if (photos.length === 0) return setError("Upload at least one photo.");
@@ -175,7 +175,7 @@ function TrainingForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
       await createTrainingSession({
         held_at: heldAt.toISOString(),
         trainer_name: trainer.trim(),
-        producer_ids: producerIds,
+        zone_ids: zoneIds,
         latitude: place.latitude,
         longitude: place.longitude,
         location_label: place.address || null,
@@ -194,11 +194,11 @@ function TrainingForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
       <FormDateTimeField label="Date and time" value={heldAt} onChange={setHeldAt} />
       <FormInput label="Trainer name" value={trainer} onChangeText={setTrainer} />
       <FormMultiSelectDropdown
-        label="Producers"
-        placeholder="Select producers"
-        values={producerIds}
-        options={producers.map((producer) => ({ value: producer.id, label: producer.name }))}
-        onChange={setProducerIds}
+        label="Zones"
+        placeholder="Select zones"
+        values={zoneIds}
+        options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
+        onChange={setZoneIds}
       />
       <Pressable style={styles.attach} onPress={() => setMapOpen(true)}>
         <Text style={styles.attachText}>{place ? place.address || "Location chosen" : "Choose location on the map"}</Text>

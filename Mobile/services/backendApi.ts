@@ -309,10 +309,10 @@ export interface NetworkPerson {
   phone?: string | null;
 }
 
-export interface NetworkProducer {
+export interface NetworkZone {
   id: string;
   name: string;
-  producer_code?: string | null;
+  zone_code?: string | null;
   status?: string | null;
   contact_name?: string | null;
   mobile_number?: string | null;
@@ -322,8 +322,8 @@ export interface NetworkProducer {
 export interface NetworkSite {
   id: string;
   site_name: string;
-  biochar_producer_id: string;
-  producer_name: string | null;
+  zone_id: string;
+  zone_name: string | null;
 }
 
 export interface NetworkKontikki {
@@ -332,9 +332,9 @@ export interface NetworkKontikki {
   module_id?: string | null;
   status: string;
   capacity?: number | null;
-  biochar_producer_id?: string | null;
+  zone_id?: string | null;
   use_model?: "hub" | "mobile" | null;
-  producer?: NetworkProducer | null;
+  zone?: NetworkZone | null;
   operators?: NetworkPerson[];
 }
 
@@ -342,8 +342,8 @@ export interface NetworkFeedstock {
   id: string;
   biomass_type: string;
   lab_status: string;
-  biochar_producer_id: string;
-  producer?: NetworkProducer | null;
+  zone_id: string;
+  zone?: NetworkZone | null;
 }
 
 export interface NetworkFarm {
@@ -357,7 +357,7 @@ export interface NetworkFarm {
 
 export interface MobileNetworkOverview {
   role: string;
-  producers: NetworkProducer[];
+  zones: NetworkZone[];
   sites?: NetworkSite[];
   kontikkis: NetworkKontikki[];
   supervisors: NetworkPerson[];

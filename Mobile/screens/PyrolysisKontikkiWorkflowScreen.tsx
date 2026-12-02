@@ -533,8 +533,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     () =>
       feedstockOptions.map((item) => ({
         value: item.id,
-        label: item.producer?.name
-          ? `${item.biomass_type} (${item.producer.name})`
+        label: item.zone?.name
+          ? `${item.biomass_type} (${item.zone.name})`
           : item.biomass_type,
       })),
     [feedstockOptions],

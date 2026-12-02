@@ -41,7 +41,7 @@ export default function EditUserModal({
   const [impact, setImpact] = useState<RoleChangeImpact | null>(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [keepOperators, setKeepOperators] = useState(true);
-  const [producerIds, setProducerIds] = useState<string[]>([]);
+  const [zoneIds, setZoneIds] = useState<string[]>([]);
   const [reassignTo, setReassignTo] = useState("");
 
   const [form, setForm] = useState<UserFormData>({
@@ -79,13 +79,13 @@ export default function EditUserModal({
         setReassignTo("");
         const inferred = [
           ...new Set([
-            ...result.supervisedProducers.map((row) => row.id),
+            ...result.supervisedZones.map((row) => row.id),
             ...result.operatorKontikkis
-              .map((row) => row.producerId)
+              .map((row) => row.zoneId)
               .filter((id): id is string => Boolean(id)),
           ]),
         ];
-        setProducerIds(inferred);
+        setZoneIds(inferred);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -109,16 +109,16 @@ export default function EditUserModal({
     if (!impact?.operatorKontikkis.length) return "None";
     return impact.operatorKontikkis
       .map((row) =>
-        row.producerName ? `${row.code} (${row.producerName})` : row.code,
+        row.zoneName ? `${row.code} (${row.zoneName})` : row.code,
       )
       .join(", ");
   }, [impact]);
 
-  function toggleProducer(producerId: string) {
-    setProducerIds((current) =>
-      current.includes(producerId)
-        ? current.filter((id) => id !== producerId)
-        : [...current, producerId],
+  function toggleZone(zoneId: string) {
+    setZoneIds((current) =>
+      current.includes(zoneId)
+        ? current.filter((id) => id !== zoneId)
+        : [...current, zoneId],
     );
   }
 
@@ -142,8 +142,8 @@ export default function EditUserModal({
       return;
     }
 
-    if (promoting && producerIds.length === 0) {
-      setError("Assign at least one producer. Supervisors belong to a producer site.");
+    if (promoting && zoneIds.length === 0) {
+      setError("Assign at least one zone. Supervisors belong to a zone site.");
       return;
     }
 
@@ -166,7 +166,7 @@ export default function EditUserModal({
         roleSwap
           ? {
               keepOperatorAssignments: keepOperators,
-              producerIds,
+              zoneIds,
               reassignSoilSamplesTo: reassignTo || null,
             }
           : undefined,
@@ -287,7 +287,7 @@ export default function EditUserModal({
                   </p>
                   <p className="mt-1 text-sm text-amber-900">
                     {promoting
-                      ? "Supervisors belong to a producer site, can use the web portal, and can operate any kontikki at that site. A label-only change is not enough."
+                      ? "Supervisors belong to a zone site, can use the web portal, and can operate any kontikki at that site. A label-only change is not enough."
                       : "Climapreneurs use the mobile app and operate the kontikkis they are assigned to. They cannot stay as a site supervisor."}
                   </p>
                 </div>
@@ -302,10 +302,10 @@ export default function EditUserModal({
                       Currently operates: {operatorSummary}
                     </p>
 
-                    {impact.supervisedProducers.length > 0 ? (
+                    {impact.supervisedZones.length > 0 ? (
                       <p className="text-sm text-neutral-800">
                         Currently supervises:{" "}
-                        {impact.supervisedProducers
+                        {impact.supervisedZones
                           .map((row) => row.name)
                           .join(", ")}
                       </p>
@@ -321,7 +321,7 @@ export default function EditUserModal({
                       <span>
                         Keep them as operator of the assigned kontikkis
                         {promoting
-                          ? ". Supervisors at a producer site can also operate any kontikki there."
+                          ? ". Supervisors at a zone site can also operate any kontikki there."
                           : "."}
                       </span>
                     </label>
@@ -331,24 +331,24 @@ export default function EditUserModal({
                         <p className="text-sm font-medium text-neutral-900">
                           Assign as supervisor of *
                         </p>
-                        {impact.producers.length === 0 ? (
+                        {impact.zones.length === 0 ? (
                           <p className="text-sm text-red-700">
-                            No producers found. Create a producer before promoting
+                            No zones found. Create a zone before promoting
                             this person.
                           </p>
                         ) : (
                           <div className="max-h-40 overflow-y-auto rounded border border-amber-200 bg-white p-2 space-y-1">
-                            {impact.producers.map((producer) => (
+                            {impact.zones.map((zone) => (
                               <label
-                                key={producer.id}
+                                key={zone.id}
                                 className="flex items-center gap-2 text-sm"
                               >
                                 <input
                                   type="checkbox"
-                                  checked={producerIds.includes(producer.id)}
-                                  onChange={() => toggleProducer(producer.id)}
+                                  checked={zoneIds.includes(zone.id)}
+                                  onChange={() => toggleZone(zone.id)}
                                 />
-                                {producer.name}
+                                {zone.name}
                               </label>
                             ))}
                           </div>
@@ -364,7 +364,7 @@ export default function EditUserModal({
                       <div className="space-y-2">
                         <p className="text-sm text-neutral-800">
                           They will be removed as supervisor of their current
-                          producer site{impact.supervisedProducers.length === 1 ? "" : "s"}{" "}
+                          zone site{impact.supervisedZones.length === 1 ? "" : "s"}{" "}
                           and lose web portal access.
                         </p>
                         {impact.pendingSoilSamples > 0 ? (

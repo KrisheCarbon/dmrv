@@ -114,10 +114,10 @@ export class PaymentsService {
 
   async options(user: AuthenticatedUser) {
     this.assertManager(user);
-    const [producers, villages, clusters, producerClusters, payees] = await Promise.all([
+    const [zones, villages, clusters, zoneClusters, payees] = await Promise.all([
       fetchAllPages<{ id: string; name: string | null }>((from, to) =>
         this.db
-          .from('biochar_producers')
+          .from('zones')
           .select('id, name')
           .order('name')
           .range(from, to),
@@ -136,10 +136,10 @@ export class PaymentsService {
       fetchAllPages<{ id: string; name: string | null }>((from, to) =>
         this.db.from('clusters').select('id, name').range(from, to),
       ),
-      fetchAllPages<{ biochar_producer_id: string; cluster_id: string }>((from, to) =>
+      fetchAllPages<{ zone_id: string; cluster_id: string }>((from, to) =>
         this.db
-          .from('biochar_producer_clusters')
-          .select('biochar_producer_id, cluster_id')
+          .from('zone_clusters')
+          .select('zone_id, cluster_id')
           .range(from, to),
       ),
       this.loadPayees(),
@@ -159,11 +159,11 @@ export class PaymentsService {
       list.push({ id: village.id, name: village.name });
       villagesByCluster.set(village.cluster_id, list);
     }
-    const clustersByProducer = new Map<string, string[]>();
-    for (const link of producerClusters) {
-      const list = clustersByProducer.get(link.biochar_producer_id) ?? [];
+    const clustersByZone = new Map<string, string[]>();
+    for (const link of zoneClusters) {
+      const list = clustersByZone.get(link.zone_id) ?? [];
       list.push(link.cluster_id);
-      clustersByProducer.set(link.biochar_producer_id, list);
+      clustersByZone.set(link.zone_id, list);
     }
 
     return {
@@ -175,11 +175,11 @@ export class PaymentsService {
         basis,
         label: FARM_BASIS_LABELS[basis],
       })),
-      producers: producers
-        .map((producer) => {
+      zones: zones
+        .map((zone) => {
           const seen = new Set<string>();
           const nested: { id: string; name: string }[] = [];
-          for (const clusterId of clustersByProducer.get(producer.id) ?? []) {
+          for (const clusterId of clustersByZone.get(zone.id) ?? []) {
             for (const village of villagesByCluster.get(clusterId) ?? []) {
               if (seen.has(village.id)) continue;
               seen.add(village.id);
@@ -188,8 +188,8 @@ export class PaymentsService {
           }
           nested.sort((a, b) => a.name.localeCompare(b.name));
           return {
-            id: producer.id,
-            name: producer.name?.trim() || 'Unnamed site',
+            id: zone.id,
+            name: zone.name?.trim() || 'Unnamed site',
             villages: nested,
           };
         })
@@ -415,7 +415,7 @@ export class PaymentsService {
       rainbowMixing,
       biomass,
       applications,
-      producerLinks,
+      zoneLinks,
       disbursements,
     ] = await Promise.all([
       this.loadRateCards('active'),
@@ -472,7 +472,7 @@ export class PaymentsService {
       fetchAllPages<{
         id: string;
         session_id: string;
-        producer_id: string | null;
+        zone_id: string | null;
         batch_number: string | null;
         submission_status: string | null;
         created_at: string;
@@ -481,12 +481,12 @@ export class PaymentsService {
         this.db
           .from('rainbow_pyrolysis_batches')
           .select(
-            'id, session_id, producer_id, batch_number, submission_status, created_at, yield_saved_at',
+            'id, session_id, zone_id, batch_number, submission_status, created_at, yield_saved_at',
           )
           .range(from, to),
       ),
-      fetchAllPages<{ id: string; biochar_producer_id: string | null }>((from, to) =>
-        this.db.from('kontikkis').select('id, biochar_producer_id').range(from, to),
+      fetchAllPages<{ id: string; zone_id: string | null }>((from, to) =>
+        this.db.from('kontikkis').select('id, zone_id').range(from, to),
       ),
       fetchAllPages<{
         id: string;
@@ -516,12 +516,12 @@ export class PaymentsService {
         id: string;
         operator_id: string | null;
         farm_id: string | null;
-        producer_id: string | null;
+        zone_id: string | null;
         loaded_at: string;
       }>((from, to) =>
         this.db
           .from('biomass_collections')
-          .select('id, operator_id, farm_id, producer_id, loaded_at')
+          .select('id, operator_id, farm_id, zone_id, loaded_at')
           .range(from, to),
       ),
       fetchAllPages<{
@@ -535,10 +535,10 @@ export class PaymentsService {
           .select('id, operator_id, farm_id, applied_at')
           .range(from, to),
       ),
-      fetchAllPages<{ biochar_producer_id: string; cluster_id: string }>((from, to) =>
+      fetchAllPages<{ zone_id: string; cluster_id: string }>((from, to) =>
         this.db
-          .from('biochar_producer_clusters')
-          .select('biochar_producer_id, cluster_id')
+          .from('zone_clusters')
+          .select('zone_id, cluster_id')
           .range(from, to),
       ),
       fetchAllPages<{
@@ -562,28 +562,28 @@ export class PaymentsService {
     const keepPayee = (id: string | null | undefined): id is string =>
       Boolean(id && payeeIds.has(id) && (!payeeFilter || id === payeeFilter));
 
-    const producersByCluster = new Map<string, string[]>();
-    for (const link of producerLinks) {
-      const list = producersByCluster.get(link.cluster_id) ?? [];
-      list.push(link.biochar_producer_id);
-      producersByCluster.set(link.cluster_id, list);
+    const zonesByCluster = new Map<string, string[]>();
+    for (const link of zoneLinks) {
+      const list = zonesByCluster.get(link.cluster_id) ?? [];
+      list.push(link.zone_id);
+      zonesByCluster.set(link.cluster_id, list);
     }
 
     const villages = await fetchAllPages<{ id: string; village_name: string | null }>((from, to) =>
       this.db.from('cluster_villages').select('id, village_name').range(from, to),
     );
-    const producers = await fetchAllPages<{ id: string; name: string | null }>((from, to) =>
-      this.db.from('biochar_producers').select('id, name').range(from, to),
+    const zones = await fetchAllPages<{ id: string; name: string | null }>((from, to) =>
+      this.db.from('zones').select('id, name').range(from, to),
     );
     const villageNames = new Map(villages.map((village) => [village.id, village.village_name?.trim() || '']));
-    const producerNames = new Map(producers.map((producer) => [producer.id, producer.name?.trim() || 'Site']));
+    const zoneNames = new Map(zones.map((zone) => [zone.id, zone.name?.trim() || 'Site']));
 
     const farmById = new Map(farms.map((farm) => [farm.id, farm]));
-    const locationOf = (farm: FarmRow | undefined, extraProducer?: string | null): WorkLocation => {
-      const fromCluster = farm?.cluster_id ? (producersByCluster.get(farm.cluster_id) ?? []) : [];
-      const producerIds = [...new Set([...fromCluster, extraProducer].filter((id): id is string => Boolean(id)))];
+    const locationOf = (farm: FarmRow | undefined, extraZone?: string | null): WorkLocation => {
+      const fromCluster = farm?.cluster_id ? (zonesByCluster.get(farm.cluster_id) ?? []) : [];
+      const zoneIds = [...new Set([...fromCluster, extraZone].filter((id): id is string => Boolean(id)))];
       return {
-        producer_ids: producerIds,
+        zone_ids: zoneIds,
         village_id: farm?.cluster_village_id ?? null,
       };
     };
@@ -592,7 +592,7 @@ export class PaymentsService {
         (farm?.cluster_village_id ? villageNames.get(farm.cluster_village_id) : null) ||
         farm?.village?.trim() ||
         '';
-      const site = location.producer_ids.map((id) => producerNames.get(id)).filter(Boolean)[0] ?? '';
+      const site = location.zone_ids.map((id) => zoneNames.get(id)).filter(Boolean)[0] ?? '';
       return [site, village].filter(Boolean).join(' · ') || '—';
     };
 
@@ -702,14 +702,14 @@ export class PaymentsService {
       ...csiSessions.map((session) => [session.id, session.operator_id] as const),
       ...rainbowSessions.map((session) => [session.id, session.operator_id] as const),
     ]);
-    const producerByKontikki = new Map(
-      kontikkis.map((kontikki) => [kontikki.id, kontikki.biochar_producer_id]),
+    const zoneByKontikki = new Map(
+      kontikkis.map((kontikki) => [kontikki.id, kontikki.zone_id]),
     );
 
     for (const batch of csiBatches) {
       if (batch.submission_status !== 'submitted') continue;
       const actor = operatorBySession.get(batch.session_id) ?? null;
-      const producerId = producerByKontikki.get(batch.kontikki_id) ?? null;
+      const zoneId = zoneByKontikki.get(batch.kontikki_id) ?? null;
       const occurred = toIndiaDate(batch.yield_saved_at) || toIndiaDate(batch.created_at);
       if (!occurred) continue;
       if (!keepPayee(actor)) {
@@ -717,7 +717,7 @@ export class PaymentsService {
         continue;
       }
       const location: WorkLocation = {
-        producer_ids: producerId ? [producerId] : [],
+        zone_ids: zoneId ? [zoneId] : [],
         village_id: null,
       };
       const line = priceCountedWork(activeCards, {
@@ -727,7 +727,7 @@ export class PaymentsService {
         label: batch.batch_number?.trim() || 'Pyrolysis batch',
         occurred_on: occurred,
         location,
-        place: producerId ? (producerNames.get(producerId) ?? 'Site') : '—',
+        place: zoneId ? (zoneNames.get(zoneId) ?? 'Site') : '—',
       });
       if (line) earnings.push(line);
       noteWork(actor, 'pyrolysis_batch', occurred);
@@ -743,7 +743,7 @@ export class PaymentsService {
         continue;
       }
       const location: WorkLocation = {
-        producer_ids: batch.producer_id ? [batch.producer_id] : [],
+        zone_ids: batch.zone_id ? [batch.zone_id] : [],
         village_id: null,
       };
       const line = priceCountedWork(activeCards, {
@@ -753,7 +753,7 @@ export class PaymentsService {
         label: batch.batch_number?.trim() || 'Pyrolysis batch',
         occurred_on: occurred,
         location,
-        place: batch.producer_id ? (producerNames.get(batch.producer_id) ?? 'Site') : '—',
+        place: batch.zone_id ? (zoneNames.get(batch.zone_id) ?? 'Site') : '—',
       });
       if (line) earnings.push(line);
       noteWork(actor, 'pyrolysis_batch', occurred);
@@ -767,7 +767,7 @@ export class PaymentsService {
         farm_id: string | null;
         occurred: string | null;
         label: string;
-        extraProducer?: string | null;
+        extraZone?: string | null;
       },
     ) => {
       if (!row.occurred) return;
@@ -776,7 +776,7 @@ export class PaymentsService {
         return;
       }
       const farm = row.farm_id ? farmById.get(row.farm_id) : undefined;
-      const location = locationOf(farm, row.extraProducer);
+      const location = locationOf(farm, row.extraZone);
       const line = priceCountedWork(activeCards, {
         id: row.id,
         payee_id: row.operator_id,
@@ -808,7 +808,7 @@ export class PaymentsService {
         farm_id: entry.farm_id,
         occurred: toIndiaDate(entry.loaded_at),
         label: 'Biomass collection',
-        extraProducer: entry.producer_id,
+        extraZone: entry.zone_id,
       });
     }
 
@@ -873,7 +873,7 @@ export class PaymentsService {
     let request = this.db
       .from('payment_rate_cards')
       .select(
-        'id, name, scope, effective_from, effective_to, notes, status, created_at, payment_rate_card_producers(producer_id), payment_rate_card_villages(cluster_village_id), payment_rates(activity, amount_inr, farm_basis)',
+        'id, name, scope, effective_from, effective_to, notes, status, created_at, payment_rate_card_zones(zone_id), payment_rate_card_villages(cluster_village_id), payment_rates(activity, amount_inr, farm_basis)',
       )
       .order('effective_from', { ascending: false });
     if (status) request = request.eq('status', status);
@@ -885,7 +885,7 @@ export class PaymentsService {
   }
 
   private mapCard(row: Record<string, unknown>): RateCardRecord {
-    const producers = (row.payment_rate_card_producers as { producer_id: string }[] | null) ?? [];
+    const zones = (row.payment_rate_card_zones as { zone_id: string }[] | null) ?? [];
     const villages =
       (row.payment_rate_card_villages as { cluster_village_id: string }[] | null) ?? [];
     const rates = (row.payment_rates as { activity: PaymentActivity; amount_inr: number | string; farm_basis: FarmBasis | null }[] | null) ?? [];
@@ -897,7 +897,7 @@ export class PaymentsService {
       effective_to: row.effective_to ? String(row.effective_to).slice(0, 10) : null,
       notes: (row.notes as string | null) ?? null,
       status: row.status === 'archived' ? 'archived' : 'active',
-      producer_ids: producers.map((item) => item.producer_id),
+      zone_ids: zones.map((item) => item.zone_id),
       village_ids: villages.map((item) => item.cluster_village_id),
       rates: rates.map((rate) => ({
         activity: rate.activity,
@@ -918,20 +918,20 @@ export class PaymentsService {
   private async replaceChildren(id: string, payload: RateCardWrite) {
     const { error: rateError } = await this.db.from('payment_rates').delete().eq('rate_card_id', id);
     if (rateError) throw new BadRequestException(rateError.message);
-    const { error: producerError } = await this.db
-      .from('payment_rate_card_producers')
+    const { error: zoneError } = await this.db
+      .from('payment_rate_card_zones')
       .delete()
       .eq('rate_card_id', id);
-    if (producerError) throw new BadRequestException(producerError.message);
+    if (zoneError) throw new BadRequestException(zoneError.message);
     const { error: villageError } = await this.db
       .from('payment_rate_card_villages')
       .delete()
       .eq('rate_card_id', id);
     if (villageError) throw new BadRequestException(villageError.message);
 
-    if (payload.producer_ids.length > 0) {
-      const { error } = await this.db.from('payment_rate_card_producers').insert(
-        payload.producer_ids.map((producerId) => ({ rate_card_id: id, producer_id: producerId })),
+    if (payload.zone_ids.length > 0) {
+      const { error } = await this.db.from('payment_rate_card_zones').insert(
+        payload.zone_ids.map((zoneId) => ({ rate_card_id: id, zone_id: zoneId })),
       );
       if (error) throw new BadRequestException(error.message);
     }
@@ -991,13 +991,13 @@ export class PaymentsService {
       throw new BadRequestException('The end date is before the start date.');
     }
     const notes = typeof raw.notes === 'string' ? raw.notes.trim().slice(0, 2000) : '';
-    const producerIds = this.idList(raw.producer_ids);
+    const zoneIds = this.idList(raw.zone_ids);
     const villageIds = this.idList(raw.village_ids);
-    if (scope === 'producers' && producerIds.length === 0) {
-      throw new BadRequestException('Select at least one producer site.');
+    if (scope === 'zones' && zoneIds.length === 0) {
+      throw new BadRequestException('Select at least one zone site.');
     }
-    if (scope === 'villages' && villageIds.length === 0 && producerIds.length === 0) {
-      throw new BadRequestException('Select at least one producer or village.');
+    if (scope === 'villages' && villageIds.length === 0 && zoneIds.length === 0) {
+      throw new BadRequestException('Select at least one zone or village.');
     }
 
     if (!Array.isArray(raw.rates) || raw.rates.length === 0) {
@@ -1040,7 +1040,7 @@ export class PaymentsService {
     return {
       name,
       scope: scope as PaymentScope,
-      producer_ids: scope === 'all_producers' ? [] : producerIds,
+      zone_ids: scope === 'all_zones' ? [] : zoneIds,
       village_ids: scope === 'villages' ? villageIds : [],
       effective_from: effectiveFrom,
       effective_to: effectiveTo,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useRouter } from "next/navigation";
-import { listProducers } from "@/app/(admin)/network/biochar-producers/actions";
+import { listZones } from "@/app/(admin)/network/zones/actions";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
   uploadFeedstockAsset,
@@ -23,7 +23,7 @@ import {
   type FeedstockSavePayload,
 } from "./feedstockLib";
 import type {
-  BiocharProducerDetail,
+  ZoneDetail,
   FeedstockDetail,
   FeedstockLabStatus,
   MethaneCompensationStrategy,
@@ -38,7 +38,7 @@ interface FeedstockFormProps {
 
 interface FeedstockFormState {
   biomass_type: string;
-  biochar_producer_id: string;
+  zone_id: string;
   biochar_bulk_density_kg_m3: string;
   carbon_content_percent: string;
   hc_ratio: string;
@@ -61,13 +61,13 @@ function toDateInput(value?: string | null) {
 }
 
 function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
-  const producer = Array.isArray(feedstock.biochar_producer)
-    ? feedstock.biochar_producer[0]
-    : feedstock.biochar_producer;
+  const zone = Array.isArray(feedstock.zone)
+    ? feedstock.zone[0]
+    : feedstock.zone;
 
   return {
     biomass_type: feedstock.biomass_type,
-    biochar_producer_id: producer?.id ?? feedstock.biochar_producer_id ?? "",
+    zone_id: zone?.id ?? feedstock.zone_id ?? "",
     biochar_bulk_density_kg_m3: String(feedstock.biochar_bulk_density_kg_m3),
     carbon_content_percent:
       feedstock.carbon_content_percent == null
@@ -87,7 +87,7 @@ function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
 function emptyFormState(): FeedstockFormState {
   return {
     biomass_type: "",
-    biochar_producer_id: "",
+    zone_id: "",
     biochar_bulk_density_kg_m3: "",
     carbon_content_percent: "",
     hc_ratio: "",
@@ -238,8 +238,8 @@ export default function FeedstockForm({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [producers, setProducers] = useState<BiocharProducerDetail[]>([]);
-  const [producersLoading, setProducersLoading] = useState(true);
+  const [zones, setZones] = useState<ZoneDetail[]>([]);
+  const [zonesLoading, setZonesLoading] = useState(true);
   const [labReportUpload, setLabReportUpload] = useState<FileUploadState>(() =>
     fileUploadFromFeedstock(
       data?.lab_report_doc_url,
@@ -258,22 +258,22 @@ export default function FeedstockForm({
   );
 
   useEffect(() => {
-    async function loadProducers() {
-      setProducersLoading(true);
+    async function loadZones() {
+      setZonesLoading(true);
       try {
         const rows = unwrapQuery(
-          await listProducers(),
-          "Failed to load producers",
+          await listZones(),
+          "Failed to load zones",
         );
-        setProducers(rows);
+        setZones(rows);
       } catch {
-        setProducers([]);
+        setZones([]);
       } finally {
-        setProducersLoading(false);
+        setZonesLoading(false);
       }
     }
 
-    loadProducers();
+    loadZones();
   }, []);
 
   function updateField<K extends keyof FeedstockFormState>(
@@ -289,8 +289,8 @@ export default function FeedstockForm({
       return null;
     }
 
-    if (!form.biochar_producer_id) {
-      setError("Producer is required.");
+    if (!form.zone_id) {
+      setError("Zone is required.");
       return null;
     }
 
@@ -305,12 +305,12 @@ export default function FeedstockForm({
       return null;
     }
 
-    const registry = producers.find((producer) => producer.id === form.biochar_producer_id)
+    const registry = zones.find((zone) => zone.id === form.zone_id)
       ?.registry;
     if (registry === "rainbow") {
       return {
         biomass_type: form.biomass_type.trim(),
-        biochar_producer_id: form.biochar_producer_id,
+        zone_id: form.zone_id,
         biochar_bulk_density_kg_m3: bulkDensity,
         biomass_preparation_instruction:
           form.biomass_preparation_instruction.trim() || null,
@@ -348,7 +348,7 @@ export default function FeedstockForm({
 
     return {
       biomass_type: form.biomass_type.trim(),
-      biochar_producer_id: form.biochar_producer_id,
+      zone_id: form.zone_id,
       biochar_bulk_density_kg_m3: bulkDensity,
       carbon_content_percent: carbonContent,
       hc_ratio: hcRatio,
@@ -483,12 +483,12 @@ export default function FeedstockForm({
     }
   }
 
-  const savedProducer = Array.isArray(data?.biochar_producer)
-    ? data?.biochar_producer[0]
-    : data?.biochar_producer;
+  const savedZone = Array.isArray(data?.zone)
+    ? data?.zone[0]
+    : data?.zone;
   const registry =
-    producers.find((producer) => producer.id === form.biochar_producer_id)?.registry ??
-    savedProducer?.registry;
+    zones.find((zone) => zone.id === form.zone_id)?.registry ??
+    savedZone?.registry;
   const rainbowOnly = registry === "rainbow";
 
   return (
@@ -509,23 +509,23 @@ export default function FeedstockForm({
             />
           </div>
           <div className="space-y-1.5">
-            <label className={labelClass}>Producer *</label>
+            <label className={labelClass}>Zone *</label>
             <select
               className={inputClass}
-              value={form.biochar_producer_id}
+              value={form.zone_id}
               onChange={(e) =>
-                updateField("biochar_producer_id", e.target.value)
+                updateField("zone_id", e.target.value)
               }
-              disabled={producersLoading}
+              disabled={zonesLoading}
             >
               <option value="">
-                {producersLoading ? "Loading producers..." : "Select producer"}
+                {zonesLoading ? "Loading zones..." : "Select zone"}
               </option>
-              {producers.map((producer) => (
-                <option key={producer.id} value={producer.id}>
-                  {producer.name}
-                  {producer.producer_code ? ` (${producer.producer_code})` : ""}
-                  {producer.registry ? ` · ${producer.registry.toUpperCase()}` : ""}
+              {zones.map((zone) => (
+                <option key={zone.id} value={zone.id}>
+                  {zone.name}
+                  {zone.zone_code ? ` (${zone.zone_code})` : ""}
+                  {zone.registry ? ` · ${zone.registry.toUpperCase()}` : ""}
                 </option>
               ))}
             </select>

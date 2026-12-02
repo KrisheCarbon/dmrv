@@ -39,6 +39,8 @@ export interface BiomassCollectionRecord {
   id: string;
   operator_id: string;
   operator_name?: string | null;
+  /** Login email of the field operator who saved this collection. */
+  operator_email?: string | null;
   farm_id?: string | null;
   farm_name?: string | null;
   farm_field_id?: string | null;
@@ -46,12 +48,12 @@ export interface BiomassCollectionRecord {
   /** Acres of the selected farm plot, from its mapped polygon. */
   farm_area_acres?: number | null;
   sources?: BiomassCollectionSource[];
-  producer_id?: string | null;
-  /** Biochar producer this load was unloaded under. */
-  producer_name?: string | null;
-  /** Dropping site on the producer where the load was unloaded. */
-  producer_site_id?: string | null;
-  /** Name of that production site. The producer name is not a site. */
+  zone_id?: string | null;
+  /** Zone this load was unloaded under. */
+  zone_name?: string | null;
+  /** Dropping site on the zone where the load was unloaded. */
+  zone_site_id?: string | null;
+  /** Name of that production site. The zone name is not a site. */
   site_name?: string | null;
   tractor_number?: string | null;
   loaded_at: string;
@@ -94,9 +96,9 @@ export interface CreateBiomassCollectionPayload {
   farm_name?: string | null;
   farm_field_id?: string | null;
   field_code?: string | null;
-  producer_id: string;
-  producer_name?: string | null;
-  producer_site_id?: string | null;
+  zone_id: string;
+  zone_name?: string | null;
+  zone_site_id?: string | null;
   kontikki_id?: string | null;
   kiln_use?: 'hub' | 'mobile' | null;
   tractor_number?: string | null;

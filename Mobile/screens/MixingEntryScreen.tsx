@@ -333,9 +333,9 @@ export default function MixingEntryScreen({ navigation, route }) {
             batch_number:
               entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
                 ?.batchNumber ?? null,
-            producer_name:
+            zone_name:
               entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
-                ?.producerName ?? null,
+                ?.zoneName ?? null,
             protocol: (entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
               ?.protocol ?? undefined) as SelectablePyrolysisBatch["protocol"],
             production_batch_id:
@@ -626,7 +626,7 @@ export default function MixingEntryScreen({ navigation, route }) {
                           ? "Rainbow"
                           : null,
                         link?.kontikkiCode || batch?.kontikki_code,
-                        link?.producerName || batch?.producer_name,
+                        link?.zoneName || batch?.zone_name,
                       ]
                         .filter(Boolean)
                         .join(" · ")}

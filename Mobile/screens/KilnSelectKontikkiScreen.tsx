@@ -103,8 +103,8 @@ export default function KilnSelectKontikkiScreen({ navigation }: Props) {
                   <Text style={styles.cardTitle}>{item.kontikki_code}</Text>
                   <Text style={styles.moduleBadge}>{item.module_id}</Text>
                 </View>
-                {item.producer_name ? (
-                  <Text style={styles.cardMeta}>Producer: {item.producer_name}</Text>
+                {item.zone_name ? (
+                  <Text style={styles.cardMeta}>Zone: {item.zone_name}</Text>
                 ) : null}
                 <Text style={styles.cardHint}>
                   Tap to scan and connect to module {item.module_id}

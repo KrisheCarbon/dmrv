@@ -82,7 +82,7 @@ export interface SiteCompositeBatchCard {
   batch_code: string;
   site_name: string;
   feedstock_name: string;
-  producer_name: string;
+  zone_name: string;
   started_on: string;
   ended_on: string;
   dry_biochar_tonnes: number;

@@ -168,6 +168,19 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   // exist on a device, so new columns added to an existing table need an
   // explicit ALTER here. Guarded with a column-existence check so this is
   // safe to run on every launch, on both old and fresh installs.
+  // Phones that already stored a zone under the old producer column names
+  // keep those rows. Rename before adding the new column, or the old values
+  // would be left behind an empty column.
+  await renameColumnIfPresent(db, "cluster_villages", "producer_registry", "zone_registry");
+  await renameColumnIfPresent(db, "pyrolysis_batches", "producer_name", "zone_name");
+  await renameColumnIfPresent(db, "mixing_pyrolysis_links", "producer_name", "zone_name");
+  await renameColumnIfPresent(db, "application_pyrolysis_links", "producer_name", "zone_name");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_id", "zone_id");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_site_id", "zone_site_id");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_name", "zone_name");
+  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_id", "zone_id");
+  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_name", "zone_name");
+
   await addColumnIfMissing(db, "pyrolysis_batches", "submission_status", "TEXT NOT NULL DEFAULT 'draft'");
   await addColumnIfMissing(db, "application_entries", "location_lat", "REAL");
   await addColumnIfMissing(db, "application_entries", "location_lng", "REAL");
@@ -178,7 +191,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "application_entries", "buyer_contact", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "farm_field_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "field_code", "TEXT");
-  await addColumnIfMissing(db, "biomass_collections", "producer_site_id", "TEXT");
+  await addColumnIfMissing(db, "biomass_collections", "zone_site_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kontikki_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kiln_use", "TEXT");
   await addColumnIfMissing(db, "directory_kontikkis", "kontikki_code", "TEXT");
@@ -252,7 +265,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "soil_reports", "server_id", "TEXT");
 
   await addColumnIfMissing(db, "farmers", "credit_rights_acknowledged", "INTEGER NOT NULL DEFAULT 0");
-  await addColumnIfMissing(db, "cluster_villages", "producer_registry", "TEXT");
+  await addColumnIfMissing(db, "cluster_villages", "zone_registry", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_metadata_json", "TEXT");
@@ -343,6 +356,22 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   );
 
   return serializeDbMethods(db);
+}
+
+async function renameColumnIfPresent(
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  from: string,
+  to: string,
+) {
+  const columns = await withLockRetry(() =>
+    db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`),
+  );
+  const names = new Set(columns.map((row) => row.name));
+  if (!names.has(from) || names.has(to)) return;
+  await withLockRetry(() =>
+    db.execAsync(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`),
+  );
 }
 
 async function addColumnIfMissing(

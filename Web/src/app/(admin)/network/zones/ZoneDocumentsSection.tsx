@@ -6,16 +6,16 @@ import DocumentUploadField, {
   type DocumentUploadState,
 } from "@/components/DocumentUploadField";
 import {
-  BIOCHAR_PRODUCER_DOCS_BUCKET,
-  deleteBiocharProducerDoc,
-  fileNameFromBiocharProducerDocPath,
-  uploadBiocharProducerDoc,
-} from "@/lib/uploadBiocharProducerDocs";
+  ZONE_DOCS_BUCKET,
+  deleteZoneDoc,
+  fileNameFromZoneDocPath,
+  uploadZoneDoc,
+} from "@/lib/uploadZoneDocs";
 import { unwrapQuery } from "@/lib/queryResult";
-import { updateProducer } from "./actions";
+import { updateZone } from "./actions";
 
-interface ProducerDocumentsSectionProps {
-  producerId: string;
+interface ZoneDocumentsSectionProps {
+  zoneId: string;
   contractUrl?: string | null;
   trainingCertUrl?: string | null;
   onUpdated: () => void;
@@ -23,24 +23,24 @@ interface ProducerDocumentsSectionProps {
 
 async function resolveDocumentUrl(
   doc: DocumentUploadState,
-  producerId: string,
+  zoneId: string,
   type: "contract" | "training_cert",
   savedPath?: string | null,
 ): Promise<string | null | undefined> {
   if (doc.pendingFile) {
     if (savedPath) {
-      await deleteBiocharProducerDoc({ path: savedPath }).catch(() => undefined);
+      await deleteZoneDoc({ path: savedPath }).catch(() => undefined);
     }
-    return uploadBiocharProducerDoc({
+    return uploadZoneDoc({
       file: doc.pendingFile,
-      producerId,
+      zoneId,
       type,
     });
   }
 
   if (doc.removed) {
     if (savedPath) {
-      await deleteBiocharProducerDoc({ path: savedPath }).catch(() => undefined);
+      await deleteZoneDoc({ path: savedPath }).catch(() => undefined);
     }
     return null;
   }
@@ -48,12 +48,12 @@ async function resolveDocumentUrl(
   return undefined;
 }
 
-export default function ProducerDocumentsSection({
-  producerId,
+export default function ZoneDocumentsSection({
+  zoneId,
   contractUrl,
   trainingCertUrl,
   onUpdated,
-}: ProducerDocumentsSectionProps) {
+}: ZoneDocumentsSectionProps) {
   const [contractDoc, setContractDoc] = useState(() =>
     createDocumentUploadState(contractUrl),
   );
@@ -88,7 +88,7 @@ export default function ProducerDocumentsSection({
 
       const nextContractUrl = await resolveDocumentUrl(
         contractDoc,
-        producerId,
+        zoneId,
         "contract",
         contractUrl,
       );
@@ -98,7 +98,7 @@ export default function ProducerDocumentsSection({
 
       const nextTrainingCertUrl = await resolveDocumentUrl(
         trainingCertDoc,
-        producerId,
+        zoneId,
         "training_cert",
         trainingCertUrl,
       );
@@ -108,7 +108,7 @@ export default function ProducerDocumentsSection({
 
       if (Object.keys(patch).length > 0) {
         unwrapQuery(
-          await updateProducer(producerId, patch),
+          await updateZone(zoneId, patch),
           "Failed to save documents",
         );
       }
@@ -127,7 +127,7 @@ export default function ProducerDocumentsSection({
       <div className="border-b border-neutral-100 px-6 py-4">
         <h2 className="text-lg font-semibold text-neutral-900">Documents</h2>
         <p className="mt-1 text-sm text-neutral-500">
-          Upload producer contracts and training certificates.
+          Upload zone contracts and training certificates.
         </p>
       </div>
 
@@ -135,9 +135,9 @@ export default function ProducerDocumentsSection({
         <div className="grid gap-4 sm:grid-cols-2">
           <DocumentUploadField
             label="Contract"
-            bucket={BIOCHAR_PRODUCER_DOCS_BUCKET}
+            bucket={ZONE_DOCS_BUCKET}
             doc={contractDoc}
-            fileNameFromPath={fileNameFromBiocharProducerDocPath}
+            fileNameFromPath={fileNameFromZoneDocPath}
             disabled={saving}
             onFileChange={(file) =>
               setContractDoc((current) => ({
@@ -156,9 +156,9 @@ export default function ProducerDocumentsSection({
           />
           <DocumentUploadField
             label="Training certificate"
-            bucket={BIOCHAR_PRODUCER_DOCS_BUCKET}
+            bucket={ZONE_DOCS_BUCKET}
             doc={trainingCertDoc}
-            fileNameFromPath={fileNameFromBiocharProducerDocPath}
+            fileNameFromPath={fileNameFromZoneDocPath}
             disabled={saving}
             onFileChange={(file) =>
               setTrainingCertDoc((current) => ({

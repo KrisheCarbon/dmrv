@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { browserData } from "@/lib/awsDataBrowser";
 import { formatRoleLabel } from "@/lib/roles";
 
-export interface ProducerOption {
+export interface ZoneOption {
   id: string;
   name: string;
-  producer_code?: string | null;
+  zone_code?: string | null;
   registry?: string | null;
 }
 
@@ -17,12 +17,12 @@ export interface OperatorOption {
   role: string;
 }
 
-interface KontikkiProducerOperatorFieldsProps {
-  producerId: string;
+interface KontikkiZoneOperatorFieldsProps {
+  zoneId: string;
   operatorIds: string[];
   kontikkiName: string;
   onKontikkiNameChange: (name: string) => void;
-  onProducerChange: (producerId: string, registry: string) => void;
+  onZoneChange: (zoneId: string, registry: string) => void;
   onOperatorIdsChange: (operatorIds: string[]) => void;
 }
 
@@ -35,49 +35,49 @@ function operatorLabel(operator: OperatorOption) {
   return `${name} (${formatRoleLabel(operator.role)})`;
 }
 
-export default function KontikkiProducerOperatorFields({
-  producerId,
+export default function KontikkiZoneOperatorFields({
+  zoneId,
   operatorIds,
   kontikkiName,
   onKontikkiNameChange,
-  onProducerChange,
+  onZoneChange,
   onOperatorIdsChange,
-}: KontikkiProducerOperatorFieldsProps) {
-  const [producers, setProducers] = useState<ProducerOption[]>([]);
+}: KontikkiZoneOperatorFieldsProps) {
+  const [zones, setZones] = useState<ZoneOption[]>([]);
   const [operators, setOperators] = useState<OperatorOption[]>([]);
   const [loadingOperators, setLoadingOperators] = useState(true);
 
   useEffect(() => {
-    async function fetchProducers() {
+    async function fetchZones() {
       const db = await browserData();
       const withRegistry = await db
-        .from("biochar_producers")
-        .select("id, name, producer_code, registry")
+        .from("zones")
+        .select("id, name, zone_code, registry")
         .order("name");
 
       if (!withRegistry.error) {
-        setProducers(withRegistry.data ?? []);
+        setZones(withRegistry.data ?? []);
         return;
       }
 
       const fallback = await db
-        .from("biochar_producers")
-        .select("id, name, producer_code")
+        .from("zones")
+        .select("id, name, zone_code")
         .order("name");
-      setProducers(fallback.data ?? []);
+      setZones(fallback.data ?? []);
     }
 
-    fetchProducers();
+    fetchZones();
   }, []);
 
   useEffect(() => {
-    if (!producerId || producers.length === 0) return;
-    const selected = producers.find((producer) => producer.id === producerId);
+    if (!zoneId || zones.length === 0) return;
+    const selected = zones.find((zone) => zone.id === zoneId);
     if (!selected?.registry) return;
-    onProducerChange(producerId, selected.registry);
-    // Notify once the producer list resolves the registry for the current id.
+    onZoneChange(zoneId, selected.registry);
+    // Notify once the zone list resolves the registry for the current id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [producerId, producers]);
+  }, [zoneId, zones]);
 
   useEffect(() => {
     async function fetchOperators() {
@@ -99,11 +99,11 @@ export default function KontikkiProducerOperatorFields({
               .in("id", operatorIds)
           : Promise.resolve({ data: [] as OperatorOption[] });
 
-      const supervisorLinksQuery = producerId
+      const supervisorLinksQuery = zoneId
         ? db
-            .from("biochar_producer_supervisors")
+            .from("zone_supervisors")
             .select("supervisor_id")
-            .eq("biochar_producer_id", producerId)
+            .eq("zone_id", zoneId)
         : Promise.resolve({ data: [] as Array<{ supervisor_id: string }> });
 
       const [climapreneursRes, assignedRes, supervisorLinksRes] =
@@ -148,7 +148,7 @@ export default function KontikkiProducerOperatorFields({
 
     fetchOperators();
     // operatorIds joined: refetch when the assigned set changes, not on array identity.
-  }, [producerId, operatorIds.join(",")]);
+  }, [zoneId, operatorIds.join(",")]);
 
   const selectedOperators = useMemo(
     () => operators.filter((operator) => operatorIds.includes(operator.id)),
@@ -181,24 +181,24 @@ export default function KontikkiProducerOperatorFields({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium text-neutral-700">Producer *</label>
+        <label className="text-sm font-medium text-neutral-700">Zone *</label>
         <select
           className={inputClass}
-          value={producerId}
+          value={zoneId}
           onChange={(e) => {
             const nextId = e.target.value;
-            const selected = producers.find((producer) => producer.id === nextId);
-            onProducerChange(nextId, selected?.registry ?? "");
+            const selected = zones.find((zone) => zone.id === nextId);
+            onZoneChange(nextId, selected?.registry ?? "");
           }}
         >
-          <option value="">Select producer</option>
-          {producers.map((producer) => (
-            <option key={producer.id} value={producer.id}>
-              {producer.producer_code
-                ? `${producer.name} (${producer.producer_code})`
-                : producer.name}
-              {producer.registry === "rainbow" ? " · Rainbow" : ""}
-              {producer.registry === "csi" ? " · CSI" : ""}
+          <option value="">Select zone</option>
+          {zones.map((zone) => (
+            <option key={zone.id} value={zone.id}>
+              {zone.zone_code
+                ? `${zone.name} (${zone.zone_code})`
+                : zone.name}
+              {zone.registry === "rainbow" ? " · Rainbow" : ""}
+              {zone.registry === "csi" ? " · CSI" : ""}
             </option>
           ))}
         </select>
@@ -210,7 +210,7 @@ export default function KontikkiProducerOperatorFields({
             Operators *
           </label>
           <p className="mt-0.5 text-xs text-neutral-500">
-            Climapreneurs, plus supervisors assigned to this producer, can operate
+            Climapreneurs, plus supervisors assigned to this zone, can operate
             this kontikki.
           </p>
         </div>
@@ -269,7 +269,7 @@ export default function KontikkiProducerOperatorFields({
         {!loadingOperators && operators.length === 0 ? (
           <p className="text-xs text-amber-700">
             No eligible operators found. Add climapreneurs under Users, or assign
-            a supervisor to this producer.
+            a supervisor to this zone.
           </p>
         ) : null}
       </div>

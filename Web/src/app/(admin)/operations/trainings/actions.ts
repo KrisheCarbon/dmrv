@@ -3,7 +3,7 @@
 import { backendFetch } from "@/lib/backendApi";
 import type { UploadedOpsFile } from "@/lib/uploadOpsFiles";
 
-export interface OpsProducer {
+export interface OpsZone {
   id: string;
   name: string;
 }
@@ -23,7 +23,7 @@ export interface TrainingSession {
   latitude: number;
   longitude: number;
   location_label: string | null;
-  producers: OpsProducer[];
+  zones: OpsZone[];
   files: OpsFile[];
 }
 
@@ -32,13 +32,13 @@ export async function listTrainingSessions() {
 }
 
 export async function getTrainingSessionOptions() {
-  return backendFetch<{ producers: OpsProducer[] }>("/training-sessions/options");
+  return backendFetch<{ zones: OpsZone[] }>("/training-sessions/options");
 }
 
 export async function createTrainingSession(payload: {
   held_at: string;
   trainer_name: string;
-  producer_ids: string[];
+  zone_ids: string[];
   latitude: number;
   longitude: number;
   location_label: string | null;

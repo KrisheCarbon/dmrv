@@ -1,30 +1,30 @@
-export interface ExistingProducerSite {
+export interface ExistingZoneSite {
   id: string;
   site_name: string | null;
 }
 
-export interface IncomingProducerSite {
+export interface IncomingZoneSite {
   id?: string | null;
   site_name: string;
 }
 
-export interface SiteSyncPlan<T extends IncomingProducerSite> {
+export interface SiteSyncPlan<T extends IncomingZoneSite> {
   updates: Array<{ id: string; site: T }>;
   inserts: T[];
   deleteIds: string[];
 }
 
 /**
- * Keep existing project-site rows when a producer is saved.
- * Biomass collections point at producer_sites.id, so replacing every row
+ * Keep existing project-site rows when a zone is saved.
+ * Biomass collections point at zone_sites.id, so replacing every row
  * with a delete-and-insert breaks that link.
  *
  * An incoming site with an id updates that row, including a rename.
  * Sites saved by an older portal have no id, so those match the existing
  * row with the same name. Anything left over is a removal.
  */
-export function planSiteSync<T extends IncomingProducerSite>(
-  existing: ExistingProducerSite[],
+export function planSiteSync<T extends IncomingZoneSite>(
+  existing: ExistingZoneSite[],
   incoming: T[],
 ): SiteSyncPlan<T> {
   const remaining = existing.map((row) => ({
@@ -87,8 +87,8 @@ export function blockedSiteRemovalMessage(names: string[]): string {
 
 export function isBiomassSiteReferenceError(message: string): boolean {
   return (
-    message.includes('biomass_collections_producer_site_id_fkey') ||
+    message.includes('biomass_collections_zone_site_id_fkey') ||
     (message.includes('biomass_collections') &&
-      message.includes('producer_site_id'))
+      message.includes('zone_site_id'))
   );
 }

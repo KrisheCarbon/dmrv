@@ -48,7 +48,7 @@ function cardFromLocal(saved: LocalSiteCompositeSample): SiteCompositeBatchCard 
     batch_code: saved.batchCode,
     site_name: saved.siteName,
     feedstock_name: saved.feedstockName,
-    producer_name: saved.producerName,
+    zone_name: saved.zoneName,
     started_on: saved.startedOn,
     ended_on: saved.endedOn,
     dry_biochar_tonnes: saved.dryBiocharTonnes,
@@ -225,7 +225,7 @@ function BatchSample({
     <View>
       <Text style={styles.cardTitle}>{card.batch_code}</Text>
       <Text style={styles.meta}>
-        {card.site_name} · {card.feedstock_name} · {card.producer_name}
+        {card.site_name} · {card.feedstock_name} · {card.zone_name}
       </Text>
       <Text style={styles.meta}>
         {formatTonnes(card.dry_biochar_tonnes)} from {formatRuns(card.run_count)} kiln runs. Closed on {card.close_reason}, {formatDay(card.ended_on)}.

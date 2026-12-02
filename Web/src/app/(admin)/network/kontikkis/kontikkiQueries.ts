@@ -19,8 +19,8 @@ export const KONTIKKI_LIST_SELECT = `
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
-  biochar_producer_id,
-  biochar_producer:biochar_producers (
+  zone_id,
+  zone:zones (
     id,
     name
   ),
@@ -33,11 +33,11 @@ export const KONTIKKI_DETAIL_SELECT = `
   module_id,
   status,
   kp_number,
-  biochar_producer_id,
-  biochar_producer:biochar_producers (
+  zone_id,
+  zone:zones (
     id,
     name,
-    producer_code
+    zone_code
   ),
   ${KONTIKKI_OPERATORS_SELECT},
   top_diameter_cm,
@@ -51,10 +51,10 @@ export const KONTIKKI_DETAIL_SELECT = `
   plan_pdf_url
 `;
 
-export function resolveProducerName(row: {
-  biochar_producer?: { name?: string } | { name?: string }[] | null;
+export function resolveZoneName(row: {
+  zone?: { name?: string } | { name?: string }[] | null;
 }): string {
-  const bp = row.biochar_producer;
+  const bp = row.zone;
   const biocharName = Array.isArray(bp) ? bp[0]?.name : bp?.name;
   return biocharName ?? "—";
 }

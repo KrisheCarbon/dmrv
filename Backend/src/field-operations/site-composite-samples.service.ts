@@ -28,7 +28,7 @@ interface ClosedBatchRow {
   batch_code: string;
   site_name: string;
   feedstock_name: string;
-  producer_name: string;
+  zone_name: string;
   started_on: string;
   ended_on: string;
   dry_biochar_tonnes: number | string;
@@ -131,7 +131,7 @@ export class SiteCompositeSamplesService {
     const { data, error } = await this.db
       .from('closed_rainbow_production_batches')
       .select(
-        'id, batch_code, site_name, feedstock_name, producer_name, started_on, ended_on, dry_biochar_tonnes, run_count',
+        'id, batch_code, site_name, feedstock_name, zone_name, started_on, ended_on, dry_biochar_tonnes, run_count',
       )
       .order('ended_on', { ascending: false })
       .limit(500);
@@ -160,7 +160,7 @@ export class SiteCompositeSamplesService {
       batch_code: batch.batch_code,
       site_name: batch.site_name,
       feedstock_name: batch.feedstock_name,
-      producer_name: batch.producer_name,
+      zone_name: batch.zone_name,
       started_on: String(batch.started_on).slice(0, 10),
       ended_on: String(batch.ended_on).slice(0, 10),
       dry_biochar_tonnes: Number.isFinite(tonnes) ? tonnes : 0,

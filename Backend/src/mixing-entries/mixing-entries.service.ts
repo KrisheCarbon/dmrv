@@ -99,7 +99,7 @@ function entrySelect(tables: MixTables, portal: boolean): string {
       pyrolysis_batch_id,
       kontikki_code,
       batch_number,
-      producer_name
+      zone_name
     ),
     ${tables.status} (
       id,
@@ -137,8 +137,8 @@ function availableBatchSelect(sessions: string): string {
     ),
     kontikkis (
       id,
-      biochar_producer_id,
-      biochar_producer:biochar_producers (
+      zone_id,
+      zone:zones (
         id,
         name
       )
@@ -363,7 +363,7 @@ export class MixingEntriesService {
         pyrolysis_batch_id: batchId,
         kontikki_code: meta?.kontikki_code ?? null,
         batch_number: meta?.batch_number ?? null,
-        producer_name: meta?.producer_name ?? null,
+        zone_name: meta?.zone_name ?? null,
       };
     });
     if (linkRows.length > 0) {
@@ -488,7 +488,7 @@ export class MixingEntriesService {
     const overview = await this.mobileNetworkService.getOverview(user);
     const mobileKilns = overview.kontikkis.filter((kiln) => kiln.use_model === 'mobile');
     const registries = new Set(
-      mobileKilns.map((kiln) => kiln.producer?.registry).filter((registry) => registry),
+      mobileKilns.map((kiln) => kiln.zone?.registry).filter((registry) => registry),
     );
     if (registries.size === 1 && registries.has('rainbow')) return RAINBOW_MIX;
     return CSI_MIX;
@@ -646,7 +646,7 @@ export class MixingEntriesService {
         batch_number,
         kontikki_code,
         kontikkis (
-          biochar_producer:biochar_producers (name)
+          zone:zones (name)
         )
       `,
       )
@@ -658,18 +658,18 @@ export class MixingEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; producer_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
     >();
 
     for (const row of data ?? []) {
       const kontikki = row.kontikkis as {
-        biochar_producer?: { name?: string | null } | null;
+        zone?: { name?: string | null } | null;
       } | null;
 
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        producer_name: kontikki?.biochar_producer?.name ?? null,
+        zone_name: kontikki?.zone?.name ?? null,
       });
     }
 
@@ -685,7 +685,7 @@ export class MixingEntriesService {
         id,
         batch_number,
         kontikki_code,
-        producer_name
+        zone_name
       `,
       )
       .in('id', batchIds);
@@ -694,13 +694,13 @@ export class MixingEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; producer_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
     >();
     for (const row of data ?? []) {
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        producer_name: (row.producer_name as string) ?? null,
+        zone_name: (row.zone_name as string) ?? null,
       });
     }
     return map;
@@ -831,7 +831,7 @@ export class MixingEntriesService {
           protocol,
           kontikki_code: (link.kontikki_code as string) ?? null,
           batch_number: (link.batch_number as string) ?? null,
-          producer_name: (link.producer_name as string) ?? null,
+          zone_name: (link.zone_name as string) ?? null,
         }),
       ),
       created_at: row.created_at as string | undefined,
@@ -884,8 +884,8 @@ export class MixingEntriesService {
       completed_at?: string | null;
     } | null;
     const kontikki = row.kontikkis as {
-      biochar_producer_id?: string | null;
-      biochar_producer?: { id?: string; name?: string | null } | null;
+      zone_id?: string | null;
+      zone?: { id?: string; name?: string | null } | null;
     } | null;
 
     return {
@@ -893,8 +893,8 @@ export class MixingEntriesService {
       batch_number: (row.batch_number as string) ?? null,
       kontikki_id: String(row.kontikki_id),
       kontikki_code: String(row.kontikki_code),
-      producer_id: kontikki?.biochar_producer_id ?? kontikki?.biochar_producer?.id ?? null,
-      producer_name: kontikki?.biochar_producer?.name ?? null,
+      zone_id: kontikki?.zone_id ?? kontikki?.zone?.id ?? null,
+      zone_name: kontikki?.zone?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       production_batch_id: (row.production_batch_id as string) ?? null,

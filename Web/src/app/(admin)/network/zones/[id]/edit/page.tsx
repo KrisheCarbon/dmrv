@@ -2,27 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import BiocharProducerForm from "../../BiocharProducerForm";
-import { getProducer } from "../../actions";
-import type { BiocharProducerDetail } from "@/types";
+import ZoneForm from "../../ZoneForm";
+import { getZone } from "../../actions";
+import type { ZoneDetail } from "@/types";
 import { unwrapQuery } from "@/lib/queryResult";
 
-export default function BiocharProducerEditPage() {
+export default function ZoneEditPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [data, setData] = useState<BiocharProducerDetail | null>(null);
+  const [data, setData] = useState<ZoneDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
 
-    getProducer(id)
+    getZone(id)
       .then((result) =>
-        setData(unwrapQuery(result, "Failed to load producer")),
+        setData(unwrapQuery(result, "Failed to load zone")),
       )
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Failed to load producer");
+        setError(err instanceof Error ? err.message : "Failed to load zone");
         setData(null);
       })
       .finally(() => setLoading(false));
@@ -35,20 +35,20 @@ export default function BiocharProducerEditPage() {
   if (error && !data) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-red-600">Could not load producer: {error}</p>
+        <p className="text-sm text-red-600">Could not load zone: {error}</p>
         <button
           type="button"
-          onClick={() => router.push("/network/biochar-producers")}
+          onClick={() => router.push("/network/zones")}
           className="text-sm text-brand-dark hover:underline"
         >
-          Back to producers
+          Back to zones
         </button>
       </div>
     );
   }
 
   if (!data) {
-    return <p className="text-sm text-red-600">Producer not found.</p>;
+    return <p className="text-sm text-red-600">Zone not found.</p>;
   }
 
   return (
@@ -56,21 +56,21 @@ export default function BiocharProducerEditPage() {
       <div>
         <button
           type="button"
-          onClick={() => router.push(`/network/biochar-producers/${data.id}`)}
+          onClick={() => router.push(`/network/zones/${data.id}`)}
           className="text-sm font-medium text-neutral-500 transition hover:text-neutral-950"
         >
-          ← Back to producer
+          ← Back to zone
         </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
-          Edit Biochar Producer
+          Edit zone
         </h1>
         <p className="mt-1 text-sm text-neutral-500">{data.name}</p>
       </div>
 
-      <BiocharProducerForm
+      <ZoneForm
         mode="edit"
         data={data}
-        onCancel={() => router.push(`/network/biochar-producers/${data.id}`)}
+        onCancel={() => router.push(`/network/zones/${data.id}`)}
       />
     </div>
   );

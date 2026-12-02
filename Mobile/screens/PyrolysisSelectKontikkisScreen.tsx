@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import {
-  producerRegistryLabel,
+  zoneRegistryLabel,
   type PyrolysisKontikkiOption,
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
@@ -47,11 +47,11 @@ function KontikkiRow({
     >
       <View style={styles.rowLeft}>
         <Text style={styles.rowTitle}>{item.kontikki_code}</Text>
-        {item.producer_name ? (
+        {item.zone_name ? (
           <Text style={styles.rowMeta}>
-            {item.producer_name}
-            {item.producer_registry
-              ? ` · ${producerRegistryLabel(item.producer_registry)}`
+            {item.zone_name}
+            {item.zone_registry
+              ? ` · ${zoneRegistryLabel(item.zone_registry)}`
               : ""}
           </Text>
         ) : null}

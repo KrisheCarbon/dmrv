@@ -91,14 +91,14 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
     () =>
       [...sites]
         .sort((a, b) => {
-          const byProducer = (a.producerName ?? "").localeCompare(b.producerName ?? "");
-          if (byProducer !== 0) return byProducer;
+          const byZone = (a.zoneName ?? "").localeCompare(b.zoneName ?? "");
+          if (byZone !== 0) return byZone;
           return a.siteName.localeCompare(b.siteName);
         })
         .map((site) => ({
           value: site.id,
           label: site.siteName,
-          group: site.producerName ?? "Producer",
+          group: site.zoneName ?? "Zone",
         })),
     [sites],
   );
@@ -773,7 +773,7 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
             <>
               <FormPicker
                 label="Production site *"
-                value={collection.producerSiteId ?? ""}
+                value={collection.zoneSiteId ?? ""}
                 options={siteOptions}
                 searchable
                 searchPlaceholder="Search production site"
@@ -782,16 +782,16 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
                 onValueChange={(siteId) => {
                   const site = sites.find((item) => item.id === siteId);
                   void save({
-                    producerSiteId: siteId || null,
-                    producerId: site?.producerId ?? null,
-                    producerName: site?.siteName ?? null,
+                    zoneSiteId: siteId || null,
+                    zoneId: site?.zoneId ?? null,
+                    zoneName: site?.siteName ?? null,
                   });
                 }}
               />
               <Text style={styles.metaLine}>
                 {siteOptions.length === 0
-                  ? "No production sites are on the producers assigned to you. Add the sites on that producer first."
-                  : "Every production site on the producers assigned to you is listed here."}
+                  ? "No production sites are on the zones assigned to you. Add the sites on that zone first."
+                  : "Every production site on the zones assigned to you is listed here."}
               </Text>
 
               <TractorNotice />

@@ -22,8 +22,8 @@ export default async function NetworkOverviewPage() {
       role={viewer ? role : undefined}
       description={
         viewer
-          ? "Partners, producers, clusters, kontikkis, and farmers."
-          : "Partners, producers, clusters, kontikkis, supervisors, climapreneurs, and farmers."
+          ? "Partners, zones, clusters, kontikkis, and farmers."
+          : "Partners, zones, clusters, kontikkis, supervisors, climapreneurs, and farmers."
       }
       stats={stats}
     />

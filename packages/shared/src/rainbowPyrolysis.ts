@@ -2,7 +2,7 @@ import type { FieldPhotoMetadata, MoistureReading } from "./pyrolysis";
 import {
   pyrolysisProtocolForRegistry,
   type PyrolysisProtocol,
-} from "./producerRegistry";
+} from "./zoneRegistry";
 
 /**
  * Moisture photos for cotton on a 1,000-1,099 L kiln.
@@ -137,8 +137,8 @@ export interface RainbowPyrolysisBatchRecord {
   session_id: string;
   kontikki_id: string;
   kontikki_code: string;
-  producer_id?: string | null;
-  producer_name?: string | null;
+  zone_id?: string | null;
+  zone_name?: string | null;
   protocol: "rainbow";
   batch_number?: string | null;
   generated_batch_code?: string | null;

@@ -137,7 +137,7 @@ const BASE_MODULES = [
   {
     id: "inspections",
     title: "Inspections",
-    desc: "Producer visits, reports, and photos",
+    desc: "Zone visits, reports, and photos",
     active: true,
     screen: "Inspections",
     roles: ["admin", "manager"]

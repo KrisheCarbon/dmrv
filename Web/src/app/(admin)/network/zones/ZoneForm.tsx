@@ -5,51 +5,51 @@ import { useRouter } from "next/navigation";
 import LocationPicker from "@/components/maps/Locationpicker";
 import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import SignedStorageLink from "@/components/SignedStorageLink";
-import { BIOCHAR_PRODUCER_DOCS_BUCKET, ORGANIZATION_DOCUMENT_ACCEPT } from "@/lib/privateStorage";
+import { ZONE_DOCS_BUCKET, ORGANIZATION_DOCUMENT_ACCEPT } from "@/lib/privateStorage";
 import { browserData } from "@/lib/awsDataBrowser";
 import {
-  deleteBiocharProducerDoc,
-  fileNameFromBiocharProducerDocPath,
-  uploadBiocharProducerDoc,
-  uploadBiocharProducerOtherDoc,
-  type BiocharProducerDocType,
-} from "@/lib/uploadBiocharProducerDocs";
-import { createProducer, updateProducer } from "./actions";
+  deleteZoneDoc,
+  fileNameFromZoneDocPath,
+  uploadZoneDoc,
+  uploadZoneOtherDoc,
+  type ZoneDocType,
+} from "@/lib/uploadZoneDocs";
+import { createZone, updateZone } from "./actions";
 import { listClusters } from "../clusters/actions";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
-  affiliationFromProducer,
+  affiliationFromZone,
   affiliationToSelectValue,
-  buildProducerSavePayload,
+  buildZoneSavePayload,
   createEmptySiteDraft,
   EMPTY_AFFILIATION,
   extractSupervisorIds,
   extractClusterIds,
   formatSiteModel,
   isSiteComplete,
-  producerRequiresSites,
+  zoneRequiresSites,
   resolveSiteAffiliation,
   selectValueToAffiliation,
   siteToDraft,
-  validateProducerCore,
-  validateProducerSites,
+  validateZoneCore,
+  validateZoneSites,
   normalizeOtherDocumentPaths,
-} from "./producerLib";
-import type { ProducerSavePayload } from "./producerLib";
+} from "./zoneLib";
+import type { ZoneSavePayload } from "./zoneLib";
 import type {
   AffiliationFields,
-  BiocharProducerClass,
-  BiocharProducerDetail,
-  BiocharProducerStatus,
+  ZoneClass,
+  ZoneDetail,
+  ZoneStatus,
   LocationValue,
-  ProducerRegistry,
-  ProducerSiteDraft,
-  ProducerSiteModel,
+  ZoneRegistry,
+  ZoneSiteDraft,
+  ZoneSiteModel,
 } from "@/types";
 
-interface BiocharProducerFormProps {
+interface ZoneFormProps {
   mode: "create" | "edit";
-  data?: BiocharProducerDetail;
+  data?: ZoneDetail;
   onCancel?: () => void;
 }
 
@@ -60,7 +60,7 @@ const labelClass = "text-sm font-medium text-neutral-800";
 const sectionEyebrowClass =
   "text-xs font-medium uppercase tracking-[0.18em] text-neutral-500";
 const operationModelOptions: Array<{
-  value: ProducerSiteModel;
+  value: ZoneSiteModel;
   title: string;
   description: string;
   detail: string;
@@ -68,30 +68,30 @@ const operationModelOptions: Array<{
   {
     value: "hub",
     title: "Hub",
-    description: "Producer works from fixed project sites.",
+    description: "Zone works from fixed project sites.",
     detail: "Project site details are required.",
   },
   {
     value: "mobile",
     title: "Mobile",
-    description: "Producer operates without fixed project sites.",
+    description: "Zone operates without fixed project sites.",
     detail: "No project site section is needed.",
   },
   {
     value: "both",
     title: "Hub + Mobile",
-    description: "Producer has fixed sites and mobile operations.",
+    description: "Zone has fixed sites and mobile operations.",
     detail: "Project site details are required.",
   },
 ];
 
-type ProducerDocState = {
+type ZoneDocState = {
   pendingFile: File | null;
   existingUrl: string | null;
   removed: boolean;
 };
 
-function createDocState(existingPath?: string | null): ProducerDocState {
+function createDocState(existingPath?: string | null): ZoneDocState {
   return {
     pendingFile: null,
     existingUrl: existingPath ?? null,
@@ -100,25 +100,25 @@ function createDocState(existingPath?: string | null): ProducerDocState {
 }
 
 async function resolveDocumentUrl(
-  doc: ProducerDocState,
-  producerId: string,
-  type: BiocharProducerDocType,
+  doc: ZoneDocState,
+  zoneId: string,
+  type: ZoneDocType,
   savedPath?: string | null,
 ): Promise<string | null | undefined> {
   if (doc.pendingFile) {
     if (savedPath) {
-      await deleteBiocharProducerDoc({ path: savedPath }).catch(() => undefined);
+      await deleteZoneDoc({ path: savedPath }).catch(() => undefined);
     }
-    return uploadBiocharProducerDoc({
+    return uploadZoneDoc({
       file: doc.pendingFile,
-      producerId,
+      zoneId,
       type,
     });
   }
 
   if (doc.removed) {
     if (savedPath) {
-      await deleteBiocharProducerDoc({ path: savedPath }).catch(() => undefined);
+      await deleteZoneDoc({ path: savedPath }).catch(() => undefined);
     }
     return null;
   }
@@ -132,7 +132,7 @@ type PendingOtherDocument = {
 };
 
 async function resolveOtherDocumentUrls(
-  producerId: string,
+  zoneId: string,
   savedPaths: string[],
   pendingFiles: PendingOtherDocument[],
   removedPaths: string[],
@@ -142,13 +142,13 @@ async function resolveOtherDocumentUrls(
   }
 
   for (const path of removedPaths) {
-    await deleteBiocharProducerDoc({ path }).catch(() => undefined);
+    await deleteZoneDoc({ path }).catch(() => undefined);
   }
 
   const remaining = savedPaths.filter((path) => !removedPaths.includes(path));
   const uploaded = await Promise.all(
     pendingFiles.map(({ file }) =>
-      uploadBiocharProducerOtherDoc({ file, producerId }),
+      uploadZoneOtherDoc({ file, zoneId }),
     ),
   );
 
@@ -156,10 +156,10 @@ async function resolveOtherDocumentUrls(
 }
 
 async function buildDocumentPatch(
-  producerId: string,
+  zoneId: string,
   docs: {
-    contract: ProducerDocState;
-    trainingCert: ProducerDocState;
+    contract: ZoneDocState;
+    trainingCert: ZoneDocState;
   },
   saved: {
     contractUrl?: string | null;
@@ -170,12 +170,12 @@ async function buildDocumentPatch(
     pendingFiles: PendingOtherDocument[];
     removedPaths: string[];
   },
-): Promise<Partial<ProducerSavePayload>> {
-  const patch: Partial<ProducerSavePayload> = {};
+): Promise<Partial<ZoneSavePayload>> {
+  const patch: Partial<ZoneSavePayload> = {};
 
   const contractUrl = await resolveDocumentUrl(
     docs.contract,
-    producerId,
+    zoneId,
     "contract",
     saved.contractUrl,
   );
@@ -183,14 +183,14 @@ async function buildDocumentPatch(
 
   const trainingCertUrl = await resolveDocumentUrl(
     docs.trainingCert,
-    producerId,
+    zoneId,
     "training_cert",
     saved.trainingCertUrl,
   );
   if (trainingCertUrl !== undefined) patch.training_cert_url = trainingCertUrl;
 
   const otherDocumentUrls = await resolveOtherDocumentUrls(
-    producerId,
+    zoneId,
     otherDocs.savedPaths,
     otherDocs.pendingFiles,
     otherDocs.removedPaths,
@@ -203,35 +203,35 @@ async function buildDocumentPatch(
   return patch;
 }
 
-export default function BiocharProducerForm({
+export default function ZoneForm({
   mode,
   data,
   onCancel,
-}: BiocharProducerFormProps) {
+}: ZoneFormProps) {
   const router = useRouter();
   const isEdit = mode === "edit";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [producerId, setProducerId] = useState<string | null>(data?.id ?? null);
-  const [generatedProducerCode, setGeneratedProducerCode] = useState(
-    data?.producer_code ?? null,
+  const [zoneId, setZoneId] = useState<string | null>(data?.id ?? null);
+  const [generatedZoneCode, setGeneratedZoneCode] = useState(
+    data?.zone_code ?? null,
   );
-  const [registryProducerId, setRegistryProducerId] = useState(
-    data?.registry_producer_id ?? "",
+  const [registryZoneId, setRegistryZoneId] = useState(
+    data?.registry_zone_id ?? "",
   );
-  const [registry, setRegistry] = useState<ProducerRegistry | "">(
+  const [registry, setRegistry] = useState<ZoneRegistry | "">(
     data?.registry ?? "",
   );
   const [name, setName] = useState(data?.name ?? "");
-  const [producerClass, setProducerClass] = useState<BiocharProducerClass>(
-    (data?.producer_class as BiocharProducerClass) ?? "artisan_pro",
+  const [zoneClass, setZoneClass] = useState<ZoneClass>(
+    (data?.zone_class as ZoneClass) ?? "artisan_pro",
   );
-  const [status, setStatus] = useState<BiocharProducerStatus>(
-    (data?.status as BiocharProducerStatus) ?? "active",
+  const [status, setStatus] = useState<ZoneStatus>(
+    (data?.status as ZoneStatus) ?? "active",
   );
-  const [producerLocation, setProducerLocation] =
-    useState<LocationValue | null>(data?.producer_location ?? null);
+  const [zoneLocation, setZoneLocation] =
+    useState<LocationValue | null>(data?.zone_location ?? null);
   const [contactName, setContactName] = useState(data?.contact_name ?? "");
   const [email, setEmail] = useState(data?.email ?? "");
   const [mobileNumber, setMobileNumber] = useState(data?.mobile_number ?? "");
@@ -239,20 +239,20 @@ export default function BiocharProducerForm({
     data?.production_started_on?.slice(0, 10) ?? "",
   );
   const [affiliation, setAffiliation] = useState(
-    data ? affiliationFromProducer(data) : EMPTY_AFFILIATION,
+    data ? affiliationFromZone(data) : EMPTY_AFFILIATION,
   );
-  const [operationModel, setOperationModel] = useState<ProducerSiteModel | "">(
+  const [operationModel, setOperationModel] = useState<ZoneSiteModel | "">(
     data?.operation_model ?? "",
   );
-  const [confirmedSites, setConfirmedSites] = useState<ProducerSiteDraft[]>(
-    () => (data?.producer_sites ?? []).map(siteToDraft),
+  const [confirmedSites, setConfirmedSites] = useState<ZoneSiteDraft[]>(
+    () => (data?.zone_sites ?? []).map(siteToDraft),
   );
-  const [draftSites, setDraftSites] = useState<ProducerSiteDraft[]>([]);
+  const [draftSites, setDraftSites] = useState<ZoneSiteDraft[]>([]);
   const [supervisorIds, setSupervisorIds] = useState<string[]>(() =>
-    extractSupervisorIds(data?.biochar_producer_supervisors),
+    extractSupervisorIds(data?.zone_supervisors),
   );
   const [clusterIds, setClusterIds] = useState<string[]>(() =>
-    extractClusterIds(data?.biochar_producer_clusters),
+    extractClusterIds(data?.zone_clusters),
   );
   const [contractDoc, setContractDoc] = useState(() =>
     createDocState(data?.contract_url),
@@ -273,7 +273,7 @@ export default function BiocharProducerForm({
   const operationModelSectionRef = useRef<HTMLElement>(null);
   const previousOperationModel = useRef(operationModel);
 
-  const sitesRequired = producerRequiresSites(operationModel);
+  const sitesRequired = zoneRequiresSites(operationModel);
   const selectedOperationModel = operationModelOptions.find(
     (option) => option.value === operationModel,
   );
@@ -309,11 +309,11 @@ export default function BiocharProducerForm({
     });
   }, [operationModel]);
 
-  function handleOperationModelChange(model: ProducerSiteModel) {
+  function handleOperationModelChange(model: ZoneSiteModel) {
     if (model === operationModel) return;
     setOperationModel(model);
     setError(null);
-    if (producerRequiresSites(model) && draftSites.length === 0) {
+    if (zoneRequiresSites(model) && draftSites.length === 0) {
       setDraftSites([createEmptySiteDraft()]);
     }
   }
@@ -331,20 +331,20 @@ export default function BiocharProducerForm({
       return;
     }
 
-    if (!producerLocation || !operationModel) {
-      setError("Producer location and operating model are required.");
+    if (!zoneLocation || !operationModel) {
+      setError("Zone location and operating model are required.");
       setSaving(false);
       saveInFlight.current = false;
       return;
     }
 
-    const coreError = validateProducerCore({
+    const coreError = validateZoneCore({
       name,
       contactName,
       email,
       mobileNumber,
       productionStartedOn,
-      producerLocation,
+      zoneLocation,
       affiliation,
       operationModel,
       registry,
@@ -357,7 +357,7 @@ export default function BiocharProducerForm({
     }
 
     if (sitesRequired) {
-      const sitesError = validateProducerSites(confirmedSites);
+      const sitesError = validateZoneSites(confirmedSites);
       if (sitesError) {
         setError(sitesError);
         setSaving(false);
@@ -367,13 +367,13 @@ export default function BiocharProducerForm({
     }
 
     try {
-      const payload = buildProducerSavePayload({
-        registryProducerId,
+      const payload = buildZoneSavePayload({
+        registryZoneId,
         registry,
         name,
-        producerClass,
+        zoneClass,
         status,
-        producerLocation,
+        zoneLocation,
         contactName,
         email,
         mobileNumber,
@@ -388,9 +388,9 @@ export default function BiocharProducerForm({
         otherDocumentUrls: normalizeOtherDocumentPaths(data ?? {}),
       });
 
-      if (isEdit && producerId) {
+      if (isEdit && zoneId) {
         const docPatch = await buildDocumentPatch(
-          producerId,
+          zoneId,
           {
             contract: contractDoc,
             trainingCert: trainingCertDoc,
@@ -407,14 +407,14 @@ export default function BiocharProducerForm({
         );
         Object.assign(payload, docPatch);
         unwrapQuery(
-          await updateProducer(producerId, payload),
-          "Failed to save producer",
+          await updateZone(zoneId, payload),
+          "Failed to save zone",
         );
-        router.push(`/network/biochar-producers/${producerId}`);
+        router.push(`/network/zones/${zoneId}`);
         return;
       }
 
-      const result = await createProducer(payload);
+      const result = await createZone(payload);
       const docPatch = await buildDocumentPatch(
         result.id,
         {
@@ -430,13 +430,13 @@ export default function BiocharProducerForm({
       );
       if (Object.keys(docPatch).length > 0) {
         unwrapQuery(
-          await updateProducer(result.id, docPatch),
-          "Failed to save producer",
+          await updateZone(result.id, docPatch),
+          "Failed to save zone",
         );
       }
-      router.push(`/network/biochar-producers/${result.id}`);
+      router.push(`/network/zones/${result.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save producer");
+      setError(err instanceof Error ? err.message : "Failed to save zone");
       setSaving(false);
       saveInFlight.current = false;
     }
@@ -446,23 +446,23 @@ export default function BiocharProducerForm({
     <div className="space-y-6 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm shadow-neutral-200/40">
       <section className={sectionClass}>
         <div>
-          <p className={sectionEyebrowClass}>Producer</p>
+          <p className={sectionEyebrowClass}>Zone</p>
           <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Producer details
+            Zone details
           </h3>
           <p className="mt-1 text-sm text-neutral-500">
             Core identity and registration information.
           </p>
         </div>
 
-        {generatedProducerCode ? (
+        {generatedZoneCode ? (
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
-            <p className="text-xs text-neutral-500">Generated producer ID</p>
-            <p className="text-sm font-medium font-mono">{generatedProducerCode}</p>
+            <p className="text-xs text-neutral-500">Generated zone ID</p>
+            <p className="text-sm font-medium font-mono">{generatedZoneCode}</p>
           </div>
         ) : (
           <p className="text-xs text-neutral-500">
-            A system-generated producer ID (e.g. BP-…) is assigned when you save.
+            A system-generated zone ID (e.g. BP-…) is assigned when you save.
           </p>
         )}
 
@@ -474,7 +474,7 @@ export default function BiocharProducerForm({
               value={registry}
               disabled={Boolean(data?.registry)}
               onChange={(e) =>
-                setRegistry(e.target.value as ProducerRegistry | "")
+                setRegistry(e.target.value as ZoneRegistry | "")
               }
             >
               <option value="">Select registry</option>
@@ -491,22 +491,22 @@ export default function BiocharProducerForm({
             </p>
           </div>
           <input
-            placeholder="Registry producer ID (optional)"
+            placeholder="Registry zone ID (optional)"
             className={inputClass}
-            value={registryProducerId}
-            onChange={(e) => setRegistryProducerId(e.target.value)}
+            value={registryZoneId}
+            onChange={(e) => setRegistryZoneId(e.target.value)}
           />
           <input
-            placeholder="Producer name *"
+            placeholder="Zone name *"
             className={inputClass}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <select
             className={inputClass}
-            value={producerClass}
+            value={zoneClass}
             onChange={(e) =>
-              setProducerClass(e.target.value as BiocharProducerClass)
+              setZoneClass(e.target.value as ZoneClass)
             }
           >
             <option value="artisan_pro">Artisan Pro</option>
@@ -518,7 +518,7 @@ export default function BiocharProducerForm({
             <select
               className={inputClass}
               value={status}
-              onChange={(e) => setStatus(e.target.value as BiocharProducerStatus)}
+              onChange={(e) => setStatus(e.target.value as ZoneStatus)}
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -534,7 +534,7 @@ export default function BiocharProducerForm({
             Contact details
           </h3>
           <p className="mt-1 text-sm text-neutral-500">
-            The main contact and operating location for this producer.
+            The main contact and operating location for this zone.
           </p>
         </div>
         <input
@@ -581,10 +581,10 @@ export default function BiocharProducerForm({
           onChange={setAffiliation}
         />
         <div className="space-y-2">
-          <label className={labelClass}>Producer location *</label>
+          <label className={labelClass}>Zone location *</label>
           <LocationPicker
-            value={producerLocation}
-            onChange={setProducerLocation}
+            value={zoneLocation}
+            onChange={setZoneLocation}
           />
         </div>
       </section>
@@ -599,7 +599,7 @@ export default function BiocharProducerForm({
             Operating model *
           </h3>
           <p className="mt-1 text-sm text-neutral-500">
-            Choose how this producer operates. This selection only controls
+            Choose how this zone operates. This selection only controls
             which site details are shown below.
           </p>
         </div>
@@ -653,7 +653,7 @@ export default function BiocharProducerForm({
             </span>{" "}
             selected.{" "}
             {sitesRequired
-              ? "Add and save at least one project site below before saving this producer."
+              ? "Add and save at least one project site below before saving this zone."
               : "The project-site form is hidden for this model, keeping the page lighter."}
           </div>
         ) : null}
@@ -676,7 +676,7 @@ export default function BiocharProducerForm({
                 Not required for {formatSiteModel(operationModel)}
               </h3>
               <p className="mt-1 text-sm text-neutral-500">
-                This keeps mobile-only producers simple. Switch back to Hub or
+                This keeps mobile-only zones simple. Switch back to Hub or
                 Hub + Mobile if you need to manage fixed project sites.
               </p>
             </div>
@@ -797,7 +797,7 @@ export default function BiocharProducerForm({
           onClick={handleSave}
           className="rounded-xl bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-dark-hover disabled:opacity-50"
         >
-          {saving ? "Saving..." : isEdit ? "Save changes" : "Create producer"}
+          {saving ? "Saving..." : isEdit ? "Save changes" : "Create zone"}
         </button>
       </div>
     </div>
@@ -905,11 +905,11 @@ function MultiDocumentUpload({
             >
               <div className="min-w-0">
                 <SignedStorageLink
-                  bucket={BIOCHAR_PRODUCER_DOCS_BUCKET}
+                  bucket={ZONE_DOCS_BUCKET}
                   path={path}
                   className="truncate text-sm font-medium text-brand-dark hover:underline"
                 >
-                  {fileNameFromBiocharProducerDocPath(path)}
+                  {fileNameFromZoneDocPath(path)}
                 </SignedStorageLink>
                 <p className="mt-1 text-xs text-neutral-500">Saved document</p>
               </div>
@@ -978,7 +978,7 @@ function DocumentUpload({
   onRemove,
 }: {
   label: string;
-  doc: ProducerDocState;
+  doc: ZoneDocState;
   onFileChange: (file: File | null) => void;
   onRemove: () => void;
 }) {
@@ -988,7 +988,7 @@ function DocumentUpload({
   const displayName = doc.pendingFile
     ? doc.pendingFile.name
     : doc.existingUrl
-      ? fileNameFromBiocharProducerDocPath(doc.existingUrl)
+      ? fileNameFromZoneDocPath(doc.existingUrl)
       : null;
 
   function handleRemove() {
@@ -1010,7 +1010,7 @@ function DocumentUpload({
               </p>
             ) : doc.existingUrl ? (
               <SignedStorageLink
-                bucket={BIOCHAR_PRODUCER_DOCS_BUCKET}
+                bucket={ZONE_DOCS_BUCKET}
                 path={doc.existingUrl}
                 className="truncate text-sm font-medium text-brand-dark hover:underline"
               >
@@ -1102,7 +1102,7 @@ function ClusterSection({
           </h3>
           <p className="mt-0.5 text-xs text-neutral-500">
             Select one or more clusters. Farmers from these clusters appear when
-            this producer&apos;s team records mixing.
+            this zone&apos;s team records mixing.
           </p>
         </div>
 
@@ -1228,7 +1228,7 @@ function SupervisorSection({
             Supervisors
           </h3>
           <p className="mt-0.5 text-xs text-neutral-500">
-            Select one or more supervisors for this producer. They can also
+            Select one or more supervisors for this zone. They can also
             operate any kontikki at this site.
           </p>
         </div>
@@ -1301,17 +1301,17 @@ function ProjectSitesSection({
   onDraftChange,
   required,
 }: {
-  confirmedSites: ProducerSiteDraft[];
-  onConfirmedChange: (sites: ProducerSiteDraft[]) => void;
-  draftSites: ProducerSiteDraft[];
+  confirmedSites: ZoneSiteDraft[];
+  onConfirmedChange: (sites: ZoneSiteDraft[]) => void;
+  draftSites: ZoneSiteDraft[];
   onDraftChange: (
     sites:
-      | ProducerSiteDraft[]
-      | ((current: ProducerSiteDraft[]) => ProducerSiteDraft[]),
+      | ZoneSiteDraft[]
+      | ((current: ZoneSiteDraft[]) => ZoneSiteDraft[]),
   ) => void;
   required?: boolean;
 }) {
-  function updateDraft(clientId: string, patch: Partial<ProducerSiteDraft>) {
+  function updateDraft(clientId: string, patch: Partial<ZoneSiteDraft>) {
     onDraftChange((current) =>
       current.map((s) =>
         s.clientId === clientId ? { ...s, ...patch } : s,
@@ -1367,7 +1367,7 @@ function ProjectSitesSection({
             Project sites{required ? " *" : ""}
           </h3>
           <p className="mt-1 text-sm text-slate-500">
-            Draw each site as a polygon. A kiln run is accepted only inside that boundary. Save each site, then submit the producer once at the bottom.
+            Draw each site as a polygon. A kiln run is accepted only inside that boundary. Save each site, then submit the zone once at the bottom.
           </p>
         </div>
         

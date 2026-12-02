@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import KontikkiProducerOperatorFields from "./KontikkiProducerOperatorFields";
+import KontikkiZoneOperatorFields from "./KontikkiZoneOperatorFields";
 import { createKontikki, updateKontikki } from "./actions";
 import { extractOperatorIds } from "./kontikkiOperators";
 import SignedStorageLink from "@/components/SignedStorageLink";
@@ -21,7 +21,7 @@ import type { KontikkiDetail, KontikkiStatus } from "@/types";
 interface KontikkiFormProps {
   mode: "create" | "edit";
   data?: KontikkiDetail | null;
-  defaultProducerId?: string;
+  defaultZoneId?: string;
   onSuccess: (id: string) => void;
   onCancel: () => void;
 }
@@ -41,8 +41,8 @@ interface PhotoGalleryState {
 interface KontikkiFormState {
   kontikki_code: string;
   module_id: string;
-  producer_id: string;
-  producer_registry: string;
+  zone_id: string;
+  zone_registry: string;
   operator_ids: string[];
   status: KontikkiStatus;
   use_model: "hub" | "mobile";
@@ -65,23 +65,23 @@ function emptyGallery(savedPaths: string[] = []): PhotoGalleryState {
 
 function toFormState(
   data: KontikkiDetail | null | undefined,
-  defaultProducerId?: string,
+  defaultZoneId?: string,
 ): KontikkiFormState {
   return {
     kontikki_code: data?.kontikki_code ?? "",
     module_id: data?.module_id ?? "",
-    producer_id:
-      data?.biochar_producer_id ??
-      (Array.isArray(data?.biochar_producer)
-        ? data?.biochar_producer[0]?.id
-        : data?.biochar_producer?.id) ??
-      defaultProducerId ??
+    zone_id:
+      data?.zone_id ??
+      (Array.isArray(data?.zone)
+        ? data?.zone[0]?.id
+        : data?.zone?.id) ??
+      defaultZoneId ??
       "",
-    producer_registry: (() => {
-      const producer = Array.isArray(data?.biochar_producer)
-        ? data?.biochar_producer[0]
-        : data?.biochar_producer;
-      return producer?.registry ?? "";
+    zone_registry: (() => {
+      const zone = Array.isArray(data?.zone)
+        ? data?.zone[0]
+        : data?.zone;
+      return zone?.registry ?? "";
     })(),
     operator_ids: extractOperatorIds(data?.kontikki_operators),
     status: (data?.status as KontikkiStatus) ?? "active",
@@ -201,7 +201,7 @@ function PhotoUploadSection({
 export default function KontikkiForm({
   mode,
   data,
-  defaultProducerId,
+  defaultZoneId,
   onSuccess,
   onCancel,
 }: KontikkiFormProps) {
@@ -209,7 +209,7 @@ export default function KontikkiForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<KontikkiFormState>(() =>
-    toFormState(data, defaultProducerId),
+    toFormState(data, defaultZoneId),
   );
 
   const pendingPreviewUrls = useMemo(
@@ -301,7 +301,7 @@ export default function KontikkiForm({
 
     if (
       !form.kontikki_code.trim() ||
-      !form.producer_id ||
+      !form.zone_id ||
       form.operator_ids.length === 0 ||
       !form.top_diameter_cm ||
       !form.bottom_diameter_cm ||
@@ -323,11 +323,11 @@ export default function KontikkiForm({
       return;
     }
 
-    const rainbowProducer =
-      form.producer_registry === "rainbow" || form.producer_registry === "both";
-    if (rainbowProducer && !form.module_id.trim()) {
+    const rainbowZone =
+      form.zone_registry === "rainbow" || form.zone_registry === "both";
+    if (rainbowZone && !form.module_id.trim()) {
       setError(
-        "Hardware module ID is required when this kontikki is assigned to a Rainbow producer.",
+        "Hardware module ID is required when this kontikki is assigned to a Rainbow zone.",
       );
       return;
     }
@@ -359,7 +359,7 @@ export default function KontikkiForm({
       const baseRow = {
         kontikki_code: form.kontikki_code.trim(),
         module_id: form.module_id.trim() || null,
-        biochar_producer_id: form.producer_id,
+        zone_id: form.zone_id,
         status: form.status,
         use_model: form.use_model,
         top_diameter_cm: Number(form.top_diameter_cm),
@@ -447,15 +447,15 @@ export default function KontikkiForm({
 
   return (
     <div className="space-y-6 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm shadow-neutral-200/40">
-      <KontikkiProducerOperatorFields
+      <KontikkiZoneOperatorFields
         kontikkiName={form.kontikki_code}
-        producerId={form.producer_id}
+        zoneId={form.zone_id}
         operatorIds={form.operator_ids}
         onKontikkiNameChange={(kontikki_code) =>
           setForm((prev) => ({ ...prev, kontikki_code }))
         }
-        onProducerChange={(producer_id, producer_registry) =>
-          setForm((prev) => ({ ...prev, producer_id, producer_registry }))
+        onZoneChange={(zone_id, zone_registry) =>
+          setForm((prev) => ({ ...prev, zone_id, zone_registry }))
         }
         onOperatorIdsChange={(operator_ids) =>
           setForm((prev) => ({ ...prev, operator_ids }))
@@ -510,8 +510,8 @@ export default function KontikkiForm({
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-neutral-700">
             Hardware module ID
-            {form.producer_registry === "rainbow" ||
-            form.producer_registry === "both"
+            {form.zone_registry === "rainbow" ||
+            form.zone_registry === "both"
               ? " *"
               : ""}
           </label>
@@ -523,14 +523,14 @@ export default function KontikkiForm({
             }
             placeholder="AA:BB:CC:DD:EE:FF"
             required={
-              form.producer_registry === "rainbow" ||
-              form.producer_registry === "both"
+              form.zone_registry === "rainbow" ||
+              form.zone_registry === "both"
             }
           />
           <p className="text-xs text-neutral-500">
-            {form.producer_registry === "rainbow" ||
-            form.producer_registry === "both"
-              ? "Required for a Rainbow producer. Enter the sensor Bluetooth address, or the KILN_ID on an older board. The kiln sensor screen only connects to this module."
+            {form.zone_registry === "rainbow" ||
+            form.zone_registry === "both"
+              ? "Required for a Rainbow zone. Enter the sensor Bluetooth address, or the KILN_ID on an older board. The kiln sensor screen only connects to this module."
               : "For a KriSHE Carbon node, enter the sensor Bluetooth address. For an older Kiln-ESP32 board, enter its KILN_ID. The kiln sensor screen only connects to this module."}
           </p>
         </div>

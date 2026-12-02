@@ -54,8 +54,8 @@ function KontikkiCard({
       ) : null}
 
       <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
-        {row.producerName ? (
-          <Text style={styles.producerName}>{row.producerName}</Text>
+        {row.zoneName ? (
+          <Text style={styles.zoneName}>{row.zoneName}</Text>
         ) : null}
         {row.reviewStatus || row.uploadStatus === "synced" ? (
           <ReviewStatusBadge status={row.reviewStatus || "pending"} />
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
     fontSize: typeScale.label,
     color: colors.textSecondary,
   },
-  producerName: {
+  zoneName: {
     fontFamily: fonts.bold,
     fontSize: typeScale.bodySmall,
     color: colors.brunswick,

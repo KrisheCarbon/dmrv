@@ -142,7 +142,7 @@ function CollectionCard({
         <Text style={styles.cardStage}>{stageLabel(item)}</Text>
       </View>
       <Text style={styles.cardMeta}>
-        To {item.producerName || "production site not set"}
+        To {item.zoneName || "production site not set"}
         {item.tractorNumber ? ` · ${item.tractorNumber}` : ""}
       </Text>
       {plotLabel ? <Text style={styles.cardDistanceUnknown}>{plotLabel}</Text> : null}
@@ -327,7 +327,7 @@ export default function BiomassCollectionDashboardScreen({ navigation }) {
           ListFooterComponent={
             <ClusterRecordList
               title="Other trips at your production sites"
-              note="Includes every site on the producers assigned to you. Submitted entries cannot be edited."
+              note="Includes every site on the zones assigned to you. Submitted entries cannot be edited."
               rows={clusterRows}
             />
           }

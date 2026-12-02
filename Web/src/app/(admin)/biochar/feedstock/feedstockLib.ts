@@ -1,14 +1,14 @@
 import type {
   FeedstockDetail,
   FeedstockLabStatus,
-  FeedstockProducerRef,
+  FeedstockZoneRef,
   MethaneCompensationStrategy,
 } from "@/types";
 import { buildSearchIndex } from "@/lib/searchIndex";
 
 export type FeedstockSavePayload = {
   biomass_type: string;
-  biochar_producer_id: string;
+  zone_id: string;
   biochar_bulk_density_kg_m3: number;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
@@ -63,42 +63,42 @@ export function formatMethaneStrategy(
   return match?.label ?? strategy ?? "—";
 }
 
-export function resolveFeedstockProducer(
-  feedstock: Pick<FeedstockDetail, "biochar_producer" | "biochar_producer_id">,
-): FeedstockProducerRef | null {
-  const producer = Array.isArray(feedstock.biochar_producer)
-    ? feedstock.biochar_producer[0]
-    : feedstock.biochar_producer;
+export function resolveFeedstockZone(
+  feedstock: Pick<FeedstockDetail, "zone" | "zone_id">,
+): FeedstockZoneRef | null {
+  const zone = Array.isArray(feedstock.zone)
+    ? feedstock.zone[0]
+    : feedstock.zone;
 
-  if (producer?.id) {
-    return producer;
+  if (zone?.id) {
+    return zone;
   }
 
-  if (feedstock.biochar_producer_id) {
-    return { id: feedstock.biochar_producer_id };
+  if (feedstock.zone_id) {
+    return { id: feedstock.zone_id };
   }
 
   return null;
 }
 
-export function producerLabel(producer: FeedstockProducerRef | null) {
-  if (!producer) return "—";
-  if (producer.name && producer.producer_code) {
-    return `${producer.name} (${producer.producer_code})`;
+export function zoneLabel(zone: FeedstockZoneRef | null) {
+  if (!zone) return "—";
+  if (zone.name && zone.zone_code) {
+    return `${zone.name} (${zone.zone_code})`;
   }
-  return producer.name ?? producer.producer_code ?? producer.id;
+  return zone.name ?? zone.zone_code ?? zone.id;
 }
 
 export function feedstockSearchIndex(feedstock: FeedstockDetail): string {
-  const producer = resolveFeedstockProducer(feedstock);
+  const zone = resolveFeedstockZone(feedstock);
   return buildSearchIndex(
     feedstock.id,
     feedstock.biomass_type,
-    producerLabel(producer),
-    producer?.name,
-    producer?.producer_code,
-    producer?.id,
-    feedstock.biochar_producer_id,
+    zoneLabel(zone),
+    zone?.name,
+    zone?.zone_code,
+    zone?.id,
+    feedstock.zone_id,
     feedstock.lab_status,
     formatLabStatus(feedstock.lab_status),
     feedstock.biochar_bulk_density_kg_m3,

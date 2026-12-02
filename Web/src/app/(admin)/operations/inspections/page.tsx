@@ -21,7 +21,7 @@ import {
   listInspections,
   type InspectionRecord,
 } from "./actions";
-import type { OpsProducer } from "../trainings/actions";
+import type { OpsZone } from "../trainings/actions";
 
 function formatWhen(value: string): string {
   const date = new Date(value);
@@ -48,7 +48,7 @@ export default function OperationsInspectionsPage() {
   const adding = searchParams.get("new") === "1";
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<InspectionRecord[]>([]);
-  const [producers, setProducers] = useState<OpsProducer[]>([]);
+  const [zones, setZones] = useState<OpsZone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export default function OperationsInspectionsPage() {
         getInspectionOptions(),
       ]);
       setRows(inspections);
-      setProducers(options.producers);
+      setZones(options.zones);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load inspections.");
     } finally {
@@ -87,7 +87,7 @@ export default function OperationsInspectionsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Inspections</h1>
           <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            One producer per visit, with the report and photos.
+            One zone per visit, with the report and photos.
           </p>
         </div>
         {canManage && !adding ? (
@@ -112,7 +112,7 @@ export default function OperationsInspectionsPage() {
 
       {adding ? (
         <InspectionForm
-          producers={producers}
+          zones={zones}
           onCancel={() => router.back()}
           onSaved={() => {
             router.back();
@@ -129,20 +129,20 @@ export default function OperationsInspectionsPage() {
             columns={[
               { key: "when", label: "Date and time" },
               { key: "inspector", label: "Inspector", filterable: true },
-              { key: "producer", label: "Producer", filterable: true },
+              { key: "zone", label: "Zone", filterable: true },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               inspector: row.inspector_name,
-              producer: row.producer.name,
+              zone: row.zone.name,
             }))}
           />
           {selected ? (
             <section className="rounded-2xl border border-neutral-200 bg-white p-4">
               <h2 className="text-lg font-medium text-neutral-950">{selected.inspector_name}</h2>
               <p className="mt-1 text-sm text-neutral-500">
-                {formatWhen(selected.held_at)} · {selected.producer.name}
+                {formatWhen(selected.held_at)} · {selected.zone.name}
               </p>
               <FileGroups files={selected.files} />
             </section>
@@ -154,17 +154,17 @@ export default function OperationsInspectionsPage() {
 }
 
 function InspectionForm({
-  producers,
+  zones,
   onCancel,
   onSaved,
 }: {
-  producers: OpsProducer[];
+  zones: OpsZone[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [heldAt, setHeldAt] = useState(localNow);
   const [inspector, setInspector] = useState("");
-  const [producerId, setProducerId] = useState("");
+  const [zoneId, setZoneId] = useState("");
   const [report, setReport] = useState<File | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const [videos, setVideos] = useState<File[]>([]);
@@ -177,8 +177,8 @@ function InspectionForm({
       setError("Enter the inspector’s name.");
       return;
     }
-    if (!producerId) {
-      setError("Select one producer.");
+    if (!zoneId) {
+      setError("Select one zone.");
       return;
     }
     if (!report) {
@@ -199,7 +199,7 @@ function InspectionForm({
       await createInspection({
         held_at: new Date(heldAt).toISOString(),
         inspector_name: inspector.trim(),
-        producer_id: producerId,
+        zone_id: zoneId,
         files,
       });
       onSaved();
@@ -223,16 +223,16 @@ function InspectionForm({
         />
       </label>
       <label className="block max-w-md space-y-1">
-        <span className="text-xs font-medium text-neutral-700">Producer</span>
+        <span className="text-xs font-medium text-neutral-700">Zone</span>
         <select
-          value={producerId}
-          onChange={(event) => setProducerId(event.target.value)}
+          value={zoneId}
+          onChange={(event) => setZoneId(event.target.value)}
           className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-3 text-base"
         >
-          <option value="">Select one producer</option>
-          {producers.map((producer) => (
-            <option key={producer.id} value={producer.id}>
-              {producer.name}
+          <option value="">Select one zone</option>
+          {zones.map((zone) => (
+            <option key={zone.id} value={zone.id}>
+              {zone.name}
             </option>
           ))}
         </select>

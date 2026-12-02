@@ -172,8 +172,8 @@ export class PyrolysisSessionsService {
         kontikki_code,
         status,
         use_model,
-        biochar_producer_id,
-        biochar_producer:biochar_producers ( registry, name )
+        zone_id,
+        zone:zones ( registry, name )
       `,
       )
       .in('id', kontikkiIds);
@@ -200,20 +200,20 @@ export class PyrolysisSessionsService {
     const csiRows = [];
     const rainbowRows = [];
     for (const row of kontikkis ?? []) {
-      const producerRaw = row.biochar_producer as
+      const zoneRaw = row.zone as
         | { registry?: string | null; name?: string | null }
         | { registry?: string | null; name?: string | null }[]
         | null;
-      const producer = Array.isArray(producerRaw) ? producerRaw[0] : producerRaw;
-      const protocol = pyrolysisProtocolForRegistry(producer?.registry);
+      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
+      const protocol = pyrolysisProtocolForRegistry(zone?.registry);
       const kilnUse = row.use_model === 'mobile' ? 'mobile' : 'hub';
       if (protocol === 'rainbow') {
         rainbowRows.push({
           session_id: sessionId,
           kontikki_id: row.id,
           kontikki_code: row.kontikki_code,
-          producer_id: row.biochar_producer_id,
-          producer_name: producer?.name ?? null,
+          zone_id: row.zone_id,
+          zone_name: zone?.name ?? null,
           kiln_use: kilnUse,
         });
       } else {
@@ -887,8 +887,8 @@ export class PyrolysisSessionsService {
         session_id: row.session_id as string,
         kontikki_id: row.kontikki_id as string,
         kontikki_code: row.kontikki_code as string,
-        producer_id: (row.producer_id as string) ?? null,
-        producer_name: (row.producer_name as string) ?? null,
+        zone_id: (row.zone_id as string) ?? null,
+        zone_name: (row.zone_name as string) ?? null,
         protocol: 'rainbow' as const,
         batch_number: (row.batch_number as string) ?? null,
       generated_batch_code: (row.generated_batch_code as string) ?? null,

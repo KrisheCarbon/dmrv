@@ -39,7 +39,7 @@ export type ApplicationPyrolysisLinkView = {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  producerName: string | null;
+  zoneName: string | null;
 };
 
 export type ApplicationEntryView = {
@@ -193,7 +193,7 @@ export async function toApplicationEntryView(
       pyrolysisBatchLocalId: link.pyrolysisBatchLocalId,
       kontikkiCode: link.kontikkiCode,
       batchNumber: link.batchNumber,
-      producerName: link.producerName,
+      zoneName: link.zoneName,
     })),
     bagLinks: bags.map((link) => ({
       id: link.id,
@@ -412,7 +412,7 @@ export async function setApplicationPyrolysisLinks(
         pyrolysisBatchLocalId: batch.localBatchId ?? null,
         kontikkiCode: batch.kontikki_code ?? null,
         batchNumber: batch.batch_number ?? null,
-        producerName: batch.producer_name ?? null,
+        zoneName: batch.zone_name ?? null,
       });
       const { sql, args } = buildInsert("application_pyrolysis_links", {
         id: generateId(),
@@ -587,7 +587,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batchNumber ?? null,
       kontikki_id: row.kontikkiId,
       kontikki_code: row.kontikkiCode,
-      producer_name: row.producerName ?? null,
+      zone_name: row.zoneName ?? null,
       yield_percent: row.yieldPercent ?? null,
       sample_qr_code: row.sampleQrCode ?? null,
       generated_batch_code: row.generatedBatchCode ?? null,

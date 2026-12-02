@@ -45,8 +45,8 @@ export interface PyrolysisBatchListItem {
   session_status: PyrolysisSessionStatus;
   operator_id: string;
   operator_name: string;
-  producer_id?: string | null;
-  producer_name: string;
+  zone_id?: string | null;
+  zone_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -144,8 +144,8 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   session_completed_at?: string | null;
   operator_id: string;
   operator_name: string;
-  producer_id?: string | null;
-  producer_name: string;
+  zone_id?: string | null;
+  zone_name: string;
   protocol: 'csi' | 'rainbow';
   kiln_photo_url?: string | null;
   kiln_photo_captured_at?: string | null;
@@ -217,8 +217,8 @@ const BATCH_LIST_SELECT = `
   ),
   kontikkis (
     id,
-    biochar_producer_id,
-    biochar_producer:biochar_producers (
+    zone_id,
+    zone:zones (
       id,
       name
     )
@@ -251,8 +251,8 @@ const BATCH_DETAIL_SELECT = `
   kontikkis (
     id,
     module_id,
-    biochar_producer_id,
-    biochar_producer:biochar_producers (
+    zone_id,
+    zone:zones (
       id,
       name
     )
@@ -525,7 +525,7 @@ export class PyrolysisBatchesService {
         location_lng,
         location_address,
         comment,
-        producer_name,
+        zone_name,
         created_at,
         updated_at,
         info_saved_at,
@@ -544,8 +544,8 @@ export class PyrolysisBatchesService {
         ),
         kontikkis (
           id,
-          biochar_producer_id,
-          biochar_producer:biochar_producers (
+          zone_id,
+          zone:zones (
             id,
             name
           )
@@ -560,7 +560,7 @@ export class PyrolysisBatchesService {
       const session = this.unwrap(row.rainbow_pyrolysis_sessions);
       const operator = this.unwrap(session?.users);
       const kontikki = this.unwrap(row.kontikkis);
-      const producer = this.unwrap(kontikki?.biochar_producer);
+      const zone = this.unwrap(kontikki?.zone);
       const numeric = (value: unknown) => (value != null ? Number(value) : null);
       const item: PyrolysisBatchListItem = {
         id: row.id as string,
@@ -572,9 +572,9 @@ export class PyrolysisBatchesService {
         session_status: session?.status as PyrolysisSessionStatus,
         operator_id: session?.operator_id as string,
         operator_name: (operator?.full_name as string) ?? '—',
-        producer_id: (kontikki?.biochar_producer_id as string) ?? null,
-        producer_name:
-          (producer?.name as string) ?? (row.producer_name as string) ?? '—',
+        zone_id: (kontikki?.zone_id as string) ?? null,
+        zone_name:
+          (zone?.name as string) ?? (row.zone_name as string) ?? '—',
         yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
         volume_percent: row.volume_percent != null ? Number(row.volume_percent) : null,
         pyrolysis_completed: Boolean(row.production_completed),
@@ -618,8 +618,8 @@ export class PyrolysisBatchesService {
           id,
           capacity,
           module_id,
-          biochar_producer_id,
-          biochar_producer:biochar_producers (
+          zone_id,
+          zone:zones (
             id,
             name
           )
@@ -634,7 +634,7 @@ export class PyrolysisBatchesService {
     const session = this.unwrap(data.rainbow_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(data.kontikkis);
-    const producer = this.unwrap(kontikki?.biochar_producer);
+    const zone = this.unwrap(kontikki?.zone);
     const batch = this.mapBatch(data);
     const sensor_logs = await this.sensorLogsForPyrolysis(data.kontikki_id as string, data);
     const run_proof = await this.rainbowRunProof(id, data);
@@ -649,8 +649,8 @@ export class PyrolysisBatchesService {
       session_completed_at: (session?.completed_at as string) ?? null,
       operator_id: session?.operator_id as string,
       operator_name: (operator?.full_name as string) ?? '—',
-      producer_id: (kontikki?.biochar_producer_id as string) ?? (data.producer_id as string) ?? null,
-      producer_name: (producer?.name as string) ?? (data.producer_name as string) ?? '—',
+      zone_id: (kontikki?.zone_id as string) ?? (data.zone_id as string) ?? null,
+      zone_name: (zone?.name as string) ?? (data.zone_name as string) ?? '—',
       protocol: 'rainbow',
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
       kiln_photo_captured_at: this.capturedAt(data.kiln_photo_metadata),
@@ -701,7 +701,7 @@ export class PyrolysisBatchesService {
     const session = this.unwrap(row.csi_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(row.kontikkis);
-    const producer = this.unwrap(kontikki?.biochar_producer);
+    const zone = this.unwrap(kontikki?.zone);
     const batchStatus = this.unwrap(row.csi_pyrolysis_batch_status);
     const flags = this.unwrapArray(batchStatus?.csi_pyrolysis_batch_status_flags);
     const numeric = (value: unknown) => (value != null ? Number(value) : null);
@@ -716,8 +716,8 @@ export class PyrolysisBatchesService {
       session_status: session?.status as PyrolysisSessionStatus,
       operator_id: session?.operator_id as string,
       operator_name: (operator?.full_name as string) ?? '—',
-      producer_id: (kontikki?.biochar_producer_id as string) ?? null,
-      producer_name: (producer?.name as string) ?? '—',
+      zone_id: (kontikki?.zone_id as string) ?? null,
+      zone_name: (zone?.name as string) ?? '—',
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       pyrolysis_completed: Boolean(row.pyrolysis_completed),
       review_status: (batchStatus?.status as PyrolysisBatchStatusValue) ?? 'pending',
@@ -749,7 +749,7 @@ export class PyrolysisBatchesService {
     const session = this.unwrap(row.csi_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(row.kontikkis);
-    const producer = this.unwrap(kontikki?.biochar_producer);
+    const zone = this.unwrap(kontikki?.zone);
     const batchStatusRow = this.unwrap(row.csi_pyrolysis_batch_status);
     const flags = this.unwrapArray(batchStatusRow?.csi_pyrolysis_batch_status_flags);
 
@@ -783,8 +783,8 @@ export class PyrolysisBatchesService {
       session_completed_at: (session?.completed_at as string) ?? null,
       operator_id: session?.operator_id as string,
       operator_name: (operator?.full_name as string) ?? '—',
-      producer_id: (kontikki?.biochar_producer_id as string) ?? null,
-      producer_name: (producer?.name as string) ?? '—',
+      zone_id: (kontikki?.zone_id as string) ?? null,
+      zone_name: (zone?.name as string) ?? '—',
       protocol: 'csi',
       kiln_photo_url: null,
       kiln_photo_captured_at: null,

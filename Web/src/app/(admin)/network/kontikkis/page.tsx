@@ -8,7 +8,7 @@ import DataTable from "@/components/table/DataTable";
 import { listKontikkis } from "./actions";
 import {
   resolveOperatorNames,
-  resolveProducerName,
+  resolveZoneName,
 } from "./kontikkiQueries";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "./kontikkiLib";
 import type { KontikkiTableRow } from "@/types";
@@ -28,16 +28,16 @@ export default function KontikkisPage() {
       const data = await listKontikkis();
       setKontikkis(
         data.map((k) => {
-          const producer = Array.isArray(k.biochar_producer)
-            ? k.biochar_producer[0]
-            : k.biochar_producer;
+          const zone = Array.isArray(k.zone)
+            ? k.zone[0]
+            : k.zone;
 
           return {
             id: k.id,
             kontikki_code: k.kontikki_code ?? "—",
             module_id: k.module_id?.trim() || "—",
-            producer: resolveProducerName(k),
-            producer_id: producer?.id ?? k.biochar_producer_id ?? null,
+            zone: resolveZoneName(k),
+            zone_id: zone?.id ?? k.zone_id ?? null,
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
             operators: resolveOperatorNames(k),
             status:
@@ -69,7 +69,7 @@ export default function KontikkisPage() {
             Kontikkis
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Manage pyrolysis units across your producer network.
+            Manage pyrolysis units across your zone network.
           </p>
         </div>
         {readOnly ? null : (
@@ -95,18 +95,18 @@ export default function KontikkisPage() {
           { key: "use_model", label: "Use" },
           { key: "module_id", label: "Module ID" },
           {
-            key: "producer",
-            label: "Producer",
+            key: "zone",
+            label: "Zone",
             render: (_value, row) =>
-              row.producer_id && row.producer !== "—" ? (
+              row.zone_id && row.zone !== "—" ? (
                 <Link
-                  href={`/network/biochar-producers/${row.producer_id}`}
+                  href={`/network/zones/${row.zone_id}`}
                   className="font-medium text-brand-dark hover:underline"
                 >
-                  {row.producer}
+                  {row.zone}
                 </Link>
               ) : (
-                row.producer
+                row.zone
               ),
           },
           { key: "capacity", label: "Capacity" },

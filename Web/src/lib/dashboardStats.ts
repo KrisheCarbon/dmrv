@@ -1,7 +1,7 @@
 import { backendFetch } from "@/lib/backendApi";
 
 export interface DashboardCounts {
-  producers: number;
+  zones: number;
   kontikkis: number;
   farms: number;
   supervisors: number;
@@ -19,7 +19,7 @@ export function networkOverviewStats(
   counts: DashboardCounts,
 ): Record<string, number> {
   return {
-    Producers: counts.producers,
+    Zones: counts.zones,
     Kontikkis: counts.kontikkis,
     Clusters: counts.clusters,
     Partners: counts.partners,

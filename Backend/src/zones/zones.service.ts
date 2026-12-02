@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
-  canManageProducers,
+  canManageZones,
   canViewNetwork,
   isDmrvViewer,
   withoutPeopleForDmrvViewer,
@@ -21,27 +21,27 @@ import {
   planSiteSync,
 } from './site-sync';
 
-export type ProducerSiteModel = 'hub' | 'mobile' | 'both';
-export type BiocharProducerClass = 'artisan_pro' | 'csink' | 'not_registered';
-export type ProducerRegistry = 'csi' | 'rainbow' | 'both';
-export type BiocharProducerStatus = 'active' | 'inactive';
+export type ZoneSiteModel = 'hub' | 'mobile' | 'both';
+export type ZoneClass = 'artisan_pro' | 'csink' | 'not_registered';
+export type ZoneRegistry = 'csi' | 'rainbow' | 'both';
+export type ZoneStatus = 'active' | 'inactive';
 
-const PRODUCER_REGISTRIES: ProducerRegistry[] = ['csi', 'rainbow', 'both'];
-const ASSIGNABLE_REGISTRIES: ProducerRegistry[] = ['csi', 'rainbow'];
+const ZONE_REGISTRIES: ZoneRegistry[] = ['csi', 'rainbow', 'both'];
+const ASSIGNABLE_REGISTRIES: ZoneRegistry[] = ['csi', 'rainbow'];
 
 function normalizeRegistry(
   value: string | null | undefined,
-): ProducerRegistry | null {
+): ZoneRegistry | null {
   if (!value) return null;
-  if (PRODUCER_REGISTRIES.includes(value as ProducerRegistry)) {
-    return value as ProducerRegistry;
+  if (ZONE_REGISTRIES.includes(value as ZoneRegistry)) {
+    return value as ZoneRegistry;
   }
   throw new BadRequestException('Registry must be CSI or Rainbow.');
 }
 
 function requireAssignableRegistry(
   value: string | null | undefined,
-): ProducerRegistry {
+): ZoneRegistry {
   const registry = normalizeRegistry(value);
   if (!registry || !ASSIGNABLE_REGISTRIES.includes(registry)) {
     throw new BadRequestException(
@@ -65,7 +65,7 @@ export interface LocationPayload {
   source?: string;
 }
 
-export interface ProducerSitePayload extends AffiliationPayload {
+export interface ZoneSitePayload extends AffiliationPayload {
   id?: string | null;
   site_name: string;
   site_location: LocationPayload;
@@ -75,18 +75,18 @@ export interface ProducerSitePayload extends AffiliationPayload {
   site_manager_mobile: string;
 }
 
-export interface CreateProducerPayload {
-  registry_producer_id?: string | null;
-  registry?: ProducerRegistry | null;
+export interface CreateZonePayload {
+  registry_zone_id?: string | null;
+  registry?: ZoneRegistry | null;
   name: string;
-  producer_class?: BiocharProducerClass;
-  status?: BiocharProducerStatus;
-  producer_location: LocationPayload;
+  zone_class?: ZoneClass;
+  status?: ZoneStatus;
+  zone_location: LocationPayload;
   contact_name?: string | null;
   email?: string | null;
   mobile_number?: string | null;
   production_started_on?: string | null;
-  operation_model: ProducerSiteModel;
+  operation_model: ZoneSiteModel;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -94,25 +94,25 @@ export interface CreateProducerPayload {
   training_cert_url?: string | null;
   other_document_url?: string | null;
   other_document_urls?: string[] | null;
-  sites?: ProducerSitePayload[];
+  sites?: ZoneSitePayload[];
   supervisor_ids?: string[];
   cluster_ids?: string[];
 }
 
-export interface UpdateProducerPayload extends Partial<CreateProducerPayload> {
+export interface UpdateZonePayload extends Partial<CreateZonePayload> {
   contract_url?: string | null;
   training_cert_url?: string | null;
   other_document_url?: string | null;
   other_document_urls?: string[] | null;
 }
 
-const PRODUCER_SELECT = `
+const ZONE_SELECT = `
   *,
   partner_organizations (
     id,
     org_name
   ),
-  producer_sites (
+  zone_sites (
     id,
     site_name,
     site_model,
@@ -132,14 +132,14 @@ const PRODUCER_SELECT = `
 `;
 
 @Injectable()
-export class BiocharProducersService {
+export class ZonesService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
   ) {}
 
   private assertCanManage(user: AuthenticatedUser): void {
-    if (!canManageProducers(user.role)) {
-      throw new ForbiddenException('Not allowed to manage biochar producers');
+    if (!canManageZones(user.role)) {
+      throw new ForbiddenException('Not allowed to manage zones');
     }
   }
 
@@ -156,7 +156,7 @@ export class BiocharProducersService {
     };
   }
 
-  private generateProducerCode(): string {
+  private generateZoneCode(): string {
     return `BP-${Date.now().toString(36).toUpperCase()}`;
   }
 
@@ -174,20 +174,20 @@ export class BiocharProducersService {
     this.assertCanView(user);
 
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select(
         `
         id,
-        producer_code,
-        registry_producer_id,
+        zone_code,
+        registry_zone_id,
         registry,
         name,
-        producer_class,
+        zone_class,
         status,
         contact_name,
         mobile_number,
         operation_model,
-        producer_sites ( id )
+        zone_sites ( id )
       `,
       )
       .order('created_at', { ascending: false });
@@ -200,38 +200,38 @@ export class BiocharProducersService {
     this.assertCanView(user);
 
     const { data, error } = await this.db
-      .from('biochar_producers')
-      .select(PRODUCER_SELECT)
+      .from('zones')
+      .select(ZONE_SELECT)
       .eq('id', id)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
-    if (!data) throw new NotFoundException('Producer not found');
+    if (!data) throw new NotFoundException('Zone not found');
     return this.forViewer(user, await this.attachAssignments(data, id));
   }
 
   private async attachAssignments<T extends Record<string, unknown>>(
-    producer: T,
-    producerId: string,
+    zone: T,
+    zoneId: string,
   ): Promise<T> {
-    const withSupervisors = await this.attachSupervisors(producer, producerId);
-    const withClusters = await this.attachClusters(withSupervisors, producerId);
-    return this.attachKontikkis(withClusters, producerId);
+    const withSupervisors = await this.attachSupervisors(zone, zoneId);
+    const withClusters = await this.attachClusters(withSupervisors, zoneId);
+    return this.attachKontikkis(withClusters, zoneId);
   }
 
   private async attachSupervisors<T extends Record<string, unknown>>(
-    producer: T,
-    producerId: string,
+    zone: T,
+    zoneId: string,
   ): Promise<T> {
     const { data: links, error } = await this.db
-      .from('biochar_producer_supervisors')
+      .from('zone_supervisors')
       .select('supervisor_id')
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (error) throw new BadRequestException(error.message);
 
     if (!links?.length) {
-      return { ...producer, biochar_producer_supervisors: [] };
+      return { ...zone, zone_supervisors: [] };
     }
 
     const supervisorIds = links.map((row) => row.supervisor_id as string);
@@ -247,8 +247,8 @@ export class BiocharProducersService {
     );
 
     return {
-      ...producer,
-      biochar_producer_supervisors: links.map((row) => ({
+      ...zone,
+      zone_supervisors: links.map((row) => ({
         supervisor_id: row.supervisor_id,
         users: usersById.get(row.supervisor_id as string) ?? null,
       })),
@@ -256,18 +256,18 @@ export class BiocharProducersService {
   }
 
   private async attachClusters<T extends Record<string, unknown>>(
-    producer: T,
-    producerId: string,
+    zone: T,
+    zoneId: string,
   ): Promise<T> {
     const { data: links, error } = await this.db
-      .from('biochar_producer_clusters')
+      .from('zone_clusters')
       .select('cluster_id')
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (error) throw new BadRequestException(error.message);
 
     if (!links?.length) {
-      return { ...producer, biochar_producer_clusters: [] };
+      return { ...zone, zone_clusters: [] };
     }
 
     const clusterIds = links.map((row) => row.cluster_id as string);
@@ -284,8 +284,8 @@ export class BiocharProducersService {
     );
 
     return {
-      ...producer,
-      biochar_producer_clusters: links.map((row) => ({
+      ...zone,
+      zone_clusters: links.map((row) => ({
         cluster_id: row.cluster_id,
         clusters: clustersById.get(row.cluster_id as string) ?? null,
       })),
@@ -293,18 +293,18 @@ export class BiocharProducersService {
   }
 
   private async attachKontikkis<T extends Record<string, unknown>>(
-    producer: T,
-    producerId: string,
+    zone: T,
+    zoneId: string,
   ): Promise<T> {
     const { data: kontikkis, error } = await this.db
       .from('kontikkis')
       .select('id, kontikki_code, status, module_id')
-      .eq('biochar_producer_id', producerId)
+      .eq('zone_id', zoneId)
       .order('kontikki_code', { ascending: true });
 
     if (error) throw new BadRequestException(error.message);
     if (!kontikkis?.length) {
-      return { ...producer, kontikkis: [] };
+      return { ...zone, kontikkis: [] };
     }
 
     const kontikkiIds = kontikkis.map((row) => row.id as string);
@@ -345,7 +345,7 @@ export class BiocharProducersService {
     }
 
     return {
-      ...producer,
+      ...zone,
       kontikkis: kontikkis.map((row) => ({
         ...row,
         kontikki_operators: operatorsByKontikki.get(row.id as string) ?? [],
@@ -353,19 +353,19 @@ export class BiocharProducersService {
     };
   }
 
-  async create(user: AuthenticatedUser, payload: CreateProducerPayload) {
+  async create(user: AuthenticatedUser, payload: CreateZonePayload) {
     this.assertCanManage(user);
 
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .insert({
-        producer_code: this.generateProducerCode(),
-        registry_producer_id: payload.registry_producer_id?.trim() || null,
+        zone_code: this.generateZoneCode(),
+        registry_zone_id: payload.registry_zone_id?.trim() || null,
         registry: requireAssignableRegistry(payload.registry),
         name: payload.name.trim(),
-        producer_class: payload.producer_class ?? 'artisan_pro',
+        zone_class: payload.zone_class ?? 'artisan_pro',
         status: payload.status ?? 'active',
-        producer_location: payload.producer_location,
+        zone_location: payload.zone_location,
         contact_name: payload.contact_name?.trim() || null,
         email: payload.email?.trim() || null,
         mobile_number: payload.mobile_number?.trim() || null,
@@ -398,10 +398,10 @@ export class BiocharProducersService {
 
       return this.findById(user, id);
     } catch (err) {
-      await this.db.from('biochar_producers').delete().eq('id', id);
+      await this.db.from('zones').delete().eq('id', id);
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(
-        err instanceof Error ? err.message : 'Failed to create producer',
+        err instanceof Error ? err.message : 'Failed to create zone',
       );
     }
   }
@@ -409,25 +409,25 @@ export class BiocharProducersService {
   async update(
     user: AuthenticatedUser,
     id: string,
-    payload: UpdateProducerPayload,
+    payload: UpdateZonePayload,
   ) {
     this.assertCanManage(user);
-    const existing = await this.ensureProducerExists(id);
+    const existing = await this.ensureZoneExists(id);
 
     const updates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
-    if (payload.registry_producer_id !== undefined) {
-      updates.registry_producer_id =
-        payload.registry_producer_id?.trim() || null;
+    if (payload.registry_zone_id !== undefined) {
+      updates.registry_zone_id =
+        payload.registry_zone_id?.trim() || null;
     }
     if (payload.registry !== undefined) {
       const nextRegistry = normalizeRegistry(payload.registry);
       if (existing.registry) {
         if (nextRegistry && nextRegistry !== existing.registry) {
           throw new BadRequestException(
-            'Producer registry cannot be changed after it is set. CSI and Rainbow use different production tables.',
+            'Zone registry cannot be changed after it is set. CSI and Rainbow use different production tables.',
           );
         }
       } else {
@@ -435,14 +435,14 @@ export class BiocharProducersService {
       }
     }
     if (payload.name !== undefined) updates.name = payload.name.trim();
-    if (payload.producer_class !== undefined) {
-      updates.producer_class = payload.producer_class;
+    if (payload.zone_class !== undefined) {
+      updates.zone_class = payload.zone_class;
     }
     if (payload.status !== undefined) {
       updates.status = payload.status;
     }
-    if (payload.producer_location !== undefined) {
-      updates.producer_location = payload.producer_location;
+    if (payload.zone_location !== undefined) {
+      updates.zone_location = payload.zone_location;
     }
     if (payload.contact_name !== undefined) {
       updates.contact_name = payload.contact_name?.trim() || null;
@@ -486,7 +486,7 @@ export class BiocharProducersService {
     }
 
     const { error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .update(updates)
       .eq('id', id);
 
@@ -506,26 +506,26 @@ export class BiocharProducersService {
     this.assertCanManage(user);
 
     const { error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .delete()
       .eq('id', id);
 
     if (error) throw new BadRequestException(error.message);
   }
 
-  private async getOperationModel(id: string): Promise<ProducerSiteModel> {
+  private async getOperationModel(id: string): Promise<ZoneSiteModel> {
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('operation_model')
       .eq('id', id)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
     if (!data?.operation_model) {
-      throw new BadRequestException('Producer operation model is missing.');
+      throw new BadRequestException('Zone operation model is missing.');
     }
 
-    return data.operation_model as ProducerSiteModel;
+    return data.operation_model as ZoneSiteModel;
   }
 
   private requireSiteBoundary(value: unknown): Record<string, unknown> {
@@ -539,8 +539,8 @@ export class BiocharProducersService {
   }
 
   private siteColumns(
-    operationModel: ProducerSiteModel,
-    site: ProducerSitePayload,
+    operationModel: ZoneSiteModel,
+    site: ZoneSitePayload,
   ) {
     return {
       site_name: site.site_name.trim(),
@@ -555,30 +555,30 @@ export class BiocharProducersService {
   }
 
   private async insertSites(
-    producerId: string,
-    operationModel: ProducerSiteModel,
-    sites: ProducerSitePayload[],
+    zoneId: string,
+    operationModel: ZoneSiteModel,
+    sites: ZoneSitePayload[],
   ): Promise<void> {
     if (!sites.length) return;
 
     const rows = sites.map((site) => ({
-      biochar_producer_id: producerId,
+      zone_id: zoneId,
       ...this.siteColumns(operationModel, site),
     }));
 
-    const { error } = await this.db.from('producer_sites').insert(rows);
+    const { error } = await this.db.from('zone_sites').insert(rows);
     if (error) throw new BadRequestException(error.message);
   }
 
   private async syncSites(
-    producerId: string,
-    operationModel: ProducerSiteModel,
-    sites: ProducerSitePayload[],
+    zoneId: string,
+    operationModel: ZoneSiteModel,
+    sites: ZoneSitePayload[],
   ): Promise<void> {
     const { data, error } = await this.db
-      .from('producer_sites')
+      .from('zone_sites')
       .select('id, site_name')
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (error) throw new BadRequestException(error.message);
 
@@ -591,23 +591,23 @@ export class BiocharProducersService {
 
     for (const update of plan.updates) {
       const { error: updateError } = await this.db
-        .from('producer_sites')
+        .from('zone_sites')
         .update(this.siteColumns(operationModel, update.site))
         .eq('id', update.id)
-        .eq('biochar_producer_id', producerId);
+        .eq('zone_id', zoneId);
 
       if (updateError) throw new BadRequestException(updateError.message);
     }
 
-    await this.insertSites(producerId, operationModel, plan.inserts);
+    await this.insertSites(zoneId, operationModel, plan.inserts);
 
     if (!plan.deleteIds.length) return;
 
     const { error: deleteError } = await this.db
-      .from('producer_sites')
+      .from('zone_sites')
       .delete()
       .in('id', plan.deleteIds)
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (deleteError) {
       throw new BadRequestException(
@@ -626,14 +626,14 @@ export class BiocharProducersService {
 
     const { data, error } = await this.db
       .from('biomass_collections')
-      .select('producer_site_id')
-      .in('producer_site_id', siteIds);
+      .select('zone_site_id')
+      .in('zone_site_id', siteIds);
 
     if (error) throw new BadRequestException(error.message);
 
     const usedIds = new Set(
       (data ?? [])
-        .map((row) => row.producer_site_id as string | null)
+        .map((row) => row.zone_site_id as string | null)
         .filter((id): id is string => Boolean(id)),
     );
     if (!usedIds.size) return;
@@ -646,22 +646,22 @@ export class BiocharProducersService {
   }
 
   private async syncSupervisorRows(
-    producerId: string,
+    zoneId: string,
     supervisorIds: string[],
   ): Promise<void> {
     const { error: deleteError } = await this.db
-      .from('biochar_producer_supervisors')
+      .from('zone_supervisors')
       .delete()
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (deleteError) throw new BadRequestException(deleteError.message);
 
     if (supervisorIds.length > 0) {
       const { error: insertError } = await this.db
-        .from('biochar_producer_supervisors')
+        .from('zone_supervisors')
         .insert(
           supervisorIds.map((supervisor_id) => ({
-            biochar_producer_id: producerId,
+            zone_id: zoneId,
             supervisor_id,
           })),
         );
@@ -671,7 +671,7 @@ export class BiocharProducersService {
   }
 
   private async syncClusterRows(
-    producerId: string,
+    zoneId: string,
     clusterIds: string[],
   ): Promise<void> {
     const uniqueIds = [
@@ -692,18 +692,18 @@ export class BiocharProducersService {
     }
 
     const { error: deleteError } = await this.db
-      .from('biochar_producer_clusters')
+      .from('zone_clusters')
       .delete()
-      .eq('biochar_producer_id', producerId);
+      .eq('zone_id', zoneId);
 
     if (deleteError) throw new BadRequestException(deleteError.message);
 
     if (uniqueIds.length > 0) {
       const { error: insertError } = await this.db
-        .from('biochar_producer_clusters')
+        .from('zone_clusters')
         .insert(
           uniqueIds.map((cluster_id) => ({
-            biochar_producer_id: producerId,
+            zone_id: zoneId,
             cluster_id,
           })),
         );
@@ -712,21 +712,21 @@ export class BiocharProducersService {
     }
   }
 
-  private async ensureProducerExists(id: string): Promise<{
+  private async ensureZoneExists(id: string): Promise<{
     id: string;
-    registry: ProducerRegistry | null;
+    registry: ZoneRegistry | null;
   }> {
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('id, registry')
       .eq('id', id)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
-    if (!data) throw new NotFoundException('Producer not found');
+    if (!data) throw new NotFoundException('Zone not found');
     return {
       id: data.id as string,
-      registry: (data.registry as ProducerRegistry | null) ?? null,
+      registry: (data.registry as ZoneRegistry | null) ?? null,
     };
   }
 }

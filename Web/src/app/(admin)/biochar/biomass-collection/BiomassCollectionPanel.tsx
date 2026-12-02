@@ -290,8 +290,8 @@ export default function BiomassCollectionPanel({
               </>
             )}
             <DetailRow label="Production site">
-              {data.producer_name ? (
-                <div className="text-xs text-neutral-500">{data.producer_name}</div>
+              {data.zone_name ? (
+                <div className="text-xs text-neutral-500">{data.zone_name}</div>
               ) : null}
               <div>{data.site_name ?? "—"}</div>
             </DetailRow>
@@ -322,6 +322,8 @@ export default function BiomassCollectionPanel({
               {data.unloaded_photo_metadata?.address?.trim() || "—"}
             </DetailRow>
             <DetailRow label="Operator">{data.operator_name ?? "—"}</DetailRow>
+            <DetailRow label="Operator email">{data.operator_email?.trim() || "—"}</DetailRow>
+            <DetailRow label="Entered">{formatDateTime(data.created_at)}</DetailRow>
             <DetailRow label="Loaded">{formatDateTime(data.loaded_at)}</DetailRow>
             <DetailRow label="Unloaded">{formatDateTime(data.unloaded_at)}</DetailRow>
             <DetailRow label="Transit time">{duration ?? "—"}</DetailRow>

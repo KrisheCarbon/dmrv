@@ -132,7 +132,7 @@ export class ClustersService {
     );
     return villages.map((village) => ({
       ...village,
-      producer_registry: registryByCluster.get(village.cluster_id) ?? null,
+      zone_registry: registryByCluster.get(village.cluster_id) ?? null,
     }));
   }
 
@@ -592,19 +592,19 @@ export class ClustersService {
     if (clusterIds.length === 0) return map;
 
     const { data, error } = await this.db
-      .from('biochar_producer_clusters')
-      .select('cluster_id, biochar_producers(registry)')
+      .from('zone_clusters')
+      .select('cluster_id, zones(registry)')
       .in('cluster_id', clusterIds);
     if (error) throw new BadRequestException(error.message);
 
     for (const row of data ?? []) {
       const clusterId = String(row.cluster_id);
-      const producerRaw = row.biochar_producers as
+      const zoneRaw = row.zones as
         | { registry?: string | null }
         | { registry?: string | null }[]
         | null;
-      const producer = Array.isArray(producerRaw) ? producerRaw[0] : producerRaw;
-      const registry = producer?.registry ?? null;
+      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
+      const registry = zone?.registry ?? null;
       const current = map.get(clusterId) ?? null;
       if (registry === 'rainbow' || registry === 'both' || current == null) {
         map.set(clusterId, registry ?? current);

@@ -30,7 +30,7 @@ import {
   pickVideos,
   uploadPicked,
   type InspectionRecord,
-  type OpsProducer,
+  type OpsZone,
   type PickedFile,
 } from "../services/fieldOperations";
 
@@ -86,7 +86,7 @@ export default function InspectionsScreen({ navigation }) {
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <ScreenHeader title="Inspections" />
-        <Text style={styles.caption}>One producer per visit</Text>
+        <Text style={styles.caption}>One zone per visit</Text>
         {mode === "form" ? (
           <InspectionForm
             onCancel={() => setMode("list")}
@@ -106,7 +106,7 @@ export default function InspectionsScreen({ navigation }) {
                 <Pressable key={row.id} style={styles.card} onPress={() => setOpenId(open ? null : row.id)}>
                   <Text style={styles.cardTitle}>{row.inspector_name}</Text>
                   <Text style={styles.caption}>
-                    {formatWhen(row.held_at)} · {row.producer.name}
+                    {formatWhen(row.held_at)} · {row.zone.name}
                   </Text>
                   {open
                     ? row.files.map((file) => (
@@ -134,10 +134,10 @@ export default function InspectionsScreen({ navigation }) {
 }
 
 function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
-  const [producers, setProducers] = useState<OpsProducer[]>([]);
+  const [zones, setZones] = useState<OpsZone[]>([]);
   const [heldAt, setHeldAt] = useState(new Date());
   const [inspector, setInspector] = useState("");
-  const [producerId, setProducerId] = useState("");
+  const [zoneId, setZoneId] = useState("");
   const [report, setReport] = useState<PickedFile | null>(null);
   const [photos, setPhotos] = useState<PickedFile[]>([]);
   const [videos, setVideos] = useState<PickedFile[]>([]);
@@ -147,15 +147,15 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
   useFocusEffect(
     useCallback(() => {
       void inspectionOptions()
-        .then((options) => setProducers(options.producers))
-        .catch((err) => setError(err instanceof Error ? err.message : "Could not load producers."));
+        .then((options) => setZones(options.zones))
+        .catch((err) => setError(err instanceof Error ? err.message : "Could not load zones."));
     }, []),
   );
 
   async function save() {
     setError("");
     if (!inspector.trim()) return setError("Enter the inspector’s name.");
-    if (!producerId) return setError("Select one producer.");
+    if (!zoneId) return setError("Select one zone.");
     if (!report) return setError("Upload the inspection report.");
     if (photos.length === 0) return setError("Upload at least one photo.");
     setSaving(true);
@@ -168,7 +168,7 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
       await createInspection({
         held_at: heldAt.toISOString(),
         inspector_name: inspector.trim(),
-        producer_id: producerId,
+        zone_id: zoneId,
         files,
       });
       onSaved();
@@ -183,11 +183,11 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
     <View style={styles.form}>
       <FormDateTimeField label="Date and time" value={heldAt} onChange={setHeldAt} />
       <FormPicker
-        label="Producer"
-        placeholder="Select one producer"
-        value={producerId}
-        options={producers.map((producer) => ({ value: producer.id, label: producer.name }))}
-        onValueChange={setProducerId}
+        label="Zone"
+        placeholder="Select one zone"
+        value={zoneId}
+        options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
+        onValueChange={setZoneId}
         searchable
       />
       <FormInput label="Inspector name" value={inspector} onChangeText={setInspector} />

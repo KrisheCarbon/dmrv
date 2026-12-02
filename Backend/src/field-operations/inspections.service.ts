@@ -28,7 +28,7 @@ export interface InspectionRecord {
   id: string;
   held_at: string;
   inspector_name: string;
-  producer: { id: string; name: string };
+  zone: { id: string; name: string };
   created_at: string;
   files: StoredFileRecord[];
 }
@@ -45,8 +45,8 @@ export class InspectionsService {
     const { data, error } = await this.db
       .from('site_inspections')
       .select(
-        `id, held_at, inspector_name, producer_id, created_at,
-         biochar_producers(id, name),
+        `id, held_at, inspector_name, zone_id, created_at,
+         zones(id, name),
          site_inspection_files(id, kind, bucket, path, file_name, content_type)`,
       )
       .order('held_at', { ascending: false });
@@ -57,14 +57,14 @@ export class InspectionsService {
   async options(user: AuthenticatedUser) {
     this.assertView(user);
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('id, name')
       .order('name', { ascending: true });
     if (error) throw new BadRequestException(error.message);
     return {
-      producers: (data ?? []).map((row) => ({
+      zones: (data ?? []).map((row) => ({
         id: row.id as string,
-        name: ((row.name as string | null) ?? '').trim() || 'Producer',
+        name: ((row.name as string | null) ?? '').trim() || 'Zone',
       })),
     };
   }
@@ -74,15 +74,15 @@ export class InspectionsService {
     body: {
       held_at?: unknown;
       inspector_name?: unknown;
-      producer_id?: unknown;
+      zone_id?: unknown;
       files?: StoredFileInput[];
     },
   ) {
     this.assertManage(user);
     const heldAt = parseHeldAt(body.held_at);
     const inspectorName = requiredName(body.inspector_name, 'Enter the inspector’s name.');
-    const producerId = typeof body.producer_id === 'string' ? body.producer_id : '';
-    if (!producerId) throw new BadRequestException('Select one producer.');
+    const zoneId = typeof body.zone_id === 'string' ? body.zone_id : '';
+    if (!zoneId) throw new BadRequestException('Select one zone.');
     const files = assertFiles({
       files: Array.isArray(body.files) ? body.files : [],
       userId: user.id,
@@ -96,19 +96,19 @@ export class InspectionsService {
       exactlyOne: ['report'],
     });
 
-    const { data: producer, error: producerError } = await this.db
-      .from('biochar_producers')
+    const { data: zone, error: zoneError } = await this.db
+      .from('zones')
       .select('id')
-      .eq('id', producerId)
+      .eq('id', zoneId)
       .maybeSingle();
-    if (producerError) throw new BadRequestException(producerError.message);
-    if (!producer) throw new BadRequestException('That producer was not found.');
+    if (zoneError) throw new BadRequestException(zoneError.message);
+    if (!zone) throw new BadRequestException('That zone was not found.');
 
     const { data, error } = await this.db
       .from('site_inspections')
       .insert({
         held_at: heldAt,
-        producer_id: producerId,
+        zone_id: zoneId,
         inspector_name: inspectorName,
         created_by: user.id,
       })
@@ -140,7 +140,7 @@ export class InspectionsService {
   }
 
   private async shape(row: Record<string, unknown>): Promise<InspectionRecord> {
-    const producer = first(row.biochar_producers);
+    const zone = first(row.zones);
     const files = asArray(row.site_inspection_files);
     const signed = await Promise.all(
       files.map(async (file) => {
@@ -162,9 +162,9 @@ export class InspectionsService {
       id: String(row.id),
       held_at: String(row.held_at),
       inspector_name: String(row.inspector_name),
-      producer: {
-        id: (producer?.id as string) || String(row.producer_id),
-        name: ((producer?.name as string) || '').trim() || 'Producer',
+      zone: {
+        id: (zone?.id as string) || String(row.zone_id),
+        name: ((zone?.name as string) || '').trim() || 'Zone',
       },
       created_at: String(row.created_at),
       files: signed,

@@ -289,7 +289,7 @@ export default function DataTable<T extends DbRow = DbRow>({
                           key={col.key}
                           className="px-4 py-4 text-sm text-neutral-800"
                           onClick={(event) => {
-                            if (col.key === "producer") event.stopPropagation();
+                            if (col.key === "zone") event.stopPropagation();
                           }}
                         >
                           {col.render ? col.render(row[col.key], row) : String(row[col.key] ?? "-")}

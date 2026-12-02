@@ -3,7 +3,7 @@ import { readCognitoIdToken } from "@/lib/cognitoSession";
 import { getBackendUrl } from "@/lib/env";
 import { signStorageUrl } from "@/lib/signStorageUrl";
 
-export const BIOCHAR_PRODUCER_DOCS_BUCKET = "biochar-producers";
+export const ZONE_DOCS_BUCKET = "biochar-producers";
 export const PARTNER_DOCS_BUCKET = "partners";
 export const FEEDSTOCK_DOCS_BUCKET = "feedstocks";
 

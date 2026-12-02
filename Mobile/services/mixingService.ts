@@ -33,7 +33,7 @@ export type MixingPyrolysisLinkView = {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  producerName: string | null;
+  zoneName: string | null;
   protocol: string | null;
   productionBatchId: string | null;
 };
@@ -164,7 +164,7 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
       pyrolysisBatchLocalId: link.pyrolysisBatchLocalId,
       kontikkiCode: link.kontikkiCode,
       batchNumber: link.batchNumber,
-      producerName: link.producerName,
+      zoneName: link.zoneName,
       protocol: link.protocol,
       productionBatchId: link.productionBatchId,
     })),
@@ -392,7 +392,7 @@ export async function setMixingPyrolysisLinks(
         pyrolysisBatchLocalId: batch.localBatchId ?? null,
         kontikkiCode: batch.kontikki_code ?? null,
         batchNumber: batch.batch_number ?? null,
-        producerName: batch.producer_name ?? null,
+        zoneName: batch.zone_name ?? null,
         protocol: batch.protocol ?? null,
         productionBatchId: batch.production_batch_id ?? null,
       });
@@ -532,7 +532,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batchNumber ?? null,
       kontikki_id: row.kontikkiId,
       kontikki_code: row.kontikkiCode,
-      producer_name: row.producerName ?? null,
+      zone_name: row.zoneName ?? null,
       yield_percent: row.yieldPercent ?? null,
       sample_qr_code: row.sampleQrCode ?? null,
       generated_batch_code: row.generatedBatchCode ?? null,
@@ -551,11 +551,11 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
     batch_number: string | null;
     generated_batch_code: string | null;
     sample_qr_code: string | null;
-    producer_name: string | null;
+    zone_name: string | null;
     yield_percent: number | null;
   }>(
     `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, generated_batch_code,
-            sample_qr_code, producer_name, yield_percent
+            sample_qr_code, zone_name, yield_percent
      FROM rainbow_pyrolysis_batches
      WHERE submission_status = 'submitted' AND server_id IS NOT NULL`,
   );
@@ -576,7 +576,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batch_number,
       kontikki_id: row.kontikki_id,
       kontikki_code: row.kontikki_code,
-      producer_name: row.producer_name,
+      zone_name: row.zone_name,
       yield_percent: row.yield_percent,
       sample_qr_code: row.sample_qr_code,
       generated_batch_code: row.generated_batch_code,

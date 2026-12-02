@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   reactCompiler: true,
   transpilePackages: ["@krishecarbon/shared"],
+  serverExternalPackages: ["exceljs"],
   outputFileTracingRoot: path.join(__dirname, ".."),
   async redirects() {
     return [
@@ -48,6 +49,26 @@ const nextConfig = {
       {
         source: "/biochar/farms",
         destination: "/biochar",
+        permanent: false,
+      },
+      {
+        source: "/network/biochar-producers",
+        destination: "/network/zones",
+        permanent: false,
+      },
+      {
+        source: "/network/biochar-producers/new",
+        destination: "/network/zones/new",
+        permanent: false,
+      },
+      {
+        source: "/network/biochar-producers/:id",
+        destination: "/network/zones/:id",
+        permanent: false,
+      },
+      {
+        source: "/network/biochar-producers/:id/edit",
+        destination: "/network/zones/:id/edit",
         permanent: false,
       },
     ];

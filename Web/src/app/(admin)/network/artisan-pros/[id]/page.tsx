@@ -146,7 +146,7 @@ export default function ArtisanProViewPage() {
 
 
     function handleAddSupervisor() {
-      router.push("/network/biochar-producers"); 
+      router.push("/network/zones"); 
       // or open AddUserModal if you want later
     }
 
@@ -392,7 +392,7 @@ async function handleDeleteKontikki(kontikkiId: string, kontikkiCode: string) {
                   {/* LEFT: View supervisor */}
                   <button
                     onClick={() =>
-                      router.push(`/network/biochar-producers/${s.id}`)
+                      router.push(`/network/zones/${s.id}`)
                     }
                     className="text-blue-600 hover:underline"
                   >

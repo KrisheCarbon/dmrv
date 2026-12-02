@@ -42,7 +42,7 @@ export const MAIN_NAV: NavEntry[] = [
     prefix: "/network",
     children: [
       { href: "/network", label: "Overview", exact: true },
-      { href: "/network/biochar-producers", label: "Producers" },
+      { href: "/network/zones", label: "Zones" },
       { href: "/network/kontikkis", label: "Kontikkis" },
       { href: "/network/clusters", label: "Clusters" },
       { href: "/network/partners", label: "Partners" },
@@ -123,7 +123,7 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "network",
     title: "Network",
-    description: "Producers, partners, clusters, farmers, and field teams.",
+    description: "Zones, partners, clusters, farmers, and field teams.",
     href: "/network",
     links: MAIN_NAV.find(
       (n): n is NavGroupConfig => n.type === "group" && n.label === "Network",

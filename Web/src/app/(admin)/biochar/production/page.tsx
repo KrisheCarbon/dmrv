@@ -59,8 +59,8 @@ export default function ProductionPage() {
           id: batch.id,
           batch_label: formatBatchLabel(batch),
           kontikki_code: batch.kontikki_code,
-          producer: batch.producer_name,
-          producer_id: batch.producer_id,
+          zone: batch.zone_name,
+          zone_id: batch.zone_id,
           operator_name: batch.operator_name,
           session_status: batch.session_status,
           review_status: batch.temperature_flagged
@@ -199,19 +199,19 @@ export default function ProductionPage() {
           { key: "batch_label", label: "Batch" },
           { key: "kontikki_code", label: "Kontikki" },
           {
-            key: "producer",
-            label: "Producer",
+            key: "zone",
+            label: "Zone",
             render: (_value, row) =>
-              row.producer_id && row.producer !== "—" ? (
+              row.zone_id && row.zone !== "—" ? (
                 <Link
-                  href={`/network/biochar-producers/${row.producer_id}`}
+                  href={`/network/zones/${row.zone_id}`}
                   className="font-medium text-brand-dark hover:underline"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {row.producer}
+                  {row.zone}
                 </Link>
               ) : (
-                row.producer
+                row.zone
               ),
           },
           { key: "operator_name", label: "Operator" },

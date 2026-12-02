@@ -97,7 +97,7 @@ export function getDashboardSectionsForRole(role: string) {
             links: group.children,
             description:
               section.key === "network"
-                ? "Producers, kontikkis, clusters, partners, and farmers' basic details."
+                ? "Zones, kontikkis, clusters, partners, and farmers' basic details."
                 : section.key === "operations"
                   ? "Training records."
                   : section.description,

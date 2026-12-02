@@ -1,17 +1,17 @@
 /**
  * Who a field user may see in biomass collection.
- * A supervisor assigned to a producer sees every site of that producer,
+ * A supervisor assigned to a zone sees every site of that zone,
  * in addition to trips recorded by people in their clusters.
  */
 export function biomassVisibilityClauses(
   peerIds: readonly string[],
-  producerIds: readonly string[],
+  zoneIds: readonly string[],
 ): string[] {
   const clauses: string[] = [];
   const peers = unique(peerIds);
-  const producers = unique(producerIds);
+  const zones = unique(zoneIds);
   if (peers.length > 0) clauses.push(`operator_id.in.(${peers.join(",")})`);
-  if (producers.length > 0) clauses.push(`producer_id.in.(${producers.join(",")})`);
+  if (zones.length > 0) clauses.push(`zone_id.in.(${zones.join(",")})`);
   return clauses;
 }
 

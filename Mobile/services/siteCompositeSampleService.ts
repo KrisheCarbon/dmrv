@@ -30,7 +30,7 @@ export interface LocalSiteCompositeSample {
   batchCode: string;
   siteName: string;
   feedstockName: string;
-  producerName: string;
+  zoneName: string;
   startedOn: string;
   endedOn: string;
   dryBiocharTonnes: number;
@@ -95,7 +95,7 @@ export async function saveSiteCompositeSample(input: {
     batchCode: input.card.batch_code,
     siteName: input.card.site_name,
     feedstockName: input.card.feedstock_name,
-    producerName: input.card.producer_name,
+    zoneName: input.card.zone_name,
     startedOn: input.card.started_on,
     endedOn: input.card.ended_on,
     dryBiocharTonnes: input.card.dry_biochar_tonnes,

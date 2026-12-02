@@ -13,48 +13,48 @@ import { AuthUser } from '../auth/auth-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { AuthGuard } from '../auth/auth.guard';
 import {
-  BiocharProducersService,
-  type CreateProducerPayload,
-  type UpdateProducerPayload,
-} from './biochar-producers.service';
+  ZonesService,
+  type CreateZonePayload,
+  type UpdateZonePayload,
+} from './zones.service';
 
-@Controller('biochar-producers')
+@Controller('zones')
 @UseGuards(AuthGuard)
-export class BiocharProducersController {
+export class ZonesController {
   constructor(
-    private readonly biocharProducersService: BiocharProducersService,
+    private readonly zonesService: ZonesService,
   ) {}
 
   @Get()
   list(@AuthUser() user: AuthenticatedUser) {
-    return this.biocharProducersService.findAll(user);
+    return this.zonesService.findAll(user);
   }
 
   @Get(':id')
   getOne(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.biocharProducersService.findById(user, id);
+    return this.zonesService.findById(user, id);
   }
 
   @Post()
   create(
     @AuthUser() user: AuthenticatedUser,
-    @Body() body: CreateProducerPayload,
+    @Body() body: CreateZonePayload,
   ) {
-    return this.biocharProducersService.create(user, body);
+    return this.zonesService.create(user, body);
   }
 
   @Patch(':id')
   update(
     @AuthUser() user: AuthenticatedUser,
     @Param('id') id: string,
-    @Body() body: UpdateProducerPayload,
+    @Body() body: UpdateZonePayload,
   ) {
-    return this.biocharProducersService.update(user, id, body);
+    return this.zonesService.update(user, id, body);
   }
 
   @Delete(':id')
   @HttpCode(204)
   remove(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.biocharProducersService.remove(user, id);
+    return this.zonesService.remove(user, id);
   }
 }

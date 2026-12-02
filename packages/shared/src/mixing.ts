@@ -33,7 +33,7 @@ export interface MixingPyrolysisLinkRecord {
   protocol?: "csi" | "rainbow";
   kontikki_code?: string | null;
   batch_number?: string | null;
-  producer_name?: string | null;
+  zone_name?: string | null;
 }
 
 export interface MixingEntryRecord {
@@ -71,8 +71,8 @@ export interface AvailableMixingPyrolysisBatch {
   batch_number?: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  producer_id?: string | null;
-  producer_name?: string | null;
+  zone_id?: string | null;
+  zone_name?: string | null;
   session_completed_at?: string | null;
   yield_percent?: number | null;
   production_batch_id?: string | null;

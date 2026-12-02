@@ -7,7 +7,7 @@ import KontikkiForm from "../KontikkiForm";
 function NewKontikkiContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const producerId = searchParams.get("producerId") ?? undefined;
+  const zoneId = searchParams.get("zoneId") ?? undefined;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -30,7 +30,7 @@ function NewKontikkiContent() {
 
       <KontikkiForm
         mode="create"
-        defaultProducerId={producerId}
+        defaultZoneId={zoneId}
         onSuccess={(id) => router.push(`/network/kontikkis/${id}`)}
         onCancel={() => router.push("/network/kontikkis")}
       />

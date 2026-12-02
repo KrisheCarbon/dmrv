@@ -11,7 +11,7 @@ export interface ArtisanProRecord {
   state: string;
 }
 
-export interface BioCharProducerRecord {
+export interface ZoneRecord {
   id: string;
   name: string;
   designation: string;

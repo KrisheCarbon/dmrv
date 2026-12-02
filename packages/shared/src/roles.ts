@@ -64,7 +64,7 @@ export function isDmrvViewer(role: string): boolean {
  * farm polygons, soil samples, and website intents.
  */
 export const DMRV_VIEWER_PATHS: readonly string[] = [
-  "/network/biochar-producers",
+  "/network/zones",
   "/network/kontikkis",
   "/network/clusters",
   "/network/partners",
@@ -94,7 +94,7 @@ export function canViewVerificationReports(role: string): boolean {
   return canAccessCarbon(role) || isDmrvViewer(role);
 }
 
-/** Producers, kontikkis, clusters and partners: network roles, plus dMRV viewers to read. */
+/** Zones, kontikkis, clusters and partners: network roles, plus dMRV viewers to read. */
 export function canViewNetwork(role: string): boolean {
   return canAccessNetwork(role) || isDmrvViewer(role);
 }
@@ -175,7 +175,7 @@ export function canSendUpdates(role: string): boolean {
   return isUserRole(role) && UPDATE_SEND_ROLES.includes(role);
 }
 
-/** Roles allowed to open Network (producers, kontikkis, clusters, partners, etc.). */
+/** Roles allowed to open Network (zones, kontikkis, clusters, partners, etc.). */
 export const NETWORK_ACCESS_ROLES: readonly UserRole[] = ["admin", "manager"];
 
 export function canAccessNetwork(role: string): boolean {
@@ -200,11 +200,11 @@ export function canAccessCarbon(role: string): boolean {
   return isUserRole(role) && CARBON_ACCESS_ROLES.includes(role);
 }
 
-/** Roles allowed to create or edit biochar producers and project sites. */
-export const PRODUCER_MANAGEMENT_ROLES: readonly UserRole[] = ["admin", "manager"];
+/** Roles allowed to create or edit zones and project sites. */
+export const ZONE_MANAGEMENT_ROLES: readonly UserRole[] = ["admin", "manager"];
 
-export function canManageProducers(role: string): boolean {
-  return isUserRole(role) && PRODUCER_MANAGEMENT_ROLES.includes(role);
+export function canManageZones(role: string): boolean {
+  return isUserRole(role) && ZONE_MANAGEMENT_ROLES.includes(role);
 }
 
 /** Roles allowed to review and approve pyrolysis batches in the web portal. */
@@ -296,7 +296,7 @@ export function canViewSiteCompositeSample(role: string): boolean {
   return canCollectSiteCompositeSample(role) || isDmrvViewer(role);
 }
 
-/** Role swaps that have producer, operator, and soil-sample side effects. */
+/** Role swaps that have zone, operator, and soil-sample side effects. */
 export function isClimapreneurSupervisorSwap(
   fromRole: string,
   toRole: string,
@@ -313,7 +313,7 @@ const DMRV_VIEWER_PEOPLE_KEYS = new Set([
   "climapreneurs",
   "operators",
   "kontikki_operators",
-  "biochar_producer_supervisors",
+  "zone_supervisors",
   "supervisor_ids",
   "climapreneur_ids",
 ]);

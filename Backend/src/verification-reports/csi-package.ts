@@ -163,7 +163,7 @@ function bulkRows(rows: CsiSinkRow[], config: CsiRegistryConfig): CellValue[][] 
     'Unit Product Quantity  [mandatory]',
     'C-Sink Unit ID  external ID from dMRV   [mandatory]',
     'Farmer ID (if any)  for internal reference  [if any]',
-    'Project ID of producer  from Global C-Sink Tool/Registry  [mandatory]',
+    'Project ID of zone  from Global C-Sink Tool/Registry  [mandatory]',
     'Date of Production  (dd.mm.yyyy)  [mandatory]',
     'Gross amount of CO2e [t CO2e]   no deduction of persistence curve and emissions  [mandatory]',
     'C-content of the product (%)  dry matter, from laboratory analysis  [mandatory]',

@@ -374,7 +374,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
               batch_number: link.batchNumber,
               kontikki_id: "",
               kontikki_code: link.kontikkiCode ?? "",
-              producer_name: link.producerName,
+              zone_name: link.zoneName,
               source: "server" as const,
               localBatchId: link.pyrolysisBatchLocalId,
             }
@@ -450,7 +450,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             batch_number: link.batchNumber,
             kontikki_id: "",
             kontikki_code: link.kontikkiCode ?? "",
-            producer_name: link.producerName,
+            zone_name: link.zoneName,
             source: "server" as const,
             localBatchId: link.pyrolysisBatchLocalId,
           }
@@ -598,7 +598,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
               options={mobileRuns.map((batch) => ({
                 value: batch.id,
                 label: producedBatchStoredId(batch),
-                subtitle: [batch.kontikki_code, batch.producer_name].filter(Boolean).join(" · "),
+                subtitle: [batch.kontikki_code, batch.zone_name].filter(Boolean).join(" · "),
               }))}
               emptyText="No completed mobile kiln runs are on this phone yet."
               enabled={isEditable}
@@ -635,7 +635,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
                         {storedId}
                       </Text>
                       <Text style={styles.metaLine}>
-                        {[link.kontikkiCode, link.producerName].filter(Boolean).join(" · ")}
+                        {[link.kontikkiCode, link.zoneName].filter(Boolean).join(" · ")}
                       </Text>
                     </View>
                     {isEditable ? (

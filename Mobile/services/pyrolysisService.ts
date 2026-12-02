@@ -66,7 +66,7 @@ export type SessionKontikkiView = {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  producerName: string | null;
+  zoneName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
   standard: PyrolysisProtocol;
@@ -94,7 +94,7 @@ function toView(batch: PyrolysisBatch, payload: PyrolysisKontikkiData): SessionK
     serverId: batch.serverId,
     kontikkiId: batch.kontikkiId,
     kontikkiCode: batch.kontikkiCode,
-    producerName: batch.producerName,
+    zoneName: batch.zoneName,
     batchNumber: batch.batchNumber,
     generatedBatchCode: batch.generatedBatchCode,
     standard: "csi",
@@ -153,9 +153,9 @@ export function mapNetworkKontikki(row: NetworkKontikki): PyrolysisKontikkiOptio
     id: row.id,
     kontikki_code: row.kontikki_code,
     status: row.status,
-    biochar_producer_id: row.biochar_producer_id,
-    producer_name: row.producer?.name ?? null,
-    producer_registry: row.producer?.registry ?? null,
+    zone_id: row.zone_id,
+    zone_name: row.zone?.name ?? null,
+    zone_registry: row.zone?.registry ?? null,
     capacity: row.capacity ?? null,
   };
 }
@@ -234,7 +234,7 @@ export async function getSessionKontikkis(sessionId: string): Promise<SessionKon
       serverId: batch.serverId,
       kontikkiId: batch.kontikkiId,
       kontikkiCode: batch.kontikkiCode,
-      producerName: batch.producerName,
+      zoneName: batch.zoneName,
       batchNumber: batch.batchNumber,
       generatedBatchCode: batch.generatedBatchCode,
       standard: "rainbow",
@@ -317,7 +317,7 @@ export async function createPyrolysisSessionLocal(
     await db.runAsync(sessionInsert.sql, sessionInsert.args);
 
     for (const kontikki of selected) {
-      if (pyrolysisProtocolForRegistry(kontikki.producer_registry) === "rainbow") {
+      if (pyrolysisProtocolForRegistry(kontikki.zone_registry) === "rainbow") {
         await insertRainbowBatchLocal(sessionId, kontikki, now, db);
         continue;
       }
@@ -327,7 +327,7 @@ export async function createPyrolysisSessionLocal(
         serverId: null,
         kontikkiId: kontikki.id,
         kontikkiCode: kontikki.kontikki_code,
-        producerName: kontikki.producer_name ?? null,
+        zoneName: kontikki.zone_name ?? null,
         batchNumber: null,
         generatedBatchCode: null,
         feedstockQuantity: null,

@@ -7,8 +7,8 @@ import {
 } from './payments.calc';
 import type { FarmerWork, RateCardRecord, WorkLocation } from './payments.types';
 
-const sagar: WorkLocation = { producer_ids: ['sagar'], village_id: 'village-a' };
-const other: WorkLocation = { producer_ids: ['other'], village_id: 'village-b' };
+const sagar: WorkLocation = { zone_ids: ['sagar'], village_id: 'village-a' };
+const other: WorkLocation = { zone_ids: ['other'], village_id: 'village-b' };
 
 function card(partial: Partial<RateCardRecord> & Pick<RateCardRecord, 'id' | 'scope' | 'rates'>): RateCardRecord {
   return {
@@ -17,7 +17,7 @@ function card(partial: Partial<RateCardRecord> & Pick<RateCardRecord, 'id' | 'sc
     effective_to: null,
     notes: null,
     status: 'active',
-    producer_ids: [],
+    zone_ids: [],
     village_ids: [],
     created_at: '2026-01-01',
     ...partial,
@@ -26,7 +26,7 @@ function card(partial: Partial<RateCardRecord> & Pick<RateCardRecord, 'id' | 'sc
 
 const allSites = card({
   id: 'all',
-  scope: 'all_producers',
+  scope: 'all_zones',
   rates: [
     { activity: 'farmer_registration', amount_inr: 10 },
     { activity: 'farm_registration', amount_inr: 15, farm_basis: 'per_farm' },
@@ -36,8 +36,8 @@ const allSites = card({
 const sagarSites = card({
   id: 'sagar',
   name: 'Sagar',
-  scope: 'producers',
-  producer_ids: ['sagar'],
+  scope: 'zones',
+  zone_ids: ['sagar'],
   effective_from: '2026-04-01',
   rates: [
     { activity: 'farmer_registration', amount_inr: 25 },
@@ -56,20 +56,20 @@ const oneVillage = card({
 describe('matchRate', () => {
   const cards = [allSites, sagarSites, oneVillage];
 
-  it('uses the village card ahead of the producer card and the all-sites card', () => {
+  it('uses the village card ahead of the zone card and the all-sites card', () => {
     const match = matchRate(cards, 'farmer_registration', sagar, '2026-07-01');
     expect(match?.card.id).toBe('village');
     expect(match?.amount_inr).toBe(30);
   });
 
-  it('uses the producer card when the village card does not price that activity', () => {
+  it('uses the zone card when the village card does not price that activity', () => {
     const match = matchRate(cards, 'farm_registration', sagar, '2026-07-01');
     expect(match?.card.id).toBe('sagar');
     expect(match?.farm_basis).toBe('any_farm');
     expect(match?.amount_inr).toBe(40);
   });
 
-  it('falls back to the all-sites card outside a producer window', () => {
+  it('falls back to the all-sites card outside a zone window', () => {
     const match = matchRate(cards, 'farmer_registration', sagar, '2026-02-01');
     expect(match?.card.id).toBe('all');
     expect(match?.amount_inr).toBe(10);
@@ -78,7 +78,7 @@ describe('matchRate', () => {
   it('does not apply a card before it starts or after it ends', () => {
     const ended = card({
       id: 'ended',
-      scope: 'all_producers',
+      scope: 'all_zones',
       effective_from: '2026-01-01',
       effective_to: '2026-01-31',
       rates: [{ activity: 'soil_sample', amount_inr: 8 }],
@@ -90,15 +90,15 @@ describe('matchRate', () => {
   it('prefers the later start date when two cards are equally specific', () => {
     const earlier = card({
       id: 'earlier',
-      scope: 'producers',
-      producer_ids: ['sagar'],
+      scope: 'zones',
+      zone_ids: ['sagar'],
       effective_from: '2026-01-01',
       rates: [{ activity: 'soil_sample', amount_inr: 5 }],
     });
     const later = card({
       id: 'later',
-      scope: 'producers',
-      producer_ids: ['sagar'],
+      scope: 'zones',
+      zone_ids: ['sagar'],
       effective_from: '2026-03-01',
       rates: [{ activity: 'soil_sample', amount_inr: 9 }],
     });
@@ -149,8 +149,8 @@ describe('farm registration', () => {
   it('pays the full-area amount only after entered area covers registered land', () => {
     const fullArea = card({
       id: 'area',
-      scope: 'producers',
-      producer_ids: ['sagar'],
+      scope: 'zones',
+      zone_ids: ['sagar'],
       rates: [{ activity: 'farm_registration', amount_inr: 100, farm_basis: 'full_area' }],
     });
     const short = priceFarmRegistration(
@@ -186,8 +186,8 @@ describe('farm registration', () => {
   it('does not add a second farm rule on top of the first one', () => {
     const laterPerFarm = card({
       id: 'later-per',
-      scope: 'producers',
-      producer_ids: ['sagar'],
+      scope: 'zones',
+      zone_ids: ['sagar'],
       effective_from: '2026-08-01',
       rates: [{ activity: 'farm_registration', amount_inr: 50, farm_basis: 'per_farm' }],
     });

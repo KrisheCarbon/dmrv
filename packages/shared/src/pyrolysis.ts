@@ -185,10 +185,10 @@ export interface PyrolysisKontikkiOption {
   id: string;
   kontikki_code: string;
   status: string;
-  biochar_producer_id?: string | null;
-  producer_name?: string | null;
+  zone_id?: string | null;
+  zone_name?: string | null;
   capacity?: number | null;
-  producer_registry?: string | null;
+  zone_registry?: string | null;
 }
 
 export interface StartPyrolysisSessionPayload {

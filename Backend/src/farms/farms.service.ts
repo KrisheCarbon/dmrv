@@ -538,18 +538,18 @@ export class FarmsService {
   ) {
     if (!clusterId) return;
     const { data, error } = await this.db
-      .from('biochar_producer_clusters')
-      .select('biochar_producers(registry)')
+      .from('zone_clusters')
+      .select('zones(registry)')
       .eq('cluster_id', clusterId);
     if (error) throw new BadRequestException(error.message);
 
     const rainbow = (data ?? []).some((row) => {
-      const producerRaw = row.biochar_producers as
+      const zoneRaw = row.zones as
         | { registry?: string | null }
         | { registry?: string | null }[]
         | null;
-      const producer = Array.isArray(producerRaw) ? producerRaw[0] : producerRaw;
-      return pyrolysisProtocolForRegistry(producer?.registry) === 'rainbow';
+      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
+      return pyrolysisProtocolForRegistry(zone?.registry) === 'rainbow';
     });
     if (!rainbow) return;
 

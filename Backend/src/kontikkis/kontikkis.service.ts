@@ -36,7 +36,7 @@ export interface KontikkiRecord {
   kontikki_code: string;
   module_id: string | null;
   status: KontikkiStatus;
-  biochar_producer_id: string | null;
+  zone_id: string | null;
   kp_number: string | null;
   top_diameter_cm: number | null;
   bottom_diameter_cm: number | null;
@@ -51,9 +51,9 @@ export interface KontikkiRecord {
   use_history?: KilnUsePeriod[];
   created_at?: string;
   updated_at?: string;
-  biochar_producer?:
-    | { id: string; name?: string; producer_code?: string | null }
-    | { id: string; name?: string; producer_code?: string | null }[]
+  zone?:
+    | { id: string; name?: string; zone_code?: string | null }
+    | { id: string; name?: string; zone_code?: string | null }[]
     | null;
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
@@ -61,7 +61,7 @@ export interface KontikkiRecord {
 export interface CreateKontikkiPayload {
   kontikki_code: string;
   module_id?: string | null;
-  biochar_producer_id: string;
+  zone_id: string;
   status: KontikkiStatus;
   top_diameter_cm: number;
   bottom_diameter_cm: number;
@@ -77,7 +77,7 @@ export interface CreateKontikkiPayload {
 export interface UpdateKontikkiPayload {
   kontikki_code?: string;
   module_id?: string | null;
-  biochar_producer_id?: string;
+  zone_id?: string;
   status?: KontikkiStatus;
   top_diameter_cm?: number;
   bottom_diameter_cm?: number;
@@ -110,9 +110,9 @@ const KONTIKKI_LIST_SELECT = `
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
-  biochar_producer_id,
+  zone_id,
   use_model,
-  biochar_producer:biochar_producers (
+  zone:zones (
     id,
     name
   ),
@@ -125,11 +125,11 @@ const KONTIKKI_DETAIL_SELECT = `
   module_id,
   status,
   kp_number,
-  biochar_producer_id,
-  biochar_producer:biochar_producers (
+  zone_id,
+  zone:zones (
     id,
     name,
-    producer_code,
+    zone_code,
     registry
   ),
   ${KONTIKKI_OPERATORS_SELECT},
@@ -170,7 +170,7 @@ export class KontikkisService {
 
   async findAll(
     user: AuthenticatedUser,
-    biocharProducerId?: string,
+    zoneId?: string,
     operatorId?: string,
   ): Promise<KontikkiRecord[]> {
     this.assertCanView(user);
@@ -180,8 +180,8 @@ export class KontikkisService {
       .select(KONTIKKI_LIST_SELECT)
       .order('created_at', { ascending: false });
 
-    if (biocharProducerId) {
-      query = query.eq('biochar_producer_id', biocharProducerId);
+    if (zoneId) {
+      query = query.eq('zone_id', zoneId);
     }
 
     if (operatorId) {
@@ -239,7 +239,7 @@ export class KontikkisService {
     this.validateCoreFields(payload);
     await this.assertKilnCodeFree(payload.kontikki_code);
     await this.assertRainbowModuleId(
-      payload.biochar_producer_id,
+      payload.zone_id,
       payload.module_id,
     );
 
@@ -252,7 +252,7 @@ export class KontikkisService {
       ...row
     } = payload;
     const useModel = this.requireUseModel(use_model);
-    await this.assertUseAllowed(payload.biochar_producer_id, useModel);
+    await this.assertUseAllowed(payload.zone_id, useModel);
     const openedAt = new Date().toISOString();
 
     const { data, error } = await this.db
@@ -317,11 +317,11 @@ export class KontikkisService {
       ...row
     } = payload;
 
-    const nextProducerId =
-      row.biochar_producer_id ?? existing.biochar_producer_id;
+    const nextZoneId =
+      row.zone_id ?? existing.zone_id;
     if (use_model !== undefined) {
       const useModel = this.requireUseModel(use_model);
-      if (nextProducerId) await this.assertUseAllowed(nextProducerId, useModel);
+      if (nextZoneId) await this.assertUseAllowed(nextZoneId, useModel);
       const current = await this.db
         .from('kontikkis')
         .select('use_model, use_history')
@@ -336,8 +336,8 @@ export class KontikkisService {
     }
     const nextModuleId =
       'module_id' in row ? row.module_id : existing.module_id;
-    if (nextProducerId) {
-      await this.assertRainbowModuleId(nextProducerId, nextModuleId);
+    if (nextZoneId) {
+      await this.assertRainbowModuleId(nextZoneId, nextModuleId);
     }
     if (row.kontikki_code?.trim()) {
       await this.assertKilnCodeFree(row.kontikki_code, id);
@@ -415,11 +415,11 @@ export class KontikkisService {
     return value;
   }
 
-  private async assertUseAllowed(producerId: string, use: KilnUse) {
+  private async assertUseAllowed(zoneId: string, use: KilnUse) {
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('operation_model')
-      .eq('id', producerId)
+      .eq('id', zoneId)
       .maybeSingle();
     if (error) throw new BadRequestException(error.message);
     const model = data?.operation_model;
@@ -442,8 +442,8 @@ export class KontikkisService {
         throw new BadRequestException('Module ID must be 128 characters or fewer.');
       }
     }
-    if (!payload.biochar_producer_id) {
-      throw new BadRequestException('Producer is required.');
+    if (!payload.zone_id) {
+      throw new BadRequestException('Zone is required.');
     }
     if (!payload.top_diameter_cm || !payload.bottom_diameter_cm || !payload.depth_cm) {
       throw new BadRequestException('Dimensions are required.');
@@ -457,12 +457,12 @@ export class KontikkisService {
   }
 
   private async ensureKontikkiExists(id: string): Promise<{
-    biochar_producer_id: string | null;
+    zone_id: string | null;
     module_id: string | null;
   }> {
     const { data, error } = await this.db
       .from('kontikkis')
-      .select('id, biochar_producer_id, module_id')
+      .select('id, zone_id, module_id')
       .eq('id', id)
       .maybeSingle();
 
@@ -475,7 +475,7 @@ export class KontikkisService {
     }
 
     return {
-      biochar_producer_id: (data.biochar_producer_id as string | null) ?? null,
+      zone_id: (data.zone_id as string | null) ?? null,
       module_id: (data.module_id as string | null) ?? null,
     };
   }
@@ -511,13 +511,13 @@ export class KontikkisService {
   }
 
   private async assertRainbowModuleId(
-    producerId: string,
+    zoneId: string,
     moduleId: string | null | undefined,
   ): Promise<void> {
     const { data, error } = await this.db
-      .from('biochar_producers')
+      .from('zones')
       .select('registry')
-      .eq('id', producerId)
+      .eq('id', zoneId)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
@@ -526,7 +526,7 @@ export class KontikkisService {
     }
     if (!this.normalizeModuleId(moduleId)) {
       throw new BadRequestException(
-        'Hardware module ID is required when this kontikki is assigned to a Rainbow producer.',
+        'Hardware module ID is required when this kontikki is assigned to a Rainbow zone.',
       );
     }
   }

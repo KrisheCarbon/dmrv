@@ -10,8 +10,8 @@ import {
   formatDate,
   formatLabStatus,
   formatMethaneStrategy,
-  producerLabel,
-  resolveFeedstockProducer,
+  zoneLabel,
+  resolveFeedstockZone,
 } from "../feedstockLib";
 import type { FeedstockDetail } from "@/types";
 import RainbowFeedstockPanel from "../RainbowFeedstockPanel";
@@ -124,9 +124,9 @@ export default function FeedstockDetailsPage() {
     return <p className="text-sm text-red-600">Feedstock record not found.</p>;
   }
 
-  const producer = resolveFeedstockProducer(data);
+  const zone = resolveFeedstockZone(data);
   const readOnly = useIsDmrvViewer();
-  const registry = producer?.registry;
+  const registry = zone?.registry;
   const showCsi = registry !== "rainbow";
   const showRainbow = registry === "rainbow" || registry === "both";
 
@@ -144,7 +144,7 @@ export default function FeedstockDetailsPage() {
           {data.biomass_type}
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          {producerLabel(producer)}
+          {zoneLabel(zone)}
         </p>
       </div>
 
@@ -179,13 +179,13 @@ export default function FeedstockDetailsPage() {
 
         <dl className="px-6 py-2">
           <DetailRow label="Biomass type">{data.biomass_type}</DetailRow>
-          <DetailRow label="Producer">
-            {producer?.id ? (
+          <DetailRow label="Zone">
+            {zone?.id ? (
               <Link
-                href={`/network/biochar-producers/${producer.id}`}
+                href={`/network/zones/${zone.id}`}
                 className="text-brand-dark hover:underline"
               >
-                {producerLabel(producer)}
+                {zoneLabel(zone)}
               </Link>
             ) : (
               "—"

@@ -104,16 +104,16 @@ export default function PyrolysisBatchDetailView({
           </DetailRow>
           <DetailRow label="Record id">{data.id}</DetailRow>
           <DetailRow label="Kontikki">{data.kontikki_code}</DetailRow>
-          <DetailRow label="Producer">
-            {data.producer_id ? (
+          <DetailRow label="Zone">
+            {data.zone_id ? (
               <Link
-                href={`/network/biochar-producers/${data.producer_id}`}
+                href={`/network/zones/${data.zone_id}`}
                 className="font-medium text-brand-dark hover:underline"
               >
-                {data.producer_name}
+                {data.zone_name}
               </Link>
             ) : (
-              data.producer_name
+              data.zone_name
             )}
           </DetailRow>
           <DetailRow label="Operator">{data.operator_name}</DetailRow>

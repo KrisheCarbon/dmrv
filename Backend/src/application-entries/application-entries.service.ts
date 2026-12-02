@@ -69,7 +69,7 @@ const ENTRY_PORTAL_SELECT = `
     pyrolysis_batch_id,
     kontikki_code,
     batch_number,
-    producer_name
+    zone_name
   ),
   application_bag_links (
     packed_bag_id,
@@ -132,7 +132,7 @@ const ENTRY_SELECT = `
     pyrolysis_batch_id,
     kontikki_code,
     batch_number,
-    producer_name
+    zone_name
   ),
   application_bag_links (
     packed_bag_id,
@@ -177,8 +177,8 @@ const AVAILABLE_BATCH_SELECT = `
   ),
   kontikkis (
     id,
-    biochar_producer_id,
-    biochar_producer:biochar_producers (
+    zone_id,
+    zone:zones (
       id,
       name
     )
@@ -308,7 +308,7 @@ export class ApplicationEntriesService {
     }
     const linkMeta = batchIds.length
       ? await this.fetchLinkMeta(batchIds)
-      : new Map<string, { kontikki_code: string | null; batch_number: string | null; producer_name: string | null }>();
+      : new Map<string, { kontikki_code: string | null; batch_number: string | null; zone_name: string | null }>();
 
     const geojson = applicationBoundaryGeojson(field.applied);
     if (!geojson) {
@@ -379,7 +379,7 @@ export class ApplicationEntriesService {
               pyrolysis_batch_id: batchId,
               kontikki_code: meta?.kontikki_code ?? null,
               batch_number: meta?.batch_number ?? null,
-              producer_name: meta?.producer_name ?? null,
+              zone_name: meta?.zone_name ?? null,
             };
           }),
         );
@@ -397,7 +397,7 @@ export class ApplicationEntriesService {
         pyrolysis_batch_id: batchId,
         kontikki_code: meta?.kontikki_code ?? null,
         batch_number: meta?.batch_number ?? null,
-        producer_name: meta?.producer_name ?? null,
+        zone_name: meta?.zone_name ?? null,
       };
     });
 
@@ -706,7 +706,7 @@ export class ApplicationEntriesService {
         batch_number,
         kontikki_code,
         kontikkis (
-          biochar_producer:biochar_producers (name)
+          zone:zones (name)
         )
       `,
       )
@@ -716,18 +716,18 @@ export class ApplicationEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; producer_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
     >();
 
     for (const row of data ?? []) {
       const kontikki = row.kontikkis as {
-        biochar_producer?: { name?: string | null } | null;
+        zone?: { name?: string | null } | null;
       } | null;
 
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        producer_name: kontikki?.biochar_producer?.name ?? null,
+        zone_name: kontikki?.zone?.name ?? null,
       });
     }
 
@@ -768,7 +768,7 @@ export class ApplicationEntriesService {
           pyrolysis_batch_id: String(link.pyrolysis_batch_id),
           kontikki_code: (link.kontikki_code as string) ?? null,
           batch_number: (link.batch_number as string) ?? null,
-          producer_name: (link.producer_name as string) ?? null,
+          zone_name: (link.zone_name as string) ?? null,
         }),
       ),
       bag_links: bagLinks.map(
@@ -826,8 +826,8 @@ export class ApplicationEntriesService {
   private mapAvailableBatchRow(row: Record<string, unknown>): AvailableApplicationPyrolysisBatch {
     const session = row.csi_pyrolysis_sessions as { completed_at?: string | null } | null;
     const kontikki = row.kontikkis as {
-      biochar_producer_id?: string | null;
-      biochar_producer?: { id?: string; name?: string | null } | null;
+      zone_id?: string | null;
+      zone?: { id?: string; name?: string | null } | null;
     } | null;
 
     return {
@@ -835,8 +835,8 @@ export class ApplicationEntriesService {
       batch_number: (row.batch_number as string) ?? null,
       kontikki_id: String(row.kontikki_id),
       kontikki_code: String(row.kontikki_code),
-      producer_id: kontikki?.biochar_producer_id ?? kontikki?.biochar_producer?.id ?? null,
-      producer_name: kontikki?.biochar_producer?.name ?? null,
+      zone_id: kontikki?.zone_id ?? kontikki?.zone?.id ?? null,
+      zone_name: kontikki?.zone?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       sample_qr_code: (row.sample_qr_code as string) ?? null,

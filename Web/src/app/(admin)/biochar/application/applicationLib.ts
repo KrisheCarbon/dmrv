@@ -121,7 +121,7 @@ export function applicationEntrySearchIndex(entry: ApplicationEntryListItem): st
     formatDateTime(entry.applied_at),
     entry.pyrolysis_links,
     entry.pyrolysis_links.map((link) => formatLinkedBatchLabel(link)),
-    entry.pyrolysis_links.map((link) => link.producer_name),
+    entry.pyrolysis_links.map((link) => link.zone_name),
     photoMetadataSearchParts(entry.media_metadata),
     entry.entry_status?.media_flags?.map(
       (flag) => `${flag.media_key} ${flag.flagged ? "flagged" : "ok"}`,

@@ -39,7 +39,7 @@ describe('kilnRunFitsProjectSites', () => {
     }
   });
 
-  it('rejects a run when the producer has no drawn boundary', () => {
+  it('rejects a run when the zone has no drawn boundary', () => {
     const result = kilnRunFitsProjectSites(
       { latitude: 17.5, longitude: 78.5 },
       [{ site_name: 'North yard', boundary_geojson: null }],

@@ -22,7 +22,7 @@ import {
   getTrainingSessionOptions,
   listTrainingSessions,
   type OpsFile,
-  type OpsProducer,
+  type OpsZone,
   type TrainingSession,
 } from "./actions";
 
@@ -59,7 +59,7 @@ export default function OperationsTrainingsPage() {
   const adding = searchParams.get("new") === "1";
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<TrainingSession[]>([]);
-  const [producers, setProducers] = useState<OpsProducer[]>([]);
+  const [zones, setZones] = useState<OpsZone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export default function OperationsTrainingsPage() {
         getTrainingSessionOptions(),
       ]);
       setRows(sessions);
-      setProducers(options.producers);
+      setZones(options.zones);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load trainings.");
     } finally {
@@ -98,7 +98,7 @@ export default function OperationsTrainingsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Trainings</h1>
           <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            Sessions held for producers, with the attendance sheet, materials, and photos.
+            Sessions held for zones, with the attendance sheet, materials, and photos.
           </p>
         </div>
         {canManage && !adding ? (
@@ -123,7 +123,7 @@ export default function OperationsTrainingsPage() {
 
       {adding ? (
         <TrainingForm
-          producers={producers}
+          zones={zones}
           onCancel={() => router.back()}
           onSaved={() => {
             router.back();
@@ -140,14 +140,14 @@ export default function OperationsTrainingsPage() {
             columns={[
               { key: "when", label: "Date and time" },
               { key: "trainer", label: "Trainer", filterable: true },
-              { key: "producers", label: "Producers", filterable: true },
+              { key: "zones", label: "Zones", filterable: true },
               { key: "location", label: "Location", filterable: true },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               trainer: row.trainer_name,
-              producers: row.producers.map((producer) => producer.name).join(", ") || "—",
+              zones: row.zones.map((zone) => zone.name).join(", ") || "—",
               location: row.location_label?.trim() || "Map location",
             }))}
           />
@@ -159,17 +159,17 @@ export default function OperationsTrainingsPage() {
 }
 
 function TrainingForm({
-  producers,
+  zones,
   onCancel,
   onSaved,
 }: {
-  producers: OpsProducer[];
+  zones: OpsZone[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [heldAt, setHeldAt] = useState(localNow);
   const [trainer, setTrainer] = useState("");
-  const [producerIds, setProducerIds] = useState<string[]>([]);
+  const [zoneIds, setZoneIds] = useState<string[]>([]);
   const [location, setLocation] = useState<LocationValue | null>(null);
   const [attendance, setAttendance] = useState<File[]>([]);
   const [materials, setMaterials] = useState<File[]>([]);
@@ -184,8 +184,8 @@ function TrainingForm({
       setError("Enter the trainer’s name.");
       return;
     }
-    if (producerIds.length === 0) {
-      setError("Select at least one producer.");
+    if (zoneIds.length === 0) {
+      setError("Select at least one zone.");
       return;
     }
     if (location == null) {
@@ -211,7 +211,7 @@ function TrainingForm({
       await createTrainingSession({
         held_at: new Date(heldAt).toISOString(),
         trainer_name: trainer.trim(),
-        producer_ids: producerIds,
+        zone_ids: zoneIds,
         latitude: location.lat,
         longitude: location.lng,
         location_label: location.place_name ?? null,
@@ -246,11 +246,11 @@ function TrainingForm({
         />
       </label>
       <MultiSelectDropdown
-        label="Producers"
-        placeholder="Select producers"
-        options={producers.map((producer) => ({ id: producer.id, label: producer.name }))}
-        values={producerIds}
-        onChange={setProducerIds}
+        label="Zones"
+        placeholder="Select zones"
+        options={zones.map((zone) => ({ id: zone.id, label: zone.name }))}
+        values={zoneIds}
+        onChange={setZoneIds}
       />
       <div className="space-y-1">
         <span className="text-xs font-medium text-neutral-700">Location</span>
@@ -318,7 +318,7 @@ function SessionDetail({ session }: { session: TrainingSession }) {
     <section className="rounded-2xl border border-neutral-200 bg-white p-4">
       <h2 className="text-lg font-medium text-neutral-950">{session.trainer_name}</h2>
       <p className="mt-1 text-sm text-neutral-500">
-        {formatWhen(session.held_at)} · {session.producers.map((producer) => producer.name).join(", ")}
+        {formatWhen(session.held_at)} · {session.zones.map((zone) => zone.name).join(", ")}
       </p>
       <p className="mt-2 text-sm text-neutral-800">
         {session.location_label?.trim() || "Map location"} ·{" "}

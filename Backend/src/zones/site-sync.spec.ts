@@ -1,10 +1,10 @@
 import {
   blockedSiteRemovalMessage,
   planSiteSync,
-  type ExistingProducerSite,
+  type ExistingZoneSite,
 } from './site-sync';
 
-const existing: ExistingProducerSite[] = [
+const existing: ExistingZoneSite[] = [
   { id: 'site-north', site_name: 'North' },
   { id: 'site-south', site_name: 'South' },
 ];

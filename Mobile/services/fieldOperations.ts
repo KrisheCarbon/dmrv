@@ -12,7 +12,7 @@ const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 
-export interface OpsProducer {
+export interface OpsZone {
   id: string;
   name: string;
 }
@@ -31,7 +31,7 @@ export interface TrainingSession {
   latitude: number;
   longitude: number;
   location_label: string | null;
-  producers: OpsProducer[];
+  zones: OpsZone[];
   files: OpsFile[];
 }
 
@@ -39,7 +39,7 @@ export interface InspectionRecord {
   id: string;
   held_at: string;
   inspector_name: string;
-  producer: OpsProducer;
+  zone: OpsZone;
   files: OpsFile[];
 }
 
@@ -54,7 +54,7 @@ export function listTrainingSessions() {
 }
 
 export function trainingOptions() {
-  return backendFetch<{ producers: OpsProducer[] }>("/training-sessions/options");
+  return backendFetch<{ zones: OpsZone[] }>("/training-sessions/options");
 }
 
 export function listInspections() {
@@ -62,7 +62,7 @@ export function listInspections() {
 }
 
 export function inspectionOptions() {
-  return backendFetch<{ producers: OpsProducer[] }>("/inspections/options");
+  return backendFetch<{ zones: OpsZone[] }>("/inspections/options");
 }
 
 export async function pickDocuments(): Promise<PickedFile[]> {
@@ -145,7 +145,7 @@ export async function uploadPicked(
 export function createTrainingSession(payload: {
   held_at: string;
   trainer_name: string;
-  producer_ids: string[];
+  zone_ids: string[];
   latitude: number;
   longitude: number;
   location_label: string | null;
@@ -160,7 +160,7 @@ export function createTrainingSession(payload: {
 export function createInspection(payload: {
   held_at: string;
   inspector_name: string;
-  producer_id: string;
+  zone_id: string;
   files: { kind: string; path: string; file_name: string; content_type: string }[];
 }) {
   return backendFetch<InspectionRecord>("/inspections", {

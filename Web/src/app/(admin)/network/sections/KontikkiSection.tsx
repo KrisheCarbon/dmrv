@@ -31,14 +31,14 @@ export default function KontikkiSection() {
     designDocType: "",
   });
 
-  // Load owner options from localStorage (artisan pros and biochar producers)
+  // Load owner options from localStorage (artisan pros and zones)
   const ownerOptions = useMemo((): OwnerOption[] => {
     let aps: { id: string; name?: string }[] = [];
-    let producers: { id: string; name?: string; designation?: string }[] = [];
+    let zones: { id: string; name?: string; designation?: string }[] = [];
     try { aps = JSON.parse(localStorage.getItem("csink:artisan-pros") || "[]"); } catch { /* empty */ }
-    try { producers = JSON.parse(localStorage.getItem("csink:biochar-producers") || "[]"); } catch { /* empty */ }
+    try { zones = JSON.parse(localStorage.getItem("csink:zones") || "[]"); } catch { /* empty */ }
     const apOptions = (Array.isArray(aps) ? aps : []).map((a) => ({ value: `ap:${a.id}`, label: `AP: ${a.name || a.id}`, type: "AP", id: a.id, name: a.name || a.id }));
-    const climOptions = (Array.isArray(producers) ? producers : []).map((p) => ({ value: `prod:${p.id}`, label: `${p.designation || "Producer"}: ${p.name || p.id}` , type: p.designation || "Producer", id: p.id, name: p.name || p.id }));
+    const climOptions = (Array.isArray(zones) ? zones : []).map((p) => ({ value: `prod:${p.id}`, label: `${p.designation || "Zone"}: ${p.name || p.id}` , type: p.designation || "Zone", id: p.id, name: p.name || p.id }));
     return [...apOptions, ...climOptions];
   }, [openAdd]);
 

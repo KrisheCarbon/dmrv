@@ -65,7 +65,7 @@ export function collectKilnFixPoints(batch: KilnFixSource): GeoPoint[] {
 }
 
 /**
- * A kiln run for a producer with fixed sites must sit inside one of those polygons.
+ * A kiln run for a zone with fixed sites must sit inside one of those polygons.
  * Every real GPS fix on the run is checked. A missing fix is not treated as inside.
  */
 export function kilnRunFitsProjectSites(
@@ -77,7 +77,7 @@ export function kilnRunFitsProjectSites(
     return {
       ok: false,
       message:
-        'Draw the project site boundary before uploading a kiln run. Open the producer and trace the site polygon.',
+        'Draw the project site boundary before uploading a kiln run. Open the zone and trace the site polygon.',
     };
   }
 
@@ -99,7 +99,7 @@ export function kilnRunFitsProjectSites(
       return {
         ok: false,
         message:
-          'This kiln run is outside the project site boundary. The kiln must run inside a site polygon drawn for this producer.',
+          'This kiln run is outside the project site boundary. The kiln must run inside a site polygon drawn for this zone.',
       };
     }
     if (!matchedName) matchedName = site.site_name?.trim() || 'project site';

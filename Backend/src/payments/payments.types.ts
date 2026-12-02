@@ -10,7 +10,7 @@ export const PAYMENT_ACTIVITIES = [
 
 export type PaymentActivity = (typeof PAYMENT_ACTIVITIES)[number];
 
-export const PAYMENT_SCOPES = ['all_producers', 'producers', 'villages'] as const;
+export const PAYMENT_SCOPES = ['all_zones', 'zones', 'villages'] as const;
 
 export type PaymentScope = (typeof PAYMENT_SCOPES)[number];
 
@@ -43,7 +43,7 @@ export interface RateInput {
 export interface RateCardWrite {
   name: string;
   scope: PaymentScope;
-  producer_ids: string[];
+  zone_ids: string[];
   village_ids: string[];
   effective_from: string;
   effective_to: string | null;
@@ -59,14 +59,14 @@ export interface RateCardRecord {
   effective_to: string | null;
   notes: string | null;
   status: 'active' | 'archived';
-  producer_ids: string[];
+  zone_ids: string[];
   village_ids: string[];
   rates: RateInput[];
   created_at: string;
 }
 
 export interface WorkLocation {
-  producer_ids: string[];
+  zone_ids: string[];
   village_id: string | null;
 }
 

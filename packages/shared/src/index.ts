@@ -52,8 +52,8 @@ export {
   FARMERS_NETWORK_PORTAL_ROLES,
   canAccessCarbon,
   CARBON_ACCESS_ROLES,
-  canManageProducers,
-  PRODUCER_MANAGEMENT_ROLES,
+  canManageZones,
+  ZONE_MANAGEMENT_ROLES,
   canReviewPyrolysisBatches,
   canReviewMixingEntries,
   canReviewApplicationEntries,
@@ -444,15 +444,15 @@ export {
   isSamplePacketRecorded,
 } from "./pyrolysis";
 export {
-  PRODUCER_REGISTRIES,
-  ASSIGNABLE_PRODUCER_REGISTRIES,
+  ZONE_REGISTRIES,
+  ASSIGNABLE_ZONE_REGISTRIES,
   PYROLYSIS_PROTOCOLS,
-  isProducerRegistry,
-  isAssignableProducerRegistry,
+  isZoneRegistry,
+  isAssignableZoneRegistry,
   pyrolysisProtocolForRegistry,
-  producerRegistryLabel,
-} from "./producerRegistry";
-export type { ProducerRegistry, AssignableProducerRegistry, PyrolysisProtocol } from "./producerRegistry";
+  zoneRegistryLabel,
+} from "./zoneRegistry";
+export type { ZoneRegistry, AssignableZoneRegistry, PyrolysisProtocol } from "./zoneRegistry";
 export {
   RAINBOW_MOISTURE_READING_COUNT,
   RAINBOW_CORN_MOISTURE_READING_COUNT,

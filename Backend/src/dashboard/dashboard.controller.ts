@@ -18,7 +18,7 @@ export class DashboardController {
     }
 
     const [
-      producers,
+      zones,
       kontikkis,
       farms,
       supervisors,
@@ -27,7 +27,7 @@ export class DashboardController {
       clusters,
       partners,
     ] = await Promise.all([
-      this.count('biochar_producers'),
+      this.count('zones'),
       this.count('kontikkis'),
       this.count('farms'),
       this.count('users', 'role', 'supervisor'),
@@ -38,7 +38,7 @@ export class DashboardController {
     ]);
 
     return {
-      producers,
+      zones,
       kontikkis,
       farms,
       supervisors,
