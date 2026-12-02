@@ -669,7 +669,6 @@ export default function FeedstockForm({
               </div>
             </>
           )}
-        </div>
       </section>
 
       {rainbowOnly ? null : <section className={sectionClass}>
