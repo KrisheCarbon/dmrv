@@ -95,6 +95,8 @@ export interface RainbowCreditDelivery {
   longitude: number | null;
   soilTempC: number | null;
   runIds: string[];
+  /** Kilograms scanned on the bags for this delivery. Not the whole kiln run. */
+  deliveredKg?: number | null;
 }
 
 export interface RainbowMethaneSample {
@@ -186,6 +188,7 @@ export function assessRainbowCredits(input: {
   }
 
   const lines: RainbowCreditLine[] = [];
+  const deliveredByDelivery = allocateDeliveredTonnes(input.deliveries, runs);
 
   for (const delivery of input.deliveries) {
     const groups = new Map<string, RainbowCreditRun[]>();
@@ -224,6 +227,7 @@ export function assessRainbowCredits(input: {
           group,
           factors.get(key),
           producedByKey.get(key) ?? 0,
+          deliveredByDelivery.get(delivery.mixingEntryId) ?? new Map(),
         ),
       );
     }
@@ -270,6 +274,60 @@ function blockedLine(
   };
 }
 
+function allocateDeliveredTonnes(
+  deliveries: RainbowCreditDelivery[],
+  runs: Map<string, RainbowCreditRun>,
+): Map<string, Map<string, number>> {
+  const claimed = new Map<string, number>();
+  const result = new Map<string, Map<string, number>>();
+  const ordered = [...deliveries].sort((a, b) => a.appliedAt.localeCompare(b.appliedAt));
+
+  for (const delivery of ordered) {
+    const alloc = new Map<string, number>();
+    const parts = delivery.runIds
+      .map((id) => runs.get(id))
+      .filter((run): run is RainbowCreditRun => Boolean(run))
+      .map((run) => ({
+        run,
+        dry: dryBiocharTonnes(run.feedstockKg, run.yieldPercent) ?? 0,
+      }));
+    const estimated = parts.reduce((sum, part) => sum + part.dry, 0);
+    const asked =
+      delivery.deliveredKg != null && delivery.deliveredKg > 0
+        ? delivery.deliveredKg / 1000
+        : null;
+
+    if (asked == null || estimated <= 0) {
+      result.set(delivery.mixingEntryId, alloc);
+      continue;
+    }
+
+    let accepted = 0;
+    const takes: Array<{ id: string; tonnes: number }> = [];
+    for (const part of parts) {
+      const remaining = Math.max(0, part.dry - (claimed.get(part.run.id) ?? 0));
+      const share = asked * (part.dry / estimated);
+      const take = Math.min(share, remaining);
+      takes.push({ id: part.run.id, tonnes: take });
+      accepted += take;
+    }
+
+    if (accepted + 1e-9 < asked) {
+      alloc.set("__over", asked);
+      result.set(delivery.mixingEntryId, alloc);
+      continue;
+    }
+
+    for (const take of takes) {
+      alloc.set(take.id, take.tonnes);
+      claimed.set(take.id, (claimed.get(take.id) ?? 0) + take.tonnes);
+    }
+    result.set(delivery.mixingEntryId, alloc);
+  }
+
+  return result;
+}
+
 function lineForGroup(
   delivery: RainbowCreditDelivery,
   feedstockId: string,
@@ -277,6 +335,7 @@ function lineForGroup(
   group: RainbowCreditRun[],
   yearFactors: RainbowYearFactors | undefined,
   producedDry: number,
+  deliveredByRun: Map<string, number>,
 ): RainbowCreditLine {
   const reasons: string[] = [];
   const feedstockName = group.find((run) => run.feedstockName)?.feedstockName || feedstockId;
@@ -293,6 +352,16 @@ function lineForGroup(
     reasons.push("Soil temperature at the mixing GPS is missing.");
   }
 
+  if (deliveredByRun.has("__over")) {
+    reasons.push(
+      "Delivered kilograms are more than these kiln runs still had left. A run can be split across deliveries, but the bags cannot weigh more than the biochar produced.",
+    );
+  } else if (delivery.deliveredKg == null || !(delivery.deliveredKg > 0)) {
+    reasons.push(
+      "Delivered kilograms are missing. Credit uses the bags scanned for this delivery, not the whole kiln run.",
+    );
+  }
+
   for (const run of group) {
     const label = run.batchNumber || run.id;
     if (run.temperatureFlagged) {
@@ -300,13 +369,17 @@ function lineForGroup(
         `${label} is flagged because the kiln temperature dropped below ${PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C. This run cannot be submitted for credit.`,
       );
     }
-    const runDry = dryBiocharTonnes(run.feedstockKg, run.yieldPercent);
-    if (runDry == null) {
+    const estimatedDry = dryBiocharTonnes(run.feedstockKg, run.yieldPercent);
+    const deliveredDry = deliveredByRun.get(run.id);
+    if (estimatedDry == null) {
       reasons.push(`${label} has no feedstock quantity and yield, so dry biochar mass is unknown.`);
       continue;
     }
+    if (deliveredDry == null) continue;
+    const runDry = deliveredDry;
+    const fraction = estimatedDry > 0 ? runDry / estimatedDry : 0;
     dry += runDry;
-    biomass += (run.feedstockKg ?? 0) / 1000;
+    biomass += ((run.feedstockKg ?? 0) / 1000) * fraction;
     weighedRuns += 1;
 
     const carbon = run.organicCarbonPercent;

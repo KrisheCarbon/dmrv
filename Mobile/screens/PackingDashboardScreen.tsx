@@ -13,6 +13,7 @@ import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
 import { listPackedBags, packedBagReady } from "../services/packingService";
+import { directoryKilnUses } from "../services/phoneDirectory";
 import { processSyncQueue, retryFailedPackedBagSyncs } from "../services/syncService";
 import type { PackedBiocharBag } from "../database/types";
 
@@ -20,13 +21,16 @@ export default function PackingDashboardScreen({ navigation }) {
   const [bags, setBags] = useState<PackedBiocharBag[]>([]);
   const [loading, setLoading] = useState(true);
   const [canEnter, setCanEnter] = useState(true);
+  const [mobileOnly, setMobileOnly] = useState(false);
 
   const load = useCallback(async () => {
     const user = await getStoredAuthUser();
     if (!user) return;
     const profile = await getUserProfile().catch(() => null);
     setCanEnter((profile?.role ?? "") !== "supervisor");
-    setBags(await listPackedBags(user.id));
+    const uses = await directoryKilnUses().catch(() => null);
+    setMobileOnly(Boolean(uses?.mobile && !uses.hub));
+    setBags(uses?.mobile && !uses.hub ? [] : await listPackedBags(user.id));
   }, []);
 
   React.useEffect(() => {
@@ -51,13 +55,17 @@ export default function PackingDashboardScreen({ navigation }) {
     <ScreenShell>
       <View style={styles.header}>
         <Text style={styles.title}>Packing</Text>
-        {canEnter ? (
+        {canEnter && !mobileOnly ? (
           <TouchableOpacity style={styles.add} onPress={() => void startBag()} accessibilityLabel="Pack a bag">
             <Text style={styles.addText}>+</Text>
           </TouchableOpacity>
         ) : null}
       </View>
-      {loading && bags.length === 0 ? (
+      {mobileOnly ? (
+        <Text style={styles.empty}>
+          Packing stays on this phone. A mobile kontikki does not pack bags, so there is nothing to scan here.
+        </Text>
+      ) : loading && bags.length === 0 ? (
         <ActivityIndicator color={colors.brunswick} style={styles.loader} />
       ) : (
         <FlatList

@@ -57,6 +57,7 @@ export interface MixingEntryRecord {
   bag_code?: string | null;
   biochar_kg?: number | null;
   buyer_name?: string | null;
+  buyer_contact?: string | null;
   production_batch_id?: string | null;
   production_batch_code?: string | null;
   status: MixingEntrySubmissionStatus;
@@ -110,14 +111,19 @@ export function canonicalCode(value: string | null | undefined): string | null {
 /** What a Rainbow mixing entry still needs before it can be the delivery. */
 export function rainbowDeliveryProblems(input: {
   bagCode?: string | null;
+  bagQrCodes?: Array<string | null | undefined>;
   biocharKg?: number | null;
   buyerName?: string | null;
+  buyerContact?: string | null;
   address?: string | null;
   productionBatchIds: Array<string | null | undefined>;
 }): string[] {
   const problems: string[] = [];
-  if (!canonicalCode(input.bagCode)) {
-    problems.push("Enter the biochar bag code.");
+  const scanned = (input.bagQrCodes ?? [])
+    .map((code) => canonicalCode(code))
+    .filter((code): code is string => Boolean(code));
+  if (scanned.length === 0 && !canonicalCode(input.bagCode)) {
+    problems.push("Scan the QR on each biochar bag.");
   }
   const kg = Number(input.biocharKg);
   if (input.biocharKg == null || Number.isNaN(kg) || kg <= 0) {
@@ -125,6 +131,9 @@ export function rainbowDeliveryProblems(input: {
   }
   if (!input.buyerName?.trim()) {
     problems.push("Enter the buyer or user who received the biochar.");
+  }
+  if (!input.buyerContact?.trim()) {
+    problems.push("Enter the buyer's phone or contact.");
   }
   if (!input.address?.trim()) {
     problems.push("A delivery needs an address.");
@@ -166,8 +175,10 @@ export interface CreateMixingEntryPayload {
   mixing_photo_url?: string | null;
   mixing_photo_metadata?: FieldPhotoMetadata | null;
   bag_code?: string | null;
+  bag_qr_codes?: string[];
   biochar_kg?: number | null;
   buyer_name?: string | null;
+  buyer_contact?: string | null;
   /** Mobile mixes have no batch QR. The photos are the record. */
   kiln_use?: 'hub' | 'mobile' | null;
   pyrolysis_batch_ids: string[];

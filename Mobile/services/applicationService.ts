@@ -48,6 +48,7 @@ export type ApplicationEntryView = {
   operatorId: string;
   appliedAt: string;
   status: string;
+  kilnUse: "hub" | "mobile" | null;
   farmId: string | null;
   farmName: string | null;
   farmFieldId: string | null;
@@ -168,6 +169,7 @@ export async function toApplicationEntryView(
     operatorId: entry.operatorId,
     appliedAt: entry.appliedAt,
     status: entry.status,
+    kilnUse: entry.kilnUse ?? null,
     farmId: entry.farmId,
     farmName: entry.farmName,
     farmFieldId: entry.farmFieldId,
@@ -350,6 +352,7 @@ export type ApplicationEntryUpdate = {
   locationLng?: number | null;
   locationAddress?: string | null;
   comment?: string | null;
+  kilnUse?: "hub" | "mobile" | null;
   buyerName?: string | null;
   buyerContact?: string | null;
   mediaType?: ApplicationMediaType | null;
@@ -378,6 +381,7 @@ export async function updateApplicationEntryLocal(
   if (patch.locationLng !== undefined) columns.location_lng = patch.locationLng;
   if (patch.locationAddress !== undefined) columns.location_address = patch.locationAddress;
   if (patch.comment !== undefined) columns.comment = patch.comment;
+  if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
   if (patch.buyerContact !== undefined) columns.buyer_contact = patch.buyerContact;
   if (patch.mediaType !== undefined) columns.media_type = patch.mediaType;
@@ -489,11 +493,27 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   if (view.applicationBoundary.length < 3) {
     errors.push("Draw where the biochar was applied on the farm.");
   }
-  if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
+  if (
+    view.kilnUse !== "mobile" &&
+    view.bagLinks.length === 0 &&
+    view.pyrolysisLinks.length === 0
+  ) {
     errors.push("Select a kiln run, or scan a bag QR.");
   }
   if (!view.mediaLocalUri || !view.mediaType) {
     errors.push("Capture a photo or video.");
+  }
+  if (view.kilnUse !== "mobile" && view.bagLinks.length > 0) {
+    const delivered = view.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0);
+    if (!(delivered > 0)) errors.push("Each scanned bag needs a weight in kilograms.");
+    const batches = new Set(
+      view.bagLinks.map((link) => link.productionBatchLabel).filter((label) => label),
+    );
+    if (batches.size > 1) {
+      errors.push("Scan bags from one production batch on this delivery.");
+    }
+    if (!view.buyerName?.trim()) errors.push("Enter the buyer's name.");
+    if (!view.buyerContact?.trim()) errors.push("Enter the buyer's phone or contact.");
   }
 
   return errors;
@@ -624,7 +644,11 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     }
   }
 
-  if (view.bagLinks.length === 0 && view.pyrolysisLinks.length === 0) {
+  if (
+    view.kilnUse !== "mobile" &&
+    view.bagLinks.length === 0 &&
+    view.pyrolysisLinks.length === 0
+  ) {
     throw new Error("Select a kiln run, or scan a bag QR, before sync.");
   }
 
@@ -645,19 +669,25 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     location_lng: view.locationLng,
     location_address: view.locationAddress,
     comment: view.comment,
-    bag_qr_codes: view.bagLinks.map((link) => link.qrCode),
+    buyer_name: view.kilnUse === "mobile" ? null : view.buyerName,
+    buyer_contact: view.kilnUse === "mobile" ? null : view.buyerContact,
+    bag_qr_codes: view.kilnUse === "mobile" ? [] : view.bagLinks.map((link) => link.qrCode),
+    kiln_use: view.kilnUse,
     media_type: view.mediaType,
     media_url: uploadedMedia.media_url,
     media_metadata: view.mediaMetadata,
-    pyrolysis_batch_ids: view.bagLinks.length
-      ? [
-          ...new Set(
-            view.bagLinks
-              .map((link) => link.pyrolysisBatchServerId)
-              .filter((id): id is string => Boolean(id)),
-          ),
-        ]
-      : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    pyrolysis_batch_ids:
+      view.kilnUse === "mobile"
+        ? []
+        : view.bagLinks.length
+          ? [
+              ...new Set(
+                view.bagLinks
+                  .map((link) => link.pyrolysisBatchServerId)
+                  .filter((id): id is string => Boolean(id)),
+              ),
+            ]
+          : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
   };
 
   const created = await backendFetch<ApplicationEntryRecord>("/application-entries", {

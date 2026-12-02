@@ -25,12 +25,14 @@ import LocationPickerModal, {
 } from "../components/LocationPickerModal";
 import PrimaryButton from "../components/PrimaryButton";
 import KeyboardSafeScroll from "../components/KeyboardSafeScroll";
+import { findPackedBagByQr } from "../services/packingService";
 import { LocationUnavailableError } from "../services/fieldPhoto";
 import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
 import {
   deleteMixingDraft,
   fetchAvailablePyrolysisBatches,
   getMixingEntry,
+  listMobileKilnRunFarmers,
   mixingDraftHasContent,
   refreshMixingReviewStatuses,
   setMixingPyrolysisLinks,
@@ -67,6 +69,9 @@ export default function MixingEntryScreen({ navigation, route }) {
   >([]);
   const [pyrolysisBatches, setPyrolysisBatches] = useState<SelectablePyrolysisBatch[]>([]);
   const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
+  const [kilnRunFarmers, setKilnRunFarmers] = useState<
+    Array<{ id: string; farmer_name: string }>
+  >([]);
   const [pathChoice, setPathChoice] = useState<"hub" | "mobile" | null>(null);
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
   const [scanningBatch, setScanningBatch] = useState(false);
@@ -85,29 +90,21 @@ export default function MixingEntryScreen({ navigation, route }) {
           ? pathChoice
           : null;
 
-  useEffect(() => {
-    if (!entry || !isEditable || !mixPath) return;
-    if (mixPath === "mobile" && entry.kilnUse !== "mobile") {
-      void (async () => {
-        await updateMixingEntryLocal(entryId, { kilnUse: "mobile" });
-        await setMixingPyrolysisLinks(entryId, []);
-        await loadEntry();
-      })();
-    }
-    if (mixPath === "hub" && entry.kilnUse === "mobile") {
-      void updateMixingEntryLocal(entryId, { kilnUse: null }).then(() => loadEntry());
-    }
-  }, [entry, entryId, isEditable, loadEntry, mixPath]);
   const locationAutoFetchTried = useRef(false);
 
   const farmOptions = useMemo(
     () =>
-      farms.map((farm) => ({
-        value: farm.id,
-        label: farm.farmer_name,
-        hint: [farm.village, farm.district].filter(Boolean).join(" · "),
-      })),
-    [farms],
+      mixPath === "mobile"
+        ? kilnRunFarmers.map((farmer) => ({
+            value: farmer.id,
+            label: farmer.farmer_name,
+          }))
+        : farms.map((farm) => ({
+            value: farm.id,
+            label: farm.farmer_name,
+            hint: [farm.village, farm.district].filter(Boolean).join(" · "),
+          })),
+    [farms, kilnRunFarmers, mixPath],
   );
 
   const materialOptions = useMemo(
@@ -143,14 +140,29 @@ export default function MixingEntryScreen({ navigation, route }) {
   }, [entryId]);
 
   useEffect(() => {
+    if (!entry || !isEditable || !mixPath) return;
+    if (mixPath === "mobile" && entry.kilnUse !== "mobile") {
+      void (async () => {
+        await updateMixingEntryLocal(entryId, { kilnUse: "mobile" });
+        await setMixingPyrolysisLinks(entryId, []);
+        await loadEntry();
+      })();
+    }
+    if (mixPath === "hub" && entry.kilnUse === "mobile") {
+      void updateMixingEntryLocal(entryId, { kilnUse: null }).then(() => loadEntry());
+    }
+  }, [entry, entryId, isEditable, loadEntry, mixPath]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function init() {
       try {
-        const [farmers, batches, uses] = await Promise.all([
+        const [farmers, batches, uses, kilnFarmers] = await Promise.all([
           listPhoneFarmers(),
           fetchAvailablePyrolysisBatches(),
           directoryKilnUses(),
+          listMobileKilnRunFarmers(),
         ]);
 
         if (cancelled) return;
@@ -166,6 +178,7 @@ export default function MixingEntryScreen({ navigation, route }) {
             })),
         );
         setPyrolysisBatches(batches);
+        setKilnRunFarmers(kilnFarmers);
         setKilnUses({ hub: uses.hub, mobile: uses.mobile });
         await loadEntry();
         const current = await toMixingEntryView(await getMixingEntry(entryId));
@@ -392,6 +405,61 @@ export default function MixingEntryScreen({ navigation, route }) {
     }
   }
 
+  async function handleScanDeliveryBag() {
+    if (!entry || !isEditable) return;
+    try {
+      setScanningBatch(true);
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) {
+            throw new Error("No QR code is in this photo. Hold the bag sticker steady and scan again.");
+          }
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
+      const packed = await findPackedBagByQr(code);
+      if (!packed?.qrCode || packed.weightKg == null) {
+        Alert.alert("Bag not packed", "Pack this bag, weigh it, and save it before delivering it.");
+        return;
+      }
+      if (entry.bagScans.some((scan) => scan.qrCode === packed.qrCode)) {
+        Alert.alert("Already scanned", "This bag is already on this delivery.");
+        return;
+      }
+      const run = pyrolysisBatches.find((batch) => batch.id === packed.pyrolysisBatchServerId);
+      const next = [
+        ...entry.bagScans,
+        {
+          qrCode: packed.qrCode,
+          weightKg: packed.weightKg,
+          productionBatchLabel: packed.productionBatchLabel,
+          productionBatchId: run?.production_batch_id ?? packed.productionBatchLabel,
+          pyrolysisBatchServerId: packed.pyrolysisBatchServerId,
+        },
+      ];
+      await updateMixingEntryLocal(entryId, {
+        bagScans: next,
+        biocharKg: next.reduce((sum, scan) => sum + scan.weightKg, 0),
+      });
+      if (
+        packed.pyrolysisBatchServerId &&
+        !selectedBatchIds.includes(packed.pyrolysisBatchServerId)
+      ) {
+        await storeBatches([...selectedBatchIds, packed.pyrolysisBatchServerId]);
+      } else {
+        await loadEntry();
+      }
+      showQrScanned(packed.qrCode);
+    } catch (err) {
+      Alert.alert("Bag QR", err instanceof Error ? err.message : "Could not read the QR.");
+    } finally {
+      setScanningBatch(false);
+    }
+  }
+
   async function handlePhoto(kind: PhotoKind) {
     if (!isEditable) return;
     try {
@@ -588,12 +656,19 @@ export default function MixingEntryScreen({ navigation, route }) {
 
         <View style={styles.sectionCard}>
           <FormPicker
-            label="Select farm *"
+            label={mixPath === "mobile" ? "Farmer from a kiln run *" : "Select farm *"}
             value={entry.farmId ?? ""}
             options={farmOptions}
             onValueChange={handleFarmChange}
             enabled={isEditable}
           />
+          {mixPath === "mobile" ? (
+            <Text style={styles.sectionHint}>
+              {farmOptions.length === 0
+                ? "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first."
+                : "These farmers already finished a kiln run on a mobile kontikki."}
+            </Text>
+          ) : null}
         </View>
 
         {mixPath === "mobile" ? null : (
@@ -664,33 +739,69 @@ export default function MixingEntryScreen({ navigation, route }) {
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Delivery</Text>
             <Text style={styles.sectionHint}>
-              The bag code can be delivered once. These kiln runs must belong to one production batch.
+              Scan each bag QR. One kiln run can be split across deliveries. A bag can be delivered once.
             </Text>
-            <FormInput
-              label="Biochar bag code *"
-              placeholder="Code from the bag"
-              value={entry.bagCode ?? ""}
-              onChangeText={(text) => queueAutoSave({ bagCode: text || null })}
-              editable={isEditable}
-            />
-            <FormInput
-              label="Biochar delivered (kg) *"
-              placeholder="0"
-              value={entry.biocharKg != null ? String(entry.biocharKg) : ""}
-              onChangeText={(text) => {
-                const parsed = text.trim() === "" ? null : Number(text);
-                queueAutoSave({
-                  biocharKg: parsed == null || Number.isNaN(parsed) ? null : parsed,
-                });
-              }}
-              editable={isEditable}
-              keyboardType="decimal-pad"
-            />
+            {entry.bagScans.length === 0 ? (
+              <Text style={styles.metaLine}>No bags scanned yet.</Text>
+            ) : (
+              entry.bagScans.map((scan) => (
+                <View key={scan.qrCode} style={styles.batchRow}>
+                  <View style={styles.batchCopy}>
+                    <Text style={styles.batchId} selectable>
+                      {scan.qrCode}
+                    </Text>
+                    <Text style={styles.metaLine}>
+                      {scan.weightKg.toFixed(3)} kg
+                      {scan.productionBatchLabel ? ` · ${scan.productionBatchLabel}` : ""}
+                    </Text>
+                  </View>
+                  {isEditable ? (
+                    <Pressable
+                      style={styles.removeBatch}
+                      onPress={() => {
+                        const next = entry.bagScans.filter((item) => item.qrCode !== scan.qrCode);
+                        queueAutoSave({
+                          bagScans: next,
+                          biocharKg: next.reduce((sum, item) => sum + item.weightKg, 0),
+                        });
+                      }}
+                    >
+                      <Text style={styles.removeBatchText}>Remove</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))
+            )}
+            <Text style={styles.sectionTitle}>
+              Delivered {entry.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0).toFixed(3)} kg
+            </Text>
+            <Text style={styles.metaLine}>
+              Production batch{" "}
+              {[
+                ...new Set(
+                  entry.bagScans.map((scan) => scan.productionBatchLabel).filter(Boolean),
+                ),
+              ].join(", ") || "—"}
+            </Text>
+            {isEditable ? (
+              <PrimaryButton
+                title={scanningBatch ? "Scanning…" : "Scan bag QR"}
+                loading={scanningBatch}
+                onPress={() => void handleScanDeliveryBag()}
+              />
+            ) : null}
             <FormInput
               label="Buyer or user *"
               placeholder="Who received the biochar"
               value={entry.buyerName ?? ""}
               onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+              editable={isEditable}
+            />
+            <FormInput
+              label="Buyer contact *"
+              placeholder="Phone or other contact"
+              value={entry.buyerContact ?? ""}
+              onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
               editable={isEditable}
             />
           </View>

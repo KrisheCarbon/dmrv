@@ -71,7 +71,6 @@ const BASE_MODULES = [
     active: true,
     screen: "PackingDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
-    kilnUse: "hub",
     showSyncStatus: true
   },
   {

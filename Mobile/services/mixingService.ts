@@ -21,7 +21,7 @@ import {
   type MixingEntry,
 } from "../database/types";
 import { backendFetch, fetchMobileNetworkOverview } from "./backendApi";
-import { directoryKontikkiIds } from "./phoneDirectory";
+import { directoryKilnUses, directoryKontikkiIds } from "./phoneDirectory";
 import { uploadMixingEntryPhotos } from "../utils/mixingPhotoUpload";
 import { getCurrentIST } from "./trustedtime";
 
@@ -36,6 +36,14 @@ export type MixingPyrolysisLinkView = {
   zoneName: string | null;
   protocol: string | null;
   productionBatchId: string | null;
+};
+
+export type MixingBagScan = {
+  qrCode: string;
+  weightKg: number;
+  productionBatchLabel: string | null;
+  productionBatchId: string | null;
+  pyrolysisBatchServerId: string | null;
 };
 
 export type MixingEntryView = {
@@ -64,6 +72,8 @@ export type MixingEntryView = {
   bagCode: string | null;
   biocharKg: number | null;
   buyerName: string | null;
+  buyerContact: string | null;
+  bagScans: MixingBagScan[];
   kilnUse: "hub" | "mobile" | null;
   uploadStatus: string;
   syncError: string | null;
@@ -85,6 +95,16 @@ function parseMetadata(json: string | null | undefined): FieldPhotoMetadata | nu
     return JSON.parse(json) as FieldPhotoMetadata;
   } catch {
     return null;
+  }
+}
+
+function parseBagScans(json: string | null | undefined): MixingBagScan[] {
+  if (!json) return [];
+  try {
+    const parsed = JSON.parse(json) as MixingBagScan[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 
@@ -153,6 +173,8 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
     bagCode: entry.bagCode,
     biocharKg: entry.biocharKg,
     buyerName: entry.buyerName,
+    buyerContact: entry.buyerContact,
+    bagScans: parseBagScans(entry.bagScansJson),
     kilnUse: entry.kilnUse,
     uploadStatus: entry.uploadStatus,
     syncError: entry.syncError,
@@ -262,6 +284,8 @@ export async function createMixingEntryLocal(operatorId: string): Promise<string
     bagCode: null,
     biocharKg: null,
     buyerName: null,
+    buyerContact: null,
+    bagScansJson: null,
     kilnUse: null,
     reviewStatus: null,
     reviewerNotes: null,
@@ -316,6 +340,8 @@ export type MixingEntryUpdate = {
   bagCode?: string | null;
   biocharKg?: number | null;
   buyerName?: string | null;
+  buyerContact?: string | null;
+  bagScans?: MixingBagScan[] | null;
   kilnUse?: "hub" | "mobile" | null;
 };
 
@@ -369,6 +395,10 @@ export async function updateMixingEntryLocal(entryId: string, patch: MixingEntry
   if (patch.bagCode !== undefined) columns.bag_code = patch.bagCode;
   if (patch.biocharKg !== undefined) columns.biochar_kg = patch.biocharKg;
   if (patch.buyerName !== undefined) columns.buyer_name = patch.buyerName;
+  if (patch.buyerContact !== undefined) columns.buyer_contact = patch.buyerContact;
+  if (patch.bagScans !== undefined) {
+    columns.bag_scans_json = patch.bagScans?.length ? JSON.stringify(patch.bagScans) : null;
+  }
   if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   columns.updated_at = Date.now();
 
@@ -407,10 +437,46 @@ export async function setMixingPyrolysisLinks(
   });
 }
 
+export async function listMobileKilnRunFarmers(): Promise<
+  Array<{ id: string; farmer_name: string }>
+> {
+  const db = await getDb();
+  const uses = await directoryKilnUses();
+  const rows = await db.getAllAsync<{
+    source_farm_id: string;
+    source_farm_name: string | null;
+    kontikki_id: string;
+  }>(
+    `SELECT source_farm_id, source_farm_name, kontikki_id
+     FROM pyrolysis_batches
+     WHERE submission_status = 'submitted' AND source_farm_id IS NOT NULL
+     UNION ALL
+     SELECT source_farm_id, source_farm_name, kontikki_id
+     FROM rainbow_pyrolysis_batches
+     WHERE submission_status = 'submitted' AND source_farm_id IS NOT NULL`,
+  );
+  const byId = new Map<string, { id: string; farmer_name: string }>();
+  for (const row of rows) {
+    if (uses.useByKontikki.get(row.kontikki_id) !== "mobile") continue;
+    if (!row.source_farm_id || byId.has(row.source_farm_id)) continue;
+    byId.set(row.source_farm_id, {
+      id: row.source_farm_id,
+      farmer_name: row.source_farm_name?.trim() || "Farmer",
+    });
+  }
+  return [...byId.values()].sort((a, b) => a.farmer_name.localeCompare(b.farmer_name));
+}
+
 export function validateMixingEntry(view: MixingEntryView): string[] {
   const errors: string[] = [];
 
-  if (!view.farmId) errors.push("Select a farm.");
+  if (!view.farmId) {
+    errors.push(
+      view.kilnUse === "mobile"
+        ? "Select a farmer who already finished a kiln run."
+        : "Select a farm.",
+    );
+  }
   if (view.locationLat == null || view.locationLng == null) {
     errors.push("Capture mixing location (GPS or map).");
   }
@@ -429,12 +495,20 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
     errors.push(
       ...rainbowDeliveryProblems({
         bagCode: view.bagCode,
-        biocharKg: view.biocharKg,
+        bagQrCodes: view.bagScans.map((scan) => scan.qrCode),
+        biocharKg:
+          view.bagScans.length > 0
+            ? view.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0)
+            : view.biocharKg,
         buyerName: view.buyerName,
+        buyerContact: view.buyerContact,
         address: view.locationAddress,
-        productionBatchIds: view.pyrolysisLinks
-          .filter((link) => link.protocol === "rainbow")
-          .map((link) => link.productionBatchId),
+        productionBatchIds:
+          view.bagScans.length > 0
+            ? view.bagScans.map((scan) => scan.productionBatchId || scan.productionBatchLabel)
+            : view.pyrolysisLinks
+                .filter((link) => link.protocol === "rainbow")
+                .map((link) => link.productionBatchId),
       }),
     );
   }
@@ -634,13 +708,27 @@ export async function syncMixingEntry(entry: MixingEntry) {
     substrate_photo_metadata: view.substratePhotoMetadata,
     mixing_photo_url: uploadedPhotos.mixing_photo_url,
     mixing_photo_metadata: view.mixingPhotoMetadata,
-    bag_code: view.bagCode,
-    biochar_kg: view.biocharKg,
+    bag_code: mobileMix ? null : view.bagCode,
+    bag_qr_codes: mobileMix ? [] : view.bagScans.map((scan) => scan.qrCode),
+    biochar_kg: mobileMix
+      ? null
+      : view.bagScans.length
+        ? view.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0)
+        : view.biocharKg,
     buyer_name: mobileMix ? null : view.buyerName,
+    buyer_contact: mobileMix ? null : view.buyerContact,
     kiln_use: mobileMix ? "mobile" : null,
     pyrolysis_batch_ids: mobileMix
       ? []
-      : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+      : view.bagScans.some((scan) => scan.pyrolysisBatchServerId)
+        ? [
+            ...new Set(
+              view.bagScans
+                .map((scan) => scan.pyrolysisBatchServerId)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          ]
+        : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
   };
 
   const created = await backendFetch<MixingEntryRecord>("/mixing-entries", {

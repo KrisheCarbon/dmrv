@@ -47,6 +47,8 @@ const BATCH_UPDATABLE_FIELDS = [
   'location_address',
   'kiln_photo_url',
   'kiln_photo_metadata',
+  'ground_pour_photo_url',
+  'ground_pour_photo_metadata',
   'feedstock_photo_url',
   'feedstock_size_photo_url',
   'feedstock_photo_metadata',
@@ -532,6 +534,10 @@ export class PyrolysisSessionsService {
       kiln_photo_url: (row.kiln_photo_url as string) ?? null,
       kiln_photo_metadata:
         (row.kiln_photo_metadata as PyrolysisBatchRecord['kiln_photo_metadata']) ?? null,
+      ground_pour_photo_url: (row.ground_pour_photo_url as string) ?? null,
+      ground_pour_photo_metadata:
+        (row.ground_pour_photo_metadata as PyrolysisBatchRecord['ground_pour_photo_metadata']) ??
+        null,
       feedstock_photo_url: (row.feedstock_photo_url as string) ?? null,
       feedstock_size_photo_url: (row.feedstock_size_photo_url as string) ?? null,
       feedstock_photo_metadata: (row.feedstock_photo_metadata as PyrolysisBatchRecord['feedstock_photo_metadata']) ?? null,
@@ -911,6 +917,10 @@ export class PyrolysisSessionsService {
         kiln_photo_metadata:
           (row.kiln_photo_metadata as RainbowPyrolysisBatchRecord['kiln_photo_metadata']) ??
           null,
+        ground_pour_photo_url: (row.ground_pour_photo_url as string) ?? null,
+        ground_pour_photo_metadata:
+          (row.ground_pour_photo_metadata as RainbowPyrolysisBatchRecord['ground_pour_photo_metadata']) ??
+          null,
         feedstock_photo_url: (row.feedstock_photo_url as string) ?? null,
         feedstock_size_photo_url: (row.feedstock_size_photo_url as string) ?? null,
         feedstock_photo_metadata:
@@ -1037,6 +1047,8 @@ export class PyrolysisSessionsService {
       'location_address',
       'kiln_photo_url',
       'kiln_photo_metadata',
+      'ground_pour_photo_url',
+      'ground_pour_photo_metadata',
       'feedstock_photo_url',
       'feedstock_size_photo_url',
       'feedstock_photo_metadata',

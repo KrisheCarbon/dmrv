@@ -66,6 +66,16 @@ export async function uploadPyrolysisBatchPhotos(
     );
   }
 
+  if (data.ground_pour_photo_local_uri) {
+    next.ground_pour_photo_url = await uploadLocalPhoto(
+      data.ground_pour_photo_local_uri,
+      data.ground_pour_photo_url,
+      buildPyrolysisPhotoPath(serverBatchId, "ground_pour", {
+        ext: photoExt(data.ground_pour_photo_local_uri),
+      }),
+    );
+  }
+
   if (data.feedstock_photo_local_uri) {
     next.feedstock_photo_url = await uploadLocalPhoto(
       data.feedstock_photo_local_uri,

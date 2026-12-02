@@ -155,6 +155,8 @@ export interface RainbowPyrolysisBatchRecord {
   location_lng?: number | null;
   location_address?: string | null;
   kiln_photo_url?: string | null;
+  ground_pour_photo_url?: string | null;
+  ground_pour_photo_metadata?: FieldPhotoMetadata | null;
   kiln_photo_metadata?: FieldPhotoMetadata | null;
   feedstock_photo_url?: string | null;
   feedstock_size_photo_url?: string | null;
@@ -366,6 +368,8 @@ export type RainbowSectionInput = {
   readings?: MoistureReading[];
   feedstockName?: string | null;
   feedstockClass?: RainbowFeedstockClass | null;
+  requireGroundPour?: boolean;
+  groundPourPhoto?: boolean;
 };
 
 function moistureSectionDone(input?: RainbowSectionInput | null): boolean {
@@ -402,6 +406,7 @@ export function isRainbowSectionCompleted(
   if (section === "layers") return layeringSectionDone(loads, proof, input);
   if (section === "quench") return isRainbowQuenchComplete(proof);
   if (section === "yield") {
+    if (input?.requireGroundPour) return Boolean(input.groundPourPhoto);
     return (
       flags.yieldCompleted ||
       (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
@@ -426,6 +431,7 @@ export function isRainbowSectionUnlocked(
     return layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof);
   }
   if (section === "sample") {
+    if (input?.requireGroundPour && !input.groundPourPhoto) return false;
     return (
       flags.yieldCompleted ||
       (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))

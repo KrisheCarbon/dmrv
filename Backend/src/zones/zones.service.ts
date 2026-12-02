@@ -73,6 +73,18 @@ export interface ZoneSitePayload extends AffiliationPayload {
   site_manager_name: string;
   site_manager_email: string;
   site_manager_mobile: string;
+  village_ids?: string[];
+}
+
+export interface ZoneClusterAssignmentInput {
+  cluster_id: string;
+  model: 'hub' | 'mobile';
+}
+
+function hubClusterIds(assignments: ZoneClusterAssignmentInput[]): string[] {
+  return assignments
+    .filter((row) => row.model === 'hub')
+    .map((row) => row.cluster_id);
 }
 
 export interface CreateZonePayload {
@@ -97,6 +109,7 @@ export interface CreateZonePayload {
   sites?: ZoneSitePayload[];
   supervisor_ids?: string[];
   cluster_ids?: string[];
+  cluster_assignments?: ZoneClusterAssignmentInput[];
 }
 
 export interface UpdateZonePayload extends Partial<CreateZonePayload> {
@@ -196,6 +209,39 @@ export class ZonesService {
     return this.forViewer(user, data ?? []);
   }
 
+  async listClusterClaims(user: AuthenticatedUser) {
+    this.assertCanView(user);
+
+    const { data, error } = await this.db
+      .from('zone_clusters')
+      .select('cluster_id, zone_id, model');
+
+    if (error) throw new BadRequestException(error.message);
+
+    const links = data ?? [];
+    const zoneIds = [
+      ...new Set(links.map((row) => row.zone_id as string).filter(Boolean)),
+    ];
+    const names = new Map<string, string>();
+    if (zoneIds.length > 0) {
+      const { data: zones, error: zonesError } = await this.db
+        .from('zones')
+        .select('id, name')
+        .in('id', zoneIds);
+      if (zonesError) throw new BadRequestException(zonesError.message);
+      for (const zone of zones ?? []) {
+        names.set(zone.id as string, (zone.name as string) || 'Unnamed zone');
+      }
+    }
+
+    return links.map((row) => ({
+      cluster_id: row.cluster_id as string,
+      zone_id: row.zone_id as string,
+      zone_name: names.get(row.zone_id as string) ?? 'Unnamed zone',
+      model: row.model === 'mobile' ? 'mobile' : 'hub',
+    }));
+  }
+
   async findById(user: AuthenticatedUser, id: string) {
     this.assertCanView(user);
 
@@ -216,7 +262,8 @@ export class ZonesService {
   ): Promise<T> {
     const withSupervisors = await this.attachSupervisors(zone, zoneId);
     const withClusters = await this.attachClusters(withSupervisors, zoneId);
-    return this.attachKontikkis(withClusters, zoneId);
+    const withVillages = await this.attachSiteVillages(withClusters);
+    return this.attachKontikkis(withVillages, zoneId);
   }
 
   private async attachSupervisors<T extends Record<string, unknown>>(
@@ -261,7 +308,7 @@ export class ZonesService {
   ): Promise<T> {
     const { data: links, error } = await this.db
       .from('zone_clusters')
-      .select('cluster_id')
+      .select('cluster_id, model')
       .eq('zone_id', zoneId);
 
     if (error) throw new BadRequestException(error.message);
@@ -287,6 +334,7 @@ export class ZonesService {
       ...zone,
       zone_clusters: links.map((row) => ({
         cluster_id: row.cluster_id,
+        model: row.model === 'mobile' ? 'mobile' : 'hub',
         clusters: clustersById.get(row.cluster_id as string) ?? null,
       })),
     };
@@ -298,7 +346,7 @@ export class ZonesService {
   ): Promise<T> {
     const { data: kontikkis, error } = await this.db
       .from('kontikkis')
-      .select('id, kontikki_code, status, module_id')
+      .select('id, kontikki_code, kontikki_name, status, module_id')
       .eq('zone_id', zoneId)
       .order('kontikki_code', { ascending: true });
 
@@ -385,15 +433,26 @@ export class ZonesService {
     const id = data.id as string;
 
     try {
+      const assignments = this.normalizeClusterAssignments(
+        payload.operation_model,
+        payload.cluster_assignments,
+        payload.cluster_ids,
+      );
+      this.assertAssignmentShape(payload.operation_model, assignments);
+      await this.assertClustersFree(id, assignments);
+      await this.syncClusterRows(id, assignments);
+
       if (payload.sites?.length) {
-        await this.insertSites(id, payload.operation_model, payload.sites);
+        await this.insertSites(
+          id,
+          payload.operation_model,
+          payload.sites,
+          hubClusterIds(assignments),
+        );
       }
 
       if (payload.supervisor_ids !== undefined) {
         await this.syncSupervisorRows(id, payload.supervisor_ids);
-      }
-      if (payload.cluster_ids !== undefined) {
-        await this.syncClusterRows(id, payload.cluster_ids);
       }
 
       return this.findById(user, id);
@@ -479,12 +538,6 @@ export class ZonesService {
       updates.other_document_urls = payload.other_document_urls;
     }
 
-    if (payload.sites !== undefined) {
-      const operationModel =
-        payload.operation_model ?? (await this.getOperationModel(id));
-      await this.syncSites(id, operationModel, payload.sites);
-    }
-
     const { error } = await this.db
       .from('zones')
       .update(updates)
@@ -495,8 +548,36 @@ export class ZonesService {
     if (payload.supervisor_ids !== undefined) {
       await this.syncSupervisorRows(id, payload.supervisor_ids);
     }
-    if (payload.cluster_ids !== undefined) {
-      await this.syncClusterRows(id, payload.cluster_ids);
+
+    const touchesClusters =
+      payload.cluster_assignments !== undefined ||
+      payload.cluster_ids !== undefined ||
+      payload.operation_model !== undefined;
+    let assignments: ZoneClusterAssignmentInput[] | null = null;
+    if (touchesClusters) {
+      const operationModel =
+        payload.operation_model ?? (await this.getOperationModel(id));
+      assignments =
+        payload.cluster_assignments !== undefined ||
+        payload.cluster_ids !== undefined
+          ? this.normalizeClusterAssignments(
+              operationModel,
+              payload.cluster_assignments,
+              payload.cluster_ids,
+            )
+          : await this.currentClusterAssignments(id);
+      this.assertAssignmentShape(operationModel, assignments);
+      await this.assertClustersFree(id, assignments);
+      await this.syncClusterRows(id, assignments);
+    }
+
+    if (payload.sites !== undefined) {
+      const operationModel =
+        payload.operation_model ?? (await this.getOperationModel(id));
+      const hubIds = hubClusterIds(
+        assignments ?? (await this.currentClusterAssignments(id)),
+      );
+      await this.syncSites(id, operationModel, payload.sites, hubIds);
     }
 
     return this.findById(user, id);
@@ -538,13 +619,10 @@ export class ZonesService {
     return boundary;
   }
 
-  private siteColumns(
-    operationModel: ZoneSiteModel,
-    site: ZoneSitePayload,
-  ) {
+  private siteColumns(site: ZoneSitePayload) {
     return {
       site_name: site.site_name.trim(),
-      site_model: operationModel,
+      site_model: 'hub',
       site_location: site.site_location,
       boundary_geojson: this.requireSiteBoundary(site.boundary_geojson),
       site_manager_name: site.site_manager_name.trim(),
@@ -558,23 +636,54 @@ export class ZonesService {
     zoneId: string,
     operationModel: ZoneSiteModel,
     sites: ZoneSitePayload[],
+    hubIds: string[],
   ): Promise<void> {
     if (!sites.length) return;
+    if (operationModel === 'mobile') {
+      throw new BadRequestException(
+        'Mobile zones do not register project sites.',
+      );
+    }
+    if (!hubIds.length) {
+      throw new BadRequestException(
+        'Choose the hub clusters before registering sites.',
+      );
+    }
 
-    const rows = sites.map((site) => ({
-      zone_id: zoneId,
-      ...this.siteColumns(operationModel, site),
-    }));
-
-    const { error } = await this.db.from('zone_sites').insert(rows);
-    if (error) throw new BadRequestException(error.message);
+    for (const site of sites) {
+      const { data, error } = await this.db
+        .from('zone_sites')
+        .insert({
+          zone_id: zoneId,
+          ...this.siteColumns(site),
+        })
+        .select('id')
+        .single();
+      if (error) throw new BadRequestException(error.message);
+      await this.syncSiteVillages(
+        data.id as string,
+        site.village_ids ?? [],
+        hubIds,
+      );
+    }
   }
 
   private async syncSites(
     zoneId: string,
     operationModel: ZoneSiteModel,
     sites: ZoneSitePayload[],
+    hubIds: string[],
   ): Promise<void> {
+    if (operationModel === 'mobile' && sites.length > 0) {
+      throw new BadRequestException(
+        'Mobile zones do not register project sites.',
+      );
+    }
+    if (sites.length > 0 && !hubIds.length) {
+      throw new BadRequestException(
+        'Choose the hub clusters before registering sites.',
+      );
+    }
     const { data, error } = await this.db
       .from('zone_sites')
       .select('id, site_name')
@@ -592,14 +701,19 @@ export class ZonesService {
     for (const update of plan.updates) {
       const { error: updateError } = await this.db
         .from('zone_sites')
-        .update(this.siteColumns(operationModel, update.site))
+        .update(this.siteColumns(update.site))
         .eq('id', update.id)
         .eq('zone_id', zoneId);
 
       if (updateError) throw new BadRequestException(updateError.message);
+      await this.syncSiteVillages(
+        update.id,
+        update.site.village_ids ?? [],
+        hubIds,
+      );
     }
 
-    await this.insertSites(zoneId, operationModel, plan.inserts);
+    await this.insertSites(zoneId, operationModel, plan.inserts, hubIds);
 
     if (!plan.deleteIds.length) return;
 
@@ -670,27 +784,241 @@ export class ZonesService {
     }
   }
 
-  private async syncClusterRows(
-    zoneId: string,
-    clusterIds: string[],
-  ): Promise<void> {
-    const uniqueIds = [
-      ...new Set(clusterIds.map((id) => id.trim()).filter(Boolean)),
-    ];
+  private normalizeClusterAssignments(
+    operationModel: ZoneSiteModel,
+    assignments: ZoneClusterAssignmentInput[] | undefined,
+    clusterIds: string[] | undefined,
+  ): ZoneClusterAssignmentInput[] {
+    const source =
+      assignments ??
+      (clusterIds ?? []).map((cluster_id) => ({
+        cluster_id,
+        model:
+          operationModel === 'mobile'
+            ? ('mobile' as const)
+            : ('hub' as const),
+      }));
 
+    const byCluster = new Map<string, 'hub' | 'mobile'>();
+    for (const row of source) {
+      const clusterId = row.cluster_id?.trim();
+      if (!clusterId) continue;
+      if (row.model !== 'hub' && row.model !== 'mobile') {
+        throw new BadRequestException(
+          'Each cluster is either hub or mobile.',
+        );
+      }
+      const previous = byCluster.get(clusterId);
+      if (previous && previous !== row.model) {
+        throw new BadRequestException(
+          'A cluster assigned to the hub cannot also be assigned to mobile.',
+        );
+      }
+      byCluster.set(clusterId, row.model);
+    }
+
+    return [...byCluster.entries()].map(([cluster_id, model]) => ({
+      cluster_id,
+      model,
+    }));
+  }
+
+  private assertAssignmentShape(
+    operationModel: ZoneSiteModel,
+    assignments: ZoneClusterAssignmentInput[],
+  ): void {
+    const hub = assignments.filter((row) => row.model === 'hub');
+    const mobile = assignments.filter((row) => row.model === 'mobile');
+    if (operationModel === 'hub' && mobile.length) {
+      throw new BadRequestException(
+        'This zone is hub only. Move every cluster onto the hub.',
+      );
+    }
+    if (operationModel === 'mobile' && hub.length) {
+      throw new BadRequestException(
+        'This zone is mobile only. Move every cluster onto mobile.',
+      );
+    }
+    if (operationModel === 'hub' && !hub.length) {
+      throw new BadRequestException('Choose at least one cluster for the hub.');
+    }
+    if (operationModel === 'mobile' && !mobile.length) {
+      throw new BadRequestException('Choose at least one cluster for mobile.');
+    }
+    if (operationModel === 'both' && !hub.length && !mobile.length) {
+      throw new BadRequestException(
+        'Choose which clusters are hub and which are mobile.',
+      );
+    }
+  }
+
+  private async currentClusterAssignments(
+    zoneId: string,
+  ): Promise<ZoneClusterAssignmentInput[]> {
+    const { data, error } = await this.db
+      .from('zone_clusters')
+      .select('cluster_id, model')
+      .eq('zone_id', zoneId);
+    if (error) throw new BadRequestException(error.message);
+    return (data ?? []).map((row) => ({
+      cluster_id: row.cluster_id as string,
+      model: row.model === 'mobile' ? 'mobile' : 'hub',
+    }));
+  }
+
+  private async assertClustersFree(
+    zoneId: string,
+    assignments: ZoneClusterAssignmentInput[],
+  ): Promise<void> {
+    const ids = assignments.map((row) => row.cluster_id);
+    if (!ids.length) return;
+
+    const { data: clusters, error } = await this.db
+      .from('clusters')
+      .select('id, name')
+      .in('id', ids);
+    if (error) throw new BadRequestException(error.message);
+    if ((clusters ?? []).length !== ids.length) {
+      throw new BadRequestException(
+        'One or more selected clusters were not found.',
+      );
+    }
+
+    const { data: taken, error: takenError } = await this.db
+      .from('zone_clusters')
+      .select('cluster_id, zone_id')
+      .in('cluster_id', ids)
+      .neq('zone_id', zoneId);
+    if (takenError) throw new BadRequestException(takenError.message);
+    if (!taken?.length) return;
+
+    const names = new Map(
+      (clusters ?? []).map((row) => [
+        row.id as string,
+        (row.name as string)?.trim() || 'Unnamed cluster',
+      ]),
+    );
+    const zoneIds = [...new Set(taken.map((row) => row.zone_id as string))];
+    const { data: zones, error: zonesError } = await this.db
+      .from('zones')
+      .select('id, name')
+      .in('id', zoneIds);
+    if (zonesError) throw new BadRequestException(zonesError.message);
+    const zoneNames = new Map(
+      (zones ?? []).map((row) => [
+        row.id as string,
+        (row.name as string)?.trim() || 'another zone',
+      ]),
+    );
+    const first = taken[0];
+    throw new BadRequestException(
+      `${names.get(first.cluster_id as string) ?? 'A cluster'} is already assigned to ${zoneNames.get(first.zone_id as string) ?? 'another zone'}.`,
+    );
+  }
+
+  private async syncSiteVillages(
+    siteId: string,
+    villageIds: string[],
+    hubIds: string[],
+  ): Promise<void> {
+    const uniqueIds = [...new Set(villageIds.map((id) => id.trim()).filter(Boolean))];
     if (uniqueIds.length > 0) {
       const { data, error } = await this.db
-        .from('clusters')
-        .select('id')
+        .from('cluster_villages')
+        .select('id, cluster_id, village_name')
         .in('id', uniqueIds);
       if (error) throw new BadRequestException(error.message);
-      if ((data ?? []).length !== uniqueIds.length) {
+      const villages = data ?? [];
+      if (villages.length !== uniqueIds.length) {
         throw new BadRequestException(
-          'One or more selected clusters were not found.',
+          'One or more selected villages were not found.',
+        );
+      }
+      const hub = new Set(hubIds);
+      const outside = villages.find(
+        (village) => !hub.has(village.cluster_id as string),
+      );
+      if (outside) {
+        throw new BadRequestException(
+          `${(outside.village_name as string)?.trim() || 'A village'} is not in a hub cluster for this zone.`,
         );
       }
     }
 
+    const { error: deleteError } = await this.db
+      .from('zone_site_villages')
+      .delete()
+      .eq('zone_site_id', siteId);
+    if (deleteError) throw new BadRequestException(deleteError.message);
+
+    if (!uniqueIds.length) return;
+    const { error: insertError } = await this.db
+      .from('zone_site_villages')
+      .insert(
+        uniqueIds.map((cluster_village_id) => ({
+          zone_site_id: siteId,
+          cluster_village_id,
+        })),
+      );
+    if (insertError) throw new BadRequestException(insertError.message);
+  }
+
+  private async attachSiteVillages<T extends Record<string, unknown>>(
+    zone: T,
+  ): Promise<T> {
+    const sites = Array.isArray(zone.zone_sites)
+      ? (zone.zone_sites as Array<Record<string, unknown>>)
+      : [];
+    if (!sites.length) return zone;
+
+    const siteIds = sites
+      .map((site) => site.id as string | undefined)
+      .filter((id): id is string => Boolean(id));
+    if (!siteIds.length) return zone;
+
+    const { data: links, error } = await this.db
+      .from('zone_site_villages')
+      .select('zone_site_id, cluster_village_id')
+      .in('zone_site_id', siteIds);
+    if (error) throw new BadRequestException(error.message);
+    if (!links?.length) {
+      return {
+        ...zone,
+        zone_sites: sites.map((site) => ({ ...site, zone_site_villages: [] })),
+      };
+    }
+
+    const villageIds = [
+      ...new Set(links.map((row) => row.cluster_village_id as string)),
+    ];
+    const { data: villages, error: villagesError } = await this.db
+      .from('cluster_villages')
+      .select('id, village_name, cluster_id')
+      .in('id', villageIds);
+    if (villagesError) throw new BadRequestException(villagesError.message);
+    const villagesById = new Map(
+      (villages ?? []).map((row) => [row.id as string, row]),
+    );
+
+    return {
+      ...zone,
+      zone_sites: sites.map((site) => ({
+        ...site,
+        zone_site_villages: links
+          .filter((row) => row.zone_site_id === site.id)
+          .map((row) => ({
+            cluster_village_id: row.cluster_village_id,
+            cluster_villages:
+              villagesById.get(row.cluster_village_id as string) ?? null,
+          })),
+      })),
+    };
+  }
+
+  private async syncClusterRows(
+    zoneId: string,
+    assignments: ZoneClusterAssignmentInput[],
+  ): Promise<void> {
     const { error: deleteError } = await this.db
       .from('zone_clusters')
       .delete()
@@ -698,13 +1026,14 @@ export class ZonesService {
 
     if (deleteError) throw new BadRequestException(deleteError.message);
 
-    if (uniqueIds.length > 0) {
+    if (assignments.length > 0) {
       const { error: insertError } = await this.db
         .from('zone_clusters')
         .insert(
-          uniqueIds.map((cluster_id) => ({
+          assignments.map((row) => ({
             zone_id: zoneId,
-            cluster_id,
+            cluster_id: row.cluster_id,
+            model: row.model,
           })),
         );
 

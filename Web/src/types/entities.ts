@@ -55,12 +55,18 @@ export interface KontikkiOperatorAssignment extends DbRow {
 export interface Kontikki extends DbRow {
   id: string;
   kontikki_code?: string;
+  kontikki_name?: string | null;
   module_id?: string | null;
   status?: KontikkiStatus;
   use_model?: "hub" | "mobile" | null;
   use_history?: Array<{ use: "hub" | "mobile"; from: string; to: string | null }>;
   kp_number?: string | null;
   zone_id?: string | null;
+  zone_site_id?: string | null;
+  zone_site?:
+    | { id: string; site_name?: string | null }
+    | { id: string; site_name?: string | null }[]
+    | null;
   artisan_pro?: { id: string; name: string } | { id: string; name: string }[];
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
@@ -89,6 +95,7 @@ export interface KontikkiDetail extends Kontikki {
 export interface KontikkiTableRow extends DbRow {
   id: string;
   kontikki_code: string;
+  kontikki_name: string;
   module_id: string;
   zone: string;
   zone_id: string | null;
@@ -334,6 +341,14 @@ export interface ZoneSite extends DbRow {
   site_manager_name?: string | null;
   site_manager_email?: string | null;
   site_manager_mobile?: string | null;
+  zone_site_villages?: Array<{
+    cluster_village_id: string;
+    cluster_villages?: {
+      id: string;
+      village_name?: string | null;
+      cluster_id?: string | null;
+    } | null;
+  }>;
   partner_organizations?: {
     id: string;
     org_name: string;
@@ -352,6 +367,7 @@ export interface ZoneSupervisorAssignment extends DbRow {
 
 export interface ZoneClusterAssignment extends DbRow {
   cluster_id: string;
+  model?: "hub" | "mobile" | null;
   clusters?:
     | {
         id: string;
@@ -367,6 +383,7 @@ export interface ZoneClusterAssignment extends DbRow {
 export interface ZoneKontikkiRow extends DbRow {
   id: string;
   kontikki_code?: string;
+  kontikki_name?: string | null;
   status?: string;
   module_id?: string | null;
   kontikki_operators?: KontikkiOperatorAssignment[];
@@ -434,6 +451,7 @@ export interface ZoneSiteDraft extends AffiliationFields {
   site_manager_name: string;
   site_manager_email: string;
   site_manager_mobile: string;
+  villageIds: string[];
 }
 
 export interface UserTableRow extends DbRow {

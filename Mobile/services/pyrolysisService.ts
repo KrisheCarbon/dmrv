@@ -485,6 +485,7 @@ function sectionCompletionFlags(
   section: PyrolysisKontikkiSection,
   merged: PyrolysisKontikkiData,
   requireSourceFarm = false,
+  requireGroundPour = false,
 ): {
   infoCompleted?: boolean;
   moistureCompleted?: boolean;
@@ -498,7 +499,7 @@ function sectionCompletionFlags(
     return { moistureCompleted: isMoistureSectionComplete(merged.moisture_readings ?? []) };
   }
   if (section === "yield") {
-    return { pyrolysisCompleted: isYieldSectionComplete(merged) };
+    return { pyrolysisCompleted: isYieldSectionComplete(merged, requireGroundPour) };
   }
   if (section === "sample") {
     return { sampleCompleted: isSampleSectionComplete(merged) };
@@ -517,16 +518,20 @@ export async function autoSaveKontikkiSectionLocal(
   const batch = await findBatchOrThrow(kontikkiRowId);
   const alreadyEntered =
     batch.infoCompleted && !current.source_farm_id && !current.source_farm_field_id;
-  const requireSourceFarm =
-    section === "info" && !alreadyEntered
-      ? await kontikkiAsksForFarmer(batch.kontikkiId)
-      : false;
+  const mobileKiln = await kontikkiAsksForFarmer(batch.kontikkiId);
+  const requireSourceFarm = section === "info" && !alreadyEntered ? mobileKiln : false;
+  const requireGroundPour = section === "yield" && mobileKiln;
   const merged = buildMergedDraft(current, section, payload, requireSourceFarm);
   const now = Date.now();
 
   await applyBatchPayload(kontikkiRowId, merged);
 
-  const flags = sectionCompletionFlags(section, merged, requireSourceFarm);
+  const flags = sectionCompletionFlags(
+    section,
+    merged,
+    requireSourceFarm,
+    requireGroundPour,
+  );
   const patch: Record<string, unknown> = { updated_at: now };
   if (flags.infoCompleted != null) patch.info_completed = flags.infoCompleted ? 1 : 0;
   if (flags.moistureCompleted != null) patch.moisture_completed = flags.moistureCompleted ? 1 : 0;

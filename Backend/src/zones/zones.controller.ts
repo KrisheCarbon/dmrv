@@ -30,6 +30,11 @@ export class ZonesController {
     return this.zonesService.findAll(user);
   }
 
+  @Get('cluster-claims')
+  clusterClaims(@AuthUser() user: AuthenticatedUser) {
+    return this.zonesService.listClusterClaims(user);
+  }
+
   @Get(':id')
   getOne(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.zonesService.findById(user, id);

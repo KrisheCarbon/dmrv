@@ -19,7 +19,6 @@ import {
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
-import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
 import LocationPickerModal, {
@@ -117,12 +116,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         : kilnUses?.hub && kilnUses.mobile
           ? pathChoice
           : null;
-  const mobileRuns = useMemo(
-    () =>
-      producedBatches.filter((batch) => useByKontikki.get(batch.kontikki_id) === "mobile"),
-    [producedBatches, useByKontikki],
-  );
-
   const mediaPreviewUri = useMemo(() => {
     if (!entry?.mediaLocalUri && !entry?.mediaUrl) return null;
     if (entry.mediaType === "photo") {
@@ -141,6 +134,21 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     const view = await toApplicationEntryView(row);
     setEntry(view);
   }, [entryId]);
+
+  useEffect(() => {
+    if (!entry || !isEditable || !applyPath) return;
+    if (applyPath === "mobile" && entry.kilnUse !== "mobile") {
+      void (async () => {
+        await updateApplicationEntryLocal(entryId, { kilnUse: "mobile" });
+        await setApplicationBagLinks(entryId, []);
+        await setApplicationPyrolysisLinks(entryId, []);
+        await loadEntry();
+      })();
+    }
+    if (applyPath === "hub" && entry.kilnUse === "mobile") {
+      void updateApplicationEntryLocal(entryId, { kilnUse: "hub" }).then(() => loadEntry());
+    }
+  }, [applyPath, entry, entryId, isEditable, loadEntry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -589,30 +597,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
           </View>
         ) : null}
 
-        {applyPath === "mobile" ? (
-          <View style={styles.sectionCard}>
-            <FormMultiSelectDropdown
-              label="Batches *"
-              placeholder="Select batches from mobile kilns"
-              values={entry.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId)}
-              options={mobileRuns.map((batch) => ({
-                value: batch.id,
-                label: producedBatchStoredId(batch),
-                subtitle: [batch.kontikki_code, batch.zone_name].filter(Boolean).join(" · "),
-              }))}
-              emptyText="No completed mobile kiln runs are on this phone yet."
-              enabled={isEditable}
-              onChange={(ids) => {
-                const selected = mobileRuns.filter((batch) => ids.includes(batch.id));
-                void (async () => {
-                  await setApplicationBagLinks(entryId, []);
-                  await setApplicationPyrolysisLinks(entryId, selected);
-                  await loadEntry();
-                })();
-              }}
-            />
-          </View>
-        ) : (
+        {applyPath === "mobile" ? null : (
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Bags applied *</Text>
           <Text style={styles.sectionHint}>
@@ -677,9 +662,29 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             </>
           )}
           <Text style={styles.areaText}>
-            Applied{" "}
+            Delivered{" "}
             {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
           </Text>
+          <Text style={styles.metaLine}>
+            Production batch{" "}
+            {[...new Set(entry.bagLinks.map((link) => link.productionBatchLabel).filter(Boolean))].join(
+              ", ",
+            ) || "—"}
+          </Text>
+          <FormInput
+            label="Buyer name *"
+            placeholder="Who received the biochar"
+            value={entry.buyerName ?? ""}
+            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
+            editable={isEditable}
+          />
+          <FormInput
+            label="Buyer contact *"
+            placeholder="Phone or other contact"
+            value={entry.buyerContact ?? ""}
+            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
+            editable={isEditable}
+          />
           {isEditable ? (
             <PrimaryButton
               title={scanningBag ? "Scanning…" : "Scan bag QR"}

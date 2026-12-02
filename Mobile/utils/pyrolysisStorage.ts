@@ -4,6 +4,7 @@ export const PYROLYSIS_BUCKET = getModuleBucket("pyrolysis");
 
 export type PyrolysisPhotoKind =
   | "kiln"
+  | "ground_pour"
   | "feedstock"
   | "feedstock_size"
   | "moisture"
@@ -28,6 +29,7 @@ export function buildPyrolysisPhotoPath(
   const base = `batches/${batchId}`;
 
   if (kind === "kiln") return `${base}/kiln.${ext}`;
+  if (kind === "ground_pour") return `${base}/ground-pour.${ext}`;
   if (kind === "feedstock") return `${base}/feedstock.${ext}`;
   if (kind === "feedstock_size") return `${base}/feedstock_size.${ext}`;
   if (kind === "moisture") {

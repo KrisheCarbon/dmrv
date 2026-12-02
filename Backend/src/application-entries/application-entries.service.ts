@@ -55,6 +55,8 @@ const ENTRY_PORTAL_SELECT = `
   buyer_name,
   buyer_contact,
   delivered_kg,
+  production_batch_id,
+  production_batch_code,
   media_type,
   media_url,
   media_metadata,
@@ -122,6 +124,8 @@ const ENTRY_SELECT = `
   buyer_name,
   buyer_contact,
   delivered_kg,
+  production_batch_id,
+  production_batch_code,
   media_type,
   media_url,
   media_metadata,
@@ -302,8 +306,9 @@ export class ApplicationEntriesService {
       ),
     ];
     const bags = bagCodes.length ? await this.loadPackedBags(bagCodes) : [];
-    const batchIds = bagCodes.length ? [] : (payload.pyrolysis_batch_ids ?? []);
-    if (!bagCodes.length) {
+    const mobileApplication = payload.kiln_use === 'mobile' && !bagCodes.length;
+    const batchIds = bagCodes.length || mobileApplication ? [] : (payload.pyrolysis_batch_ids ?? []);
+    if (!bagCodes.length && !mobileApplication) {
       await this.assertPyrolysisBatchesAllowed(batchIds, allowedKontikkiIds);
     }
     const linkMeta = batchIds.length
@@ -316,6 +321,13 @@ export class ApplicationEntriesService {
     }
 
     const deliveredKg = bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0);
+    const productionBatchId = bags.length ? await this.productionBatchFromBags(bags) : null;
+    if (bags.length) {
+      if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
+        throw new BadRequestException('Enter the buyer name and contact for this delivery.');
+      }
+      await this.assertAppliedWithinProduced(bags);
+    }
 
     const { data: entry, error: entryError } = await this.db
       .from('application_entries')
@@ -331,9 +343,13 @@ export class ApplicationEntriesService {
         location_lng: payload.location_lng ?? null,
         location_address: payload.location_address ?? null,
         comment: payload.comment ?? null,
-        buyer_name: null,
-        buyer_contact: null,
+        buyer_name: payload.buyer_name?.trim() || null,
+        buyer_contact: payload.buyer_contact?.trim() || null,
         delivered_kg: bags.length ? deliveredKg : null,
+        production_batch_id: productionBatchId,
+        production_batch_code: bags.length
+          ? bags.find((bag) => bag.production_batch_label)?.production_batch_label ?? null
+          : null,
         media_type: payload.media_type,
         media_url: payload.media_url ?? null,
         media_metadata: payload.media_metadata ?? null,
@@ -594,13 +610,84 @@ export class ApplicationEntriesService {
     const bagCodes = (payload.bag_qr_codes ?? [])
       .map((code) => normalizeBagQrCode(code))
       .filter(Boolean);
-    if (bagCodes.length) {
+    if (bagCodes.length || payload.kiln_use === 'mobile') {
       return;
     }
 
     if (!payload.pyrolysis_batch_ids?.length) {
       throw new BadRequestException('Select the kiln runs, or scan a bag QR.');
     }
+  }
+
+  private async productionBatchFromBags(
+    bags: Array<{ production_batch_id: string | null; pyrolysis_batch_id: string | null; qr_code: string }>,
+  ): Promise<string | null> {
+    const ids = new Set<string>();
+    for (const bag of bags) {
+      if (bag.production_batch_id) {
+        ids.add(bag.production_batch_id);
+        continue;
+      }
+      if (!bag.pyrolysis_batch_id) continue;
+      const rainbow = await this.db
+        .from('rainbow_pyrolysis_batches')
+        .select('production_batch_id')
+        .eq('id', bag.pyrolysis_batch_id)
+        .maybeSingle();
+      const productionId = (rainbow.data as { production_batch_id?: string } | null)?.production_batch_id;
+      if (productionId) ids.add(productionId);
+    }
+    if (ids.size > 1) {
+      throw new BadRequestException('Scan bags from one production batch on this delivery.');
+    }
+    return ids.size === 1 ? [...ids][0] : null;
+  }
+
+  private async assertAppliedWithinProduced(
+    bags: Array<{ pyrolysis_batch_id: string | null; weight_kg: number; qr_code: string }>,
+  ) {
+    const adding = new Map<string, number>();
+    for (const bag of bags) {
+      if (!bag.pyrolysis_batch_id) continue;
+      adding.set(bag.pyrolysis_batch_id, (adding.get(bag.pyrolysis_batch_id) ?? 0) + bag.weight_kg);
+    }
+    for (const [runId, kg] of adding) {
+      const produced = await this.producedKg(runId);
+      if (produced == null) {
+        throw new BadRequestException(
+          'This kiln run has no yield, so the applied weight cannot be checked against what was produced.',
+        );
+      }
+      const { data, error } = await this.db
+        .from('application_bag_links')
+        .select('weight_kg')
+        .eq('pyrolysis_batch_id', runId);
+      if (error) throw new BadRequestException(error.message);
+      const already = (data ?? []).reduce((sum, row) => sum + Number(row.weight_kg), 0);
+      if (already + kg > produced + 0.05) {
+        throw new BadRequestException(
+          `These bags weigh more than kiln run ${runId} still has left to apply. Produced ${produced.toFixed(1)} kg, already applied ${already.toFixed(1)} kg.`,
+        );
+      }
+    }
+  }
+
+  private async producedKg(runId: string): Promise<number | null> {
+    for (const table of ['rainbow_pyrolysis_batches', 'csi_pyrolysis_batches'] as const) {
+      const { data, error } = await this.db
+        .from(table)
+        .select('feedstock_quantity, yield_percent')
+        .eq('id', runId)
+        .maybeSingle();
+      if (error) throw new BadRequestException(error.message);
+      const row = data as { feedstock_quantity?: number; yield_percent?: number } | null;
+      if (!row) continue;
+      const feedstock = Number(row.feedstock_quantity);
+      const yieldPercent = Number(row.yield_percent);
+      if (feedstock > 0 && yieldPercent > 0) return (feedstock * yieldPercent) / 100;
+      return null;
+    }
+    return null;
   }
 
   private async loadPackedBags(codes: string[]) {
@@ -633,6 +720,7 @@ export class ApplicationEntriesService {
         qr_code: String(row.qr_code),
         weight_kg: Number(row.weight_kg),
         production_batch_label: (row.production_batch_label as string) ?? null,
+        production_batch_id: (row.production_batch_id as string) ?? null,
         pyrolysis_batch_id: (row.pyrolysis_batch_id as string) ?? null,
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
@@ -757,6 +845,8 @@ export class ApplicationEntriesService {
       buyer_name: (row.buyer_name as string) ?? null,
       buyer_contact: (row.buyer_contact as string) ?? null,
       delivered_kg: row.delivered_kg == null ? null : Number(row.delivered_kg),
+      production_batch_id: (row.production_batch_id as string) ?? null,
+      production_batch_code: (row.production_batch_code as string) ?? null,
       media_type: row.media_type as ApplicationMediaType,
       media_url: (row.media_url as string) ?? null,
       media_metadata:

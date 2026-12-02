@@ -34,9 +34,15 @@ export interface KontikkiOperatorAssignment {
 export interface KontikkiRecord {
   id: string;
   kontikki_code: string;
+  kontikki_name?: string | null;
   module_id: string | null;
   status: KontikkiStatus;
   zone_id: string | null;
+  zone_site_id?: string | null;
+  zone_site?:
+    | { id: string; site_name?: string | null }
+    | { id: string; site_name?: string | null }[]
+    | null;
   kp_number: string | null;
   top_diameter_cm: number | null;
   bottom_diameter_cm: number | null;
@@ -60,8 +66,10 @@ export interface KontikkiRecord {
 
 export interface CreateKontikkiPayload {
   kontikki_code: string;
+  kontikki_name?: string | null;
   module_id?: string | null;
   zone_id: string;
+  zone_site_id?: string | null;
   status: KontikkiStatus;
   top_diameter_cm: number;
   bottom_diameter_cm: number;
@@ -76,8 +84,10 @@ export interface CreateKontikkiPayload {
 
 export interface UpdateKontikkiPayload {
   kontikki_code?: string;
+  kontikki_name?: string | null;
   module_id?: string | null;
   zone_id?: string;
+  zone_site_id?: string | null;
   status?: KontikkiStatus;
   top_diameter_cm?: number;
   bottom_diameter_cm?: number;
@@ -104,6 +114,7 @@ const KONTIKKI_OPERATORS_SELECT = `
 const KONTIKKI_LIST_SELECT = `
   id,
   kontikki_code,
+  kontikki_name,
   module_id,
   status,
   capacity,
@@ -122,15 +133,21 @@ const KONTIKKI_LIST_SELECT = `
 const KONTIKKI_DETAIL_SELECT = `
   id,
   kontikki_code,
+  kontikki_name,
   module_id,
   status,
   kp_number,
   zone_id,
+  zone_site_id,
   zone:zones (
     id,
     name,
     zone_code,
     registry
+  ),
+  zone_site:zone_sites (
+    id,
+    site_name
   ),
   ${KONTIKKI_OPERATORS_SELECT},
   top_diameter_cm,
@@ -249,16 +266,29 @@ export class KontikkisService {
       bottom_photo_urls,
       plan_pdf_url,
       use_model,
+      kontikki_name,
+      zone_site_id,
       ...row
     } = payload;
     const useModel = this.requireUseModel(use_model);
     await this.assertUseAllowed(payload.zone_id, useModel);
+    const siteId = await this.resolveSite(
+      payload.zone_id,
+      useModel,
+      zone_site_id ?? null,
+      true,
+    );
+    const kontikkiCode = payload.kontikki_code.trim();
+    const kontikkiName = kontikki_name?.trim() || kontikkiCode;
     const openedAt = new Date().toISOString();
 
     const { data, error } = await this.db
       .from('kontikkis')
       .insert({
         ...row,
+        kontikki_code: kontikkiCode,
+        kontikki_name: kontikkiName,
+        zone_site_id: siteId,
         module_id: this.normalizeModuleId(row.module_id),
         kp_number: null,
         top_photo_url: null,
@@ -314,14 +344,41 @@ export class KontikkisService {
       top_photo_urls,
       bottom_photo_urls,
       use_model,
+      kontikki_name,
+      zone_site_id,
       ...row
     } = payload;
 
+    if (row.kontikki_code !== undefined) {
+      const nextCode = row.kontikki_code.trim();
+      const currentCode = existing.kontikki_code?.trim() ?? '';
+      if (
+        currentCode &&
+        nextCode.toLowerCase() !== currentCode.toLowerCase()
+      ) {
+        throw new BadRequestException('Kontikki ID cannot be changed.');
+      }
+      delete row.kontikki_code;
+    }
+
+    if (kontikki_name !== undefined) {
+      const trimmed = kontikki_name?.trim() ?? '';
+      const nextName = trimmed
+        ? trimmed
+        : existing.kontikki_name?.trim()
+          ? existing.kontikki_code?.trim() || null
+          : null;
+      Object.assign(row, { kontikki_name: nextName });
+    }
+
     const nextZoneId =
       row.zone_id ?? existing.zone_id;
+    const nextUse =
+      use_model !== undefined
+        ? this.requireUseModel(use_model)
+        : this.requireUseModel(existing.use_model);
     if (use_model !== undefined) {
-      const useModel = this.requireUseModel(use_model);
-      if (nextZoneId) await this.assertUseAllowed(nextZoneId, useModel);
+      if (nextZoneId) await this.assertUseAllowed(nextZoneId, nextUse);
       const current = await this.db
         .from('kontikkis')
         .select('use_model, use_history')
@@ -330,17 +387,35 @@ export class KontikkisService {
       if (current.error) throw new BadRequestException(current.error.message);
       const changedAt = new Date().toISOString();
       Object.assign(row, {
-        use_model: useModel,
-        use_history: nextKilnUseHistory(current.data?.use_history, useModel, changedAt),
+        use_model: nextUse,
+        use_history: nextKilnUseHistory(current.data?.use_history, nextUse, changedAt),
+      });
+    }
+    if (
+      nextZoneId &&
+      (row.zone_id !== undefined ||
+        use_model !== undefined ||
+        zone_site_id !== undefined)
+    ) {
+      const requestedSite =
+        nextUse === 'mobile'
+          ? null
+          : zone_site_id !== undefined
+            ? zone_site_id
+            : existing.zone_site_id;
+      Object.assign(row, {
+        zone_site_id: await this.resolveSite(
+          nextZoneId,
+          nextUse,
+          requestedSite,
+          false,
+        ),
       });
     }
     const nextModuleId =
       'module_id' in row ? row.module_id : existing.module_id;
     if (nextZoneId) {
       await this.assertRainbowModuleId(nextZoneId, nextModuleId);
-    }
-    if (row.kontikki_code?.trim()) {
-      await this.assertKilnCodeFree(row.kontikki_code, id);
     }
 
     if (Object.keys(row).length > 0) {
@@ -459,10 +534,16 @@ export class KontikkisService {
   private async ensureKontikkiExists(id: string): Promise<{
     zone_id: string | null;
     module_id: string | null;
+    kontikki_code: string | null;
+    kontikki_name: string | null;
+    zone_site_id: string | null;
+    use_model: string | null;
   }> {
     const { data, error } = await this.db
       .from('kontikkis')
-      .select('id, zone_id, module_id')
+      .select(
+        'id, zone_id, module_id, kontikki_code, kontikki_name, zone_site_id, use_model',
+      )
       .eq('id', id)
       .maybeSingle();
 
@@ -477,7 +558,46 @@ export class KontikkisService {
     return {
       zone_id: (data.zone_id as string | null) ?? null,
       module_id: (data.module_id as string | null) ?? null,
+      kontikki_code: (data.kontikki_code as string | null) ?? null,
+      kontikki_name: (data.kontikki_name as string | null) ?? null,
+      zone_site_id: (data.zone_site_id as string | null) ?? null,
+      use_model: (data.use_model as string | null) ?? null,
     };
+  }
+
+  private async resolveSite(
+    zoneId: string,
+    use: KilnUse,
+    siteId: string | null,
+    required: boolean,
+  ): Promise<string | null> {
+    if (use === 'mobile') {
+      if (siteId) {
+        throw new BadRequestException(
+          'A mobile kontikki is not assigned to a hub site.',
+        );
+      }
+      return null;
+    }
+
+    const trimmed = siteId?.trim() || null;
+    if (!trimmed) {
+      if (required) {
+        throw new BadRequestException('Choose the hub site for this kontikki.');
+      }
+      return null;
+    }
+
+    const { data, error } = await this.db
+      .from('zone_sites')
+      .select('id, zone_id')
+      .eq('id', trimmed)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    if (!data || data.zone_id !== zoneId) {
+      throw new BadRequestException('That site is not on this zone.');
+    }
+    return trimmed;
   }
 
   private async assertKilnCodeFree(code: string, exceptId?: string): Promise<void> {
@@ -535,6 +655,7 @@ export class KontikkisService {
     kontikkiId: string,
     operatorIds: string[],
   ): Promise<void> {
+    await this.assertOperatorsStayOnOneModel(kontikkiId, operatorIds);
     const { error: deleteError } = await this.db
       .from('kontikki_operators')
       .delete()
@@ -560,6 +681,52 @@ export class KontikkisService {
     if (insertError) {
       throw new BadRequestException(insertError.message);
     }
+  }
+
+  private async assertOperatorsStayOnOneModel(
+    kontikkiId: string,
+    operatorIds: string[],
+  ): Promise<void> {
+    const uniqueIds = [...new Set(operatorIds.filter(Boolean))];
+    if (!uniqueIds.length) return;
+
+    const kiln = await this.db
+      .from('kontikkis')
+      .select('use_model')
+      .eq('id', kontikkiId)
+      .maybeSingle();
+    if (kiln.error) throw new BadRequestException(kiln.error.message);
+    const use = kiln.data?.use_model;
+    if (use !== 'hub' && use !== 'mobile') return;
+    const other = use === 'hub' ? 'mobile' : 'hub';
+
+    const links = await this.db
+      .from('kontikki_operators')
+      .select('kontikki_id, operator_id')
+      .in('operator_id', uniqueIds);
+    if (links.error) throw new BadRequestException(links.error.message);
+
+    const otherKilnIds = [
+      ...new Set(
+        (links.data ?? [])
+          .map((row) => row.kontikki_id as string)
+          .filter((id) => id && id !== kontikkiId),
+      ),
+    ];
+    if (!otherKilnIds.length) return;
+
+    const kilns = await this.db
+      .from('kontikkis')
+      .select('id, use_model, kontikki_code')
+      .in('id', otherKilnIds);
+    if (kilns.error) throw new BadRequestException(kilns.error.message);
+
+    const conflict = (kilns.data ?? []).find((row) => row.use_model === other);
+    if (!conflict) return;
+    const code = String(conflict.kontikki_code ?? '').trim() || 'another kontikki';
+    throw new BadRequestException(
+      `An operator on a ${other} kontikki cannot also be on a ${use} kontikki. ${code} is already ${other}.`,
+    );
   }
 
   private async updatePhotoFields(

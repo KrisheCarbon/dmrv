@@ -488,6 +488,7 @@ export class RainbowRecordsService {
         longitude: numberOrNull(row.location_lng),
         soilTempC: soilByMixing.get(String(row.id)) ?? null,
         runIds: linksByMixing.get(String(row.id)) ?? [],
+        deliveredKg: row.biochar_kg == null ? null : Number(row.biochar_kg),
       }))
       .filter((delivery) => delivery.runIds.length > 0);
 

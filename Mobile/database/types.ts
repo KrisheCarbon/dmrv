@@ -867,6 +867,9 @@ export interface PyrolysisBatch {
   kilnPhotoLocalUri: string | null;
   kilnPhotoUrl: string | null;
   kilnPhotoMetadataJson: string | null;
+  groundPourPhotoLocalUri?: string | null;
+  groundPourPhotoUrl?: string | null;
+  groundPourPhotoMetadataJson?: string | null;
   feedstockPhotoLocalUri: string | null;
   feedstockPhotoUrl: string | null;
   feedstockSizePhotoLocalUri: string | null;
@@ -970,6 +973,9 @@ interface PyrolysisBatchRowRaw {
   kiln_photo_local_uri: string | null;
   kiln_photo_url: string | null;
   kiln_photo_metadata_json: string | null;
+  ground_pour_photo_local_uri?: string | null;
+  ground_pour_photo_url?: string | null;
+  ground_pour_photo_metadata_json?: string | null;
   feedstock_photo_local_uri: string | null;
   feedstock_photo_url: string | null;
   feedstock_size_photo_local_uri: string | null;
@@ -1074,6 +1080,9 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     kilnPhotoLocalUri: row.kiln_photo_local_uri ?? null,
     kilnPhotoUrl: row.kiln_photo_url ?? null,
     kilnPhotoMetadataJson: row.kiln_photo_metadata_json ?? null,
+    groundPourPhotoLocalUri: row.ground_pour_photo_local_uri ?? null,
+    groundPourPhotoUrl: row.ground_pour_photo_url ?? null,
+    groundPourPhotoMetadataJson: row.ground_pour_photo_metadata_json ?? null,
     feedstockPhotoLocalUri: row.feedstock_photo_local_uri,
     feedstockPhotoUrl: row.feedstock_photo_url,
     feedstockSizePhotoLocalUri: row.feedstock_size_photo_local_uri,
@@ -1180,6 +1189,9 @@ export function pyrolysisBatchToRow(
     kiln_photo_local_uri: batch.kilnPhotoLocalUri,
     kiln_photo_url: batch.kilnPhotoUrl,
     kiln_photo_metadata_json: batch.kilnPhotoMetadataJson,
+    ground_pour_photo_local_uri: batch.groundPourPhotoLocalUri,
+    ground_pour_photo_url: batch.groundPourPhotoUrl,
+    ground_pour_photo_metadata_json: batch.groundPourPhotoMetadataJson,
     feedstock_photo_local_uri: batch.feedstockPhotoLocalUri,
     feedstock_photo_url: batch.feedstockPhotoUrl,
     feedstock_size_photo_local_uri: batch.feedstockSizePhotoLocalUri,
@@ -1291,6 +1303,8 @@ export interface MixingEntry {
   bagCode: string | null;
   biocharKg: number | null;
   buyerName: string | null;
+  buyerContact: string | null;
+  bagScansJson: string | null;
   kilnUse: "hub" | "mobile" | null;
   reviewStatus: string | null;
   reviewerNotes: string | null;
@@ -1326,6 +1340,8 @@ interface MixingEntryRowRaw {
   bag_code: string | null;
   biochar_kg: number | null;
   buyer_name: string | null;
+  buyer_contact?: string | null;
+  bag_scans_json?: string | null;
   kiln_use?: string | null;
   review_status: string | null;
   reviewer_notes: string | null;
@@ -1362,6 +1378,8 @@ export function rowToMixingEntry(row: MixingEntryRowRaw): MixingEntry {
     bagCode: row.bag_code,
     biocharKg: row.biochar_kg,
     buyerName: row.buyer_name,
+    buyerContact: row.buyer_contact ?? null,
+    bagScansJson: row.bag_scans_json ?? null,
     kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     reviewStatus: row.review_status,
     reviewerNotes: row.reviewer_notes,
@@ -1398,6 +1416,8 @@ export function mixingEntryToRow(entry: Omit<MixingEntry, "id">): Record<string,
     bag_code: entry.bagCode,
     biochar_kg: entry.biocharKg,
     buyer_name: entry.buyerName,
+    buyer_contact: entry.buyerContact,
+    bag_scans_json: entry.bagScansJson,
     kiln_use: entry.kilnUse,
     review_status: entry.reviewStatus,
     reviewer_notes: entry.reviewerNotes,
@@ -1475,6 +1495,7 @@ export interface ApplicationEntry {
   operatorId: string;
   appliedAt: string;
   status: string;
+  kilnUse?: "hub" | "mobile" | null;
   farmId: string | null;
   farmName: string | null;
   farmFieldId: string | null;
@@ -1504,6 +1525,7 @@ interface ApplicationEntryRowRaw {
   operator_id: string;
   applied_at: string;
   status: string;
+  kiln_use?: string | null;
   farm_id: string | null;
   farm_name: string | null;
   farm_field_id: string | null;
@@ -1534,6 +1556,7 @@ export function rowToApplicationEntry(row: ApplicationEntryRowRaw): ApplicationE
     operatorId: row.operator_id,
     appliedAt: row.applied_at,
     status: row.status,
+    kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     farmId: row.farm_id,
     farmName: row.farm_name,
     farmFieldId: row.farm_field_id,
@@ -1566,6 +1589,7 @@ export function applicationEntryToRow(
     operator_id: entry.operatorId,
     applied_at: entry.appliedAt,
     status: entry.status,
+    kiln_use: entry.kilnUse ?? null,
     farm_id: entry.farmId,
     farm_name: entry.farmName,
     farm_field_id: entry.farmFieldId,
@@ -1718,6 +1742,9 @@ export interface RainbowPyrolysisBatch {
   kilnPhotoLocalUri: string | null;
   kilnPhotoUrl: string | null;
   kilnPhotoMetadataJson: string | null;
+  groundPourPhotoLocalUri?: string | null;
+  groundPourPhotoUrl?: string | null;
+  groundPourPhotoMetadataJson?: string | null;
   feedstockPhotoLocalUri: string | null;
   feedstockPhotoUrl: string | null;
   feedstockSizePhotoLocalUri: string | null;
@@ -1809,6 +1836,9 @@ interface RainbowPyrolysisBatchRowRaw {
   kiln_photo_local_uri?: string | null;
   kiln_photo_url?: string | null;
   kiln_photo_metadata_json?: string | null;
+  ground_pour_photo_local_uri?: string | null;
+  ground_pour_photo_url?: string | null;
+  ground_pour_photo_metadata_json?: string | null;
   feedstock_photo_local_uri: string | null;
   feedstock_photo_url: string | null;
   feedstock_size_photo_local_uri: string | null;
@@ -1901,6 +1931,9 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     kilnPhotoLocalUri: row.kiln_photo_local_uri ?? null,
     kilnPhotoUrl: row.kiln_photo_url ?? null,
     kilnPhotoMetadataJson: row.kiln_photo_metadata_json ?? null,
+    groundPourPhotoLocalUri: row.ground_pour_photo_local_uri ?? null,
+    groundPourPhotoUrl: row.ground_pour_photo_url ?? null,
+    groundPourPhotoMetadataJson: row.ground_pour_photo_metadata_json ?? null,
     feedstockPhotoLocalUri: row.feedstock_photo_local_uri,
     feedstockPhotoUrl: row.feedstock_photo_url,
     feedstockSizePhotoLocalUri: row.feedstock_size_photo_local_uri,
@@ -1999,6 +2032,9 @@ export function rainbowPyrolysisBatchToRow(
     kiln_photo_local_uri: batch.kilnPhotoLocalUri,
     kiln_photo_url: batch.kilnPhotoUrl,
     kiln_photo_metadata_json: batch.kilnPhotoMetadataJson,
+    ground_pour_photo_local_uri: batch.groundPourPhotoLocalUri,
+    ground_pour_photo_url: batch.groundPourPhotoUrl,
+    ground_pour_photo_metadata_json: batch.groundPourPhotoMetadataJson,
     feedstock_photo_local_uri: batch.feedstockPhotoLocalUri,
     feedstock_photo_url: batch.feedstockPhotoUrl,
     feedstock_size_photo_local_uri: batch.feedstockSizePhotoLocalUri,

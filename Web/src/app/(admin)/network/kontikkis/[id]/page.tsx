@@ -174,7 +174,7 @@ export default function KontikkiViewPage() {
           ← Back to kontikkis
         </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
-          Pyrolysis Unit (Kon-Tiki) / {data.kontikki_code}
+          Pyrolysis Unit (Kon-Tiki) / {data.kontikki_name?.trim() || data.kontikki_code}
         </h1>
         {data.kp_number ? (
           <p className="mt-1 text-sm text-neutral-500">KP-Number: {data.kp_number}</p>
@@ -215,7 +215,21 @@ export default function KontikkiViewPage() {
         </div>
 
         <dl className="px-6 py-2">
-          <DetailRow label="Name">{data.kontikki_code}</DetailRow>
+          <DetailRow label="Kontikki ID">{data.kontikki_code || "—"}</DetailRow>
+          <DetailRow label="Kontikki name">
+            {data.kontikki_name?.trim() || "—"}
+          </DetailRow>
+          <DetailRow label="Under the zone">
+            {data.use_model === "mobile" ? "Mobile" : data.use_model === "hub" ? "Hub" : "—"}
+          </DetailRow>
+          <DetailRow label="Hub site">
+            {(() => {
+              const site = Array.isArray(data.zone_site)
+                ? data.zone_site[0]
+                : data.zone_site;
+              return site?.site_name?.trim() || "—";
+            })()}
+          </DetailRow>
 
           <DetailRow label="Hardware module ID">
             {data.module_id?.trim() ? (

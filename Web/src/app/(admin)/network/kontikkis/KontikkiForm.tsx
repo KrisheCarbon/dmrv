@@ -40,9 +40,12 @@ interface PhotoGalleryState {
 
 interface KontikkiFormState {
   kontikki_code: string;
+  kontikki_name: string;
   module_id: string;
   zone_id: string;
   zone_registry: string;
+  operation_model: "hub" | "mobile" | "both" | "";
+  zone_site_id: string;
   operator_ids: string[];
   status: KontikkiStatus;
   use_model: "hub" | "mobile";
@@ -69,6 +72,7 @@ function toFormState(
 ): KontikkiFormState {
   return {
     kontikki_code: data?.kontikki_code ?? "",
+    kontikki_name: data?.kontikki_name ?? "",
     module_id: data?.module_id ?? "",
     zone_id:
       data?.zone_id ??
@@ -77,6 +81,8 @@ function toFormState(
         : data?.zone?.id) ??
       defaultZoneId ??
       "",
+    operation_model: "",
+    zone_site_id: data?.zone_site_id ?? "",
     zone_registry: (() => {
       const zone = Array.isArray(data?.zone)
         ? data?.zone[0]
@@ -323,6 +329,11 @@ export default function KontikkiForm({
       return;
     }
 
+    if (!isEdit && form.use_model === "hub" && !form.zone_site_id) {
+      setError("Choose the hub site for this kontikki.");
+      return;
+    }
+
     const rainbowZone =
       form.zone_registry === "rainbow" || form.zone_registry === "both";
     if (rainbowZone && !form.module_id.trim()) {
@@ -356,10 +367,14 @@ export default function KontikkiForm({
         return;
       }
 
+      const kontikkiCode = form.kontikki_code.trim();
+      const writtenName = form.kontikki_name.trim();
       const baseRow = {
-        kontikki_code: form.kontikki_code.trim(),
+        kontikki_code: kontikkiCode,
+        kontikki_name: isEdit ? writtenName || null : writtenName || kontikkiCode,
         module_id: form.module_id.trim() || null,
         zone_id: form.zone_id,
+        zone_site_id: form.use_model === "hub" ? form.zone_site_id || null : null,
         status: form.status,
         use_model: form.use_model,
         top_diameter_cm: Number(form.top_diameter_cm),
@@ -401,8 +416,10 @@ export default function KontikkiForm({
           form.bottomPhotos,
         );
 
+        const { kontikki_code: _kontikkiId, ...editableRow } = baseRow;
+        void _kontikkiId;
         await updateKontikki(data.id, {
-          ...baseRow,
+          ...editableRow,
           plan_pdf_url: designDocPath,
           operator_ids: form.operator_ids,
           top_photo_urls: topPhotoUrls,
@@ -448,14 +465,49 @@ export default function KontikkiForm({
   return (
     <div className="space-y-6 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm shadow-neutral-200/40">
       <KontikkiZoneOperatorFields
-        kontikkiName={form.kontikki_code}
+        mode={mode}
+        kontikkiId={form.kontikki_code}
+        kontikkiName={form.kontikki_name}
         zoneId={form.zone_id}
         operatorIds={form.operator_ids}
-        onKontikkiNameChange={(kontikki_code) =>
+        useModel={form.use_model}
+        zoneSiteId={form.zone_site_id}
+        kontikkiRecordId={data?.id}
+        onKontikkiIdChange={(kontikki_code) =>
           setForm((prev) => ({ ...prev, kontikki_code }))
         }
-        onZoneChange={(zone_id, zone_registry) =>
-          setForm((prev) => ({ ...prev, zone_id, zone_registry }))
+        onKontikkiNameChange={(kontikki_name) =>
+          setForm((prev) => ({ ...prev, kontikki_name }))
+        }
+        onUseModelChange={(use_model) =>
+          setForm((prev) => ({
+            ...prev,
+            use_model,
+            zone_site_id: use_model === "mobile" ? "" : prev.zone_site_id,
+          }))
+        }
+        onZoneSiteChange={(zone_site_id) =>
+          setForm((prev) => ({ ...prev, zone_site_id }))
+        }
+        onZoneChange={(zone_id, zone_registry, operation_model) =>
+          setForm((prev) => {
+            const zoneChanged = zone_id !== prev.zone_id;
+            const use_model =
+              operation_model === "mobile"
+                ? "mobile"
+                : operation_model === "hub"
+                  ? "hub"
+                  : prev.use_model;
+            return {
+              ...prev,
+              zone_id,
+              zone_registry,
+              operation_model: operation_model || prev.operation_model,
+              use_model,
+              zone_site_id:
+                zoneChanged || use_model === "mobile" ? "" : prev.zone_site_id,
+            };
+          })
         }
         onOperatorIdsChange={(operator_ids) =>
           setForm((prev) => ({ ...prev, operator_ids }))
@@ -479,34 +531,6 @@ export default function KontikkiForm({
             <option value="inactive">Inactive</option>
           </select>
         </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-700">Kiln use *</label>
-          <select
-            className={inputClass}
-            value={form.use_model}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                use_model: e.target.value === "mobile" ? "mobile" : "hub",
-              })
-            }
-          >
-            <option value="hub">Hub — pack bags and transport them</option>
-            <option value="mobile">Mobile — leave biochar on the field</option>
-          </select>
-          {data?.use_history?.length ? (
-            <p className="text-sm text-neutral-500">
-              {data.use_history
-                .map((period) => {
-                  const from = new Date(period.from).toLocaleDateString();
-                  const to = period.to ? new Date(period.to).toLocaleDateString() : "now";
-                  return `${period.use === "mobile" ? "Mobile" : "Hub"} ${from} – ${to}`;
-                })
-                .join(" · ")}
-            </p>
-          ) : null}
-        </div>
-
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-neutral-700">
             Hardware module ID

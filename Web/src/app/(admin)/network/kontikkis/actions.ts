@@ -5,8 +5,10 @@ import type { KontikkiDetail } from "@/types";
 
 export interface KontikkiSavePayload {
   kontikki_code: string;
+  kontikki_name?: string | null;
   module_id?: string | null;
   zone_id: string;
+  zone_site_id?: string | null;
   status: "active" | "inactive";
   use_model: "hub" | "mobile";
   top_diameter_cm: number;

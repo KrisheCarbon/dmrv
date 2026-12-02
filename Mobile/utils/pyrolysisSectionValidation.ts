@@ -39,8 +39,12 @@ export function isStageSectionComplete(
   return Boolean(photo?.local_uri || photo?.url);
 }
 
-export function isYieldSectionComplete(_data: PyrolysisKontikkiData): boolean {
-  return true;
+export function isYieldSectionComplete(
+  data: PyrolysisKontikkiData,
+  requireGroundPour = false,
+): boolean {
+  if (!requireGroundPour) return true;
+  return Boolean(data.ground_pour_photo_local_uri || data.ground_pour_photo_url);
 }
 
 export function isSampleSectionComplete(data: PyrolysisKontikkiData): boolean {

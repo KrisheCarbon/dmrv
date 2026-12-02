@@ -126,6 +126,7 @@ export function createEmptySiteDraft(): ZoneSiteDraft {
     site_manager_name: "",
     site_manager_email: "",
     site_manager_mobile: "",
+    villageIds: [],
     ...EMPTY_AFFILIATION,
   };
 }
@@ -140,6 +141,9 @@ export function siteToDraft(site: ZoneSite): ZoneSiteDraft {
     site_manager_name: site.site_manager_name ?? "",
     site_manager_email: site.site_manager_email ?? "",
     site_manager_mobile: site.site_manager_mobile ?? "",
+    villageIds: (site.zone_site_villages ?? [])
+      .map((row) => row.cluster_village_id)
+      .filter((id): id is string => Boolean(id)),
     partner_organization_id: site.partner_organization_id ?? "",
     is_individual_contributor: site.is_individual_contributor ?? false,
     is_from_krishe: site.is_from_krishe ?? false,
@@ -289,6 +293,67 @@ export function extractSupervisorIds(
     .filter((id): id is string => Boolean(id));
 }
 
+export type ZoneClusterSide = "hub" | "mobile";
+
+export interface ZoneClusterAssignmentInput {
+  cluster_id: string;
+  model: ZoneClusterSide;
+}
+
+export function splitClusterAssignments(
+  assignments:
+    | Array<{
+        cluster_id?: string;
+        model?: string | null;
+        clusters?: { id?: string } | { id?: string }[] | null;
+      }>
+    | null
+    | undefined,
+  operationModel?: string | null,
+): { hub: string[]; mobile: string[] } {
+  const hub: string[] = [];
+  const mobile: string[] = [];
+  for (const row of assignments ?? []) {
+    const cluster = Array.isArray(row.clusters) ? row.clusters[0] : row.clusters;
+    const id = row.cluster_id || cluster?.id;
+    if (!id) continue;
+    const side =
+      row.model === "mobile" || row.model === "hub"
+        ? row.model
+        : operationModel === "mobile"
+          ? "mobile"
+          : "hub";
+    (side === "mobile" ? mobile : hub).push(id);
+  }
+  return { hub, mobile };
+}
+
+export function validateZoneClusters(
+  operationModel: ZoneSiteModel,
+  hubClusterIds: string[],
+  mobileClusterIds: string[],
+): string | null {
+  const hub = operationModel === "mobile" ? [] : uniqueIds(hubClusterIds);
+  const mobile = operationModel === "hub" ? [] : uniqueIds(mobileClusterIds);
+  if (hub.some((id) => mobile.includes(id))) {
+    return "A cluster assigned to the hub cannot also be assigned to mobile.";
+  }
+  if (operationModel === "hub" && hub.length === 0) {
+    return "Choose at least one cluster for the hub.";
+  }
+  if (operationModel === "mobile" && mobile.length === 0) {
+    return "Choose at least one cluster for mobile.";
+  }
+  if (operationModel === "both" && hub.length + mobile.length === 0) {
+    return "Choose which clusters are hub and which are mobile.";
+  }
+  return null;
+}
+
+function uniqueIds(ids: string[]): string[] {
+  return [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+}
+
 export function extractClusterIds(
   assignments:
     | Array<{
@@ -318,6 +383,7 @@ export interface ZoneSitePayload {
   site_manager_name: string;
   site_manager_email: string;
   site_manager_mobile: string;
+  village_ids?: string[];
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -344,7 +410,7 @@ export interface ZoneSavePayload {
   other_document_urls?: string[] | null;
   sites?: ZoneSitePayload[];
   supervisor_ids?: string[];
-  cluster_ids?: string[];
+  cluster_assignments?: ZoneClusterAssignmentInput[];
 }
 
 function siteDraftToPayload(site: ZoneSiteDraft): ZoneSitePayload {
@@ -358,6 +424,7 @@ function siteDraftToPayload(site: ZoneSiteDraft): ZoneSitePayload {
     site_manager_name: site.site_manager_name.trim(),
     site_manager_email: site.site_manager_email.trim(),
     site_manager_mobile: site.site_manager_mobile.trim(),
+    village_ids: uniqueIds(site.villageIds),
     partner_organization_id:
       site.is_individual_contributor || site.is_from_krishe
         ? null
@@ -382,7 +449,8 @@ export function buildZoneSavePayload(input: {
   operationModel: ZoneSiteModel;
   confirmedSites: ZoneSiteDraft[];
   supervisorIds: string[];
-  clusterIds: string[];
+  hubClusterIds: string[];
+  mobileClusterIds: string[];
   contractUrl?: string | null;
   trainingCertUrl?: string | null;
   otherDocumentUrl?: string | null;
@@ -401,11 +469,20 @@ export function buildZoneSavePayload(input: {
     production_started_on: input.productionStartedOn || null,
     operation_model: input.operationModel,
     supervisor_ids: input.supervisorIds,
-    cluster_ids: input.clusterIds,
+    cluster_assignments: [
+      ...(input.operationModel === "mobile" ? [] : uniqueIds(input.hubClusterIds)).map(
+        (cluster_id) => ({ cluster_id, model: "hub" as const }),
+      ),
+      ...(input.operationModel === "hub" ? [] : uniqueIds(input.mobileClusterIds)).map(
+        (cluster_id) => ({ cluster_id, model: "mobile" as const }),
+      ),
+    ],
     ...affiliationToDb(input.affiliation),
   };
 
-  if (input.confirmedSites.length > 0) {
+  if (input.operationModel === "mobile") {
+    payload.sites = [];
+  } else if (input.confirmedSites.length > 0) {
     payload.sites = input.confirmedSites.map(siteDraftToPayload);
   }
   if (input.contractUrl !== undefined) payload.contract_url = input.contractUrl;

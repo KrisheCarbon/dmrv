@@ -145,6 +145,10 @@ function rainbowInput(data: PyrolysisKontikkiData, readings: MoistureReading[]):
       data.feedstock_class === "woody" || data.feedstock_class === "other"
         ? data.feedstock_class
         : null,
+    requireGroundPour: Boolean(data.source_farm_id),
+    groundPourPhoto: Boolean(
+      data.ground_pour_photo_local_uri || data.ground_pour_photo_url,
+    ),
   };
 }
 
@@ -260,6 +264,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const [yieldDraft, setYieldDraft] = useState({
     yield_percent: null as number | null,
     comment: "",
+    ground_pour_photo_local_uri: null as string | null,
+    ground_pour_photo_url: null as string | null,
+    ground_pour_photo_metadata: null as FieldPhotoMetadata | null,
   });
   const [sampleDraft, setSampleDraft] = useState({
     sample_id: "",
@@ -430,6 +437,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     setYieldDraft({
       yield_percent: payload.yield_percent ?? null,
       comment: payload.comment ?? "",
+      ground_pour_photo_local_uri: payload.ground_pour_photo_local_uri ?? null,
+      ground_pour_photo_url: payload.ground_pour_photo_url ?? null,
+      ground_pour_photo_metadata: payload.ground_pour_photo_metadata ?? null,
     });
     const scannedCode = payload.sample_qr_code?.trim() ?? "";
     setSampleDraft({
@@ -825,6 +835,30 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       setInfoDraft(nextInfo);
       queueAutoSave("info", nextInfo);
     });
+  }
+
+  async function handleGroundPourPhoto() {
+    await reviewCapturedPhoto("ground-pour", async (photo) => {
+      const next = {
+        ...yieldDraft,
+        ground_pour_photo_local_uri: photo.uri,
+        ground_pour_photo_metadata: photo.metadata,
+        ground_pour_photo_url: null,
+      };
+      setYieldDraft(next);
+      queueAutoSave("yield", next);
+    });
+  }
+
+  function handleRemoveGroundPourPhoto() {
+    const next = {
+      ...yieldDraft,
+      ground_pour_photo_local_uri: null,
+      ground_pour_photo_url: null,
+      ground_pour_photo_metadata: null,
+    };
+    setYieldDraft(next);
+    queueAutoSave("yield", next);
   }
 
   function handleRemoveKilnPhoto() {
@@ -1887,6 +1921,19 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
               {section === "yield" ? (
                 <View style={styles.form}>
+                  {asksForFarmer ? (
+                    <PyrolysisPhotoSlot
+                      label="Biochar poured on the ground"
+                      required
+                      hint="One photo of the biochar after it is poured on the ground."
+                      localUri={yieldDraft.ground_pour_photo_local_uri}
+                      remoteUrl={yieldDraft.ground_pour_photo_url}
+                      metadata={yieldDraft.ground_pour_photo_metadata}
+                      capturing={capturingKey === "ground-pour"}
+                      onCapture={() => void handleGroundPourPhoto()}
+                      onRemove={handleRemoveGroundPourPhoto}
+                    />
+                  ) : null}
                   <FormInput
                     label="Comment"
                     value={yieldDraft.comment ?? ""}

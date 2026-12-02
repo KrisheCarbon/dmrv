@@ -197,6 +197,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "directory_kontikkis", "kontikki_code", "TEXT");
   await addColumnIfMissing(db, "directory_kontikkis", "use_model", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "kiln_use", "TEXT");
+  await addColumnIfMissing(db, "application_entries", "kiln_use", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_url", "TEXT");
   await addColumnIfMissing(db, "biomass_collection_sources", "loaded_photo_metadata_json", "TEXT");
@@ -288,6 +289,12 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_url", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "kiln_photo_metadata_json", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "ground_pour_photo_local_uri", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "ground_pour_photo_url", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "ground_pour_photo_metadata_json", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "ground_pour_photo_local_uri", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "ground_pour_photo_url", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "ground_pour_photo_metadata_json", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "generated_batch_code", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "source_farm_id", "TEXT");
   await addColumnIfMissing(db, "pyrolysis_batches", "source_farm_name", "TEXT");
@@ -323,6 +330,8 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "mixing_entries", "bag_code", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "biochar_kg", "REAL");
   await addColumnIfMissing(db, "mixing_entries", "buyer_name", "TEXT");
+  await addColumnIfMissing(db, "mixing_entries", "buyer_contact", "TEXT");
+  await addColumnIfMissing(db, "mixing_entries", "bag_scans_json", "TEXT");
   await addColumnIfMissing(db, "mixing_pyrolysis_links", "protocol", "TEXT");
   await addColumnIfMissing(db, "mixing_pyrolysis_links", "production_batch_id", "TEXT");
 

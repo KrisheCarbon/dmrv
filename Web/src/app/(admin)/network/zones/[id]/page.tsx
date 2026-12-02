@@ -24,6 +24,7 @@ import type { ZoneDetail } from "@/types";
 interface KontikkiRow extends Record<string, unknown> {
   id: string;
   code: string;
+  name: string;
   status: string;
   moduleId: string;
   operators: string;
@@ -135,12 +136,15 @@ export default function ZoneViewPage() {
       const cluster = Array.isArray(assignment.clusters)
         ? assignment.clusters[0]
         : assignment.clusters;
-      return cluster?.name?.trim() || "Unnamed cluster";
+      const name = cluster?.name?.trim() || "Unnamed cluster";
+      const side = assignment.model === "mobile" ? "Mobile" : "Hub";
+      return `${name} · ${side}`;
     }) ?? [];
 
   const kontikkiRows: KontikkiRow[] = kontikkis.map((kontikki) => ({
     id: kontikki.id,
     code: kontikki.kontikki_code ?? "—",
+    name: kontikki.kontikki_name?.trim() || "—",
     status:
       kontikki.status === "inactive"
         ? "Inactive"
@@ -364,6 +368,12 @@ export default function ZoneViewPage() {
                         "Not drawn yet. Edit this zone and trace the site before the next kiln run."
                       )}
                     </DetailRow>
+                    <DetailRow label="Villages">
+                      {(site.zone_site_villages ?? [])
+                        .map((row) => row.cluster_villages?.village_name?.trim())
+                        .filter((name): name is string => Boolean(name))
+                        .join(", ") || "—"}
+                    </DetailRow>
                     <DetailRow label="Site manager">
                       {site.site_manager_name ?? "—"}
                     </DetailRow>
@@ -403,6 +413,7 @@ export default function ZoneViewPage() {
             emptyText="No kontikkis assigned to this zone yet."
             columns={[
               { key: "code", label: "Kontikki ID" },
+              { key: "name", label: "Name" },
               { key: "status", label: "Status" },
               { key: "moduleId", label: "Hardware module ID" },
               ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),

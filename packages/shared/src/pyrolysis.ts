@@ -105,6 +105,10 @@ export interface PyrolysisKontikkiData {
   kiln_photo_local_uri?: string | null;
   kiln_photo_url?: string | null;
   kiln_photo_metadata?: FieldPhotoMetadata | null;
+  /** Mobile kiln only: biochar poured on the ground after the run. */
+  ground_pour_photo_local_uri?: string | null;
+  ground_pour_photo_url?: string | null;
+  ground_pour_photo_metadata?: FieldPhotoMetadata | null;
   feedstock_photo_local_uri?: string | null;
   feedstock_photo_url?: string | null;
   feedstock_photo_metadata?: FieldPhotoMetadata | null;
@@ -379,6 +383,11 @@ export function isKontikkiWorkflowSectionCompleted(
   if (section === "info") return flags.infoCompleted;
   if (section === "moisture") return flags.moistureCompleted;
   if (section === "yield") {
+    if (data?.source_farm_id) {
+      return Boolean(
+        data.ground_pour_photo_local_uri || data.ground_pour_photo_url,
+      );
+    }
     return flags.pyrolysisCompleted || Boolean(savedAt.quenching);
   }
   if (section === "sample") return flags.sampleCompleted;
@@ -402,6 +411,12 @@ export function isKontikkiWorkflowSectionUnlocked(
   }
 
   if (section === "sample") {
+    if (
+      data?.source_farm_id &&
+      !(data.ground_pour_photo_local_uri || data.ground_pour_photo_url)
+    ) {
+      return false;
+    }
     return flags.pyrolysisCompleted || Boolean(savedAt.quenching);
   }
 

@@ -27,6 +27,7 @@ const delivery: RainbowCreditDelivery = {
   longitude: 78.1,
   soilTempC: 25,
   runIds: ['run-1'],
+  deliveredKg: 200,
 };
 
 function year(partial: Partial<RainbowYearFactors> = {}): RainbowYearFactors {
@@ -106,6 +107,31 @@ describe('assessRainbowCredits', () => {
     expect(line.issuableTco2e).toBeNull();
     expect(line.reasons.join(' ')).toContain('350');
     expect(line.reasons.join(' ')).toContain('cannot be submitted for credit');
+  });
+
+  it('credits only the kilograms delivered, and blocks a later delivery that exceeds the run', () => {
+    const half = assessRainbowCredits({
+      runs: [run],
+      deliveries: [{ ...delivery, deliveredKg: 100 }],
+      years: [year()],
+    });
+    expect(half[0].status).toBe('issuable');
+    expect(half[0].dryBiocharTonnes).toBe(0.1);
+
+    const split = assessRainbowCredits({
+      runs: [run],
+      deliveries: [
+        { ...delivery, mixingEntryId: 'mix-a', deliveredKg: 150, appliedAt: '2026-07-01T00:00:00.000Z' },
+        { ...delivery, mixingEntryId: 'mix-b', deliveredKg: 100, appliedAt: '2026-07-02T00:00:00.000Z' },
+      ],
+      years: [year()],
+    });
+    const first = split.find((line) => line.mixingEntryId === 'mix-a');
+    const second = split.find((line) => line.mixingEntryId === 'mix-b');
+    expect(first?.status).toBe('issuable');
+    expect(first?.dryBiocharTonnes).toBe(0.15);
+    expect(second?.status).toBe('blocked');
+    expect(second?.reasons.join(' ')).toContain('still had left');
   });
 });
 

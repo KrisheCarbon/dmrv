@@ -36,6 +36,17 @@ import {
 
 type MixRegistry = 'csi' | 'rainbow';
 
+interface RainbowDeliveryBag {
+  packed_bag_id: string;
+  qr_code: string;
+  weight_kg: number;
+  production_batch_id: string | null;
+  production_batch_label: string | null;
+  pyrolysis_batch_id: string | null;
+  kontikki_code: string | null;
+  batch_number: string | null;
+}
+
 interface MixTables {
   registry: MixRegistry;
   entries: string;
@@ -90,7 +101,7 @@ function entrySelect(tables: MixTables, portal: boolean): string {
     substrate_photo_metadata,
     mixing_photo_url,
     mixing_photo_metadata,
-    ${tables.registry === 'rainbow' ? `bag_code, biochar_kg, buyer_name, production_batch_id, production_batch_code,` : ''}
+    ${tables.registry === 'rainbow' ? `bag_code, biochar_kg, buyer_name, buyer_contact, production_batch_id, production_batch_code,` : ''}
     status,
     created_at,
     updated_at,
@@ -218,31 +229,22 @@ export class MixingEntriesService {
       .filter((row) => this.sessionStatus(row, CSI_MIX.sessions) === 'completed')
       .map((row) => this.mapAvailableBatchRow(row, 'csi'));
 
-    const rainbowBatches = await this.listAvailableRainbowBatches(
-      allowedKontikkiIds,
-      alreadyMixedBatchIds,
-    );
+    const rainbowBatches = await this.listAvailableRainbowBatches(allowedKontikkiIds);
 
     return [...csiBatches, ...rainbowBatches];
   }
 
   private async listAvailableRainbowBatches(
     allowedKontikkiIds: Set<string>,
-    alreadyMixedBatchIds: string[],
   ): Promise<AvailableMixingPyrolysisBatch[]> {
-    let query = this.db
+    const { data, error } = await this.db
       .from(RAINBOW_MIX.batches)
       .select(
         `${availableBatchSelect(RAINBOW_MIX.sessions)}, production_batch_id`,
       )
       .eq('submission_status', 'submitted')
-      .in('kontikki_id', Array.from(allowedKontikkiIds));
-
-    if (alreadyMixedBatchIds.length > 0) {
-      query = query.not('id', 'in', `(${alreadyMixedBatchIds.join(',')})`);
-    }
-
-    const { data, error } = await query.order('created_at', { ascending: false });
+      .in('kontikki_id', Array.from(allowedKontikkiIds))
+      .order('created_at', { ascending: false });
     if (error) throw new BadRequestException(error.message);
 
     const rainbowRows = (data ?? []) as unknown as Record<string, unknown>[];
@@ -252,15 +254,11 @@ export class MixingEntriesService {
   }
 
   private async getAlreadyMixedBatchIds(): Promise<string[]> {
-    const ids: string[] = [];
-    for (const tables of MIX_TABLES) {
-      const { data, error } = await this.db
-        .from(tables.links)
-        .select('pyrolysis_batch_id');
-      if (error) throw new BadRequestException(error.message);
-      ids.push(...(data ?? []).map((row) => String(row.pyrolysis_batch_id)));
-    }
-    return [...new Set(ids)];
+    const { data, error } = await this.db
+      .from(CSI_MIX.links)
+      .select('pyrolysis_batch_id');
+    if (error) throw new BadRequestException(error.message);
+    return [...new Set((data ?? []).map((row) => String(row.pyrolysis_batch_id)))];
   }
 
   async createEntry(
@@ -320,7 +318,7 @@ export class MixingEntriesService {
     const delivery =
       tables.registry === 'rainbow' && !mobileMix
         ? await this.rainbowDeliveryColumns(payload, batchIds)
-        : {};
+        : { columns: {}, bags: [] as RainbowDeliveryBag[] };
 
     const { data: entry, error: entryError } = await this.db
       .from(tables.entries)
@@ -342,7 +340,7 @@ export class MixingEntriesService {
         mixing_photo_url: payload.mixing_photo_url ?? null,
         mixing_photo_metadata: payload.mixing_photo_metadata ?? null,
         status: 'submitted',
-        ...delivery,
+        ...delivery.columns,
       })
       .select('id')
       .single();
@@ -356,7 +354,16 @@ export class MixingEntriesService {
       throw new BadRequestException(entryError?.message ?? 'Could not create mixing entry.');
     }
 
-    const linkRows = batchIds.map((batchId) => {
+    const linkedBatchIds = delivery.bags.length
+      ? [
+          ...new Set(
+            delivery.bags
+              .map((bag) => bag.pyrolysis_batch_id)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ]
+      : batchIds;
+    const linkRows = linkedBatchIds.map((batchId) => {
       const meta = linkMeta.get(batchId);
       return {
         mixing_entry_id: entry.id,
@@ -371,6 +378,22 @@ export class MixingEntriesService {
       if (linkError) {
         await this.db.from(tables.entries).delete().eq('id', entry.id);
         throw new BadRequestException(linkError.message);
+      }
+    }
+
+    if (delivery.bags.length > 0) {
+      const { error: bagError } = await this.db.from('rainbow_mixing_bag_links').insert(
+        delivery.bags.map((bag) => ({
+          mixing_entry_id: entry.id,
+          ...bag,
+        })),
+      );
+      if (bagError) {
+        await this.db.from(tables.entries).delete().eq('id', entry.id);
+        if (bagError.code === '23505') {
+          throw new BadRequestException('One of these bags has already been delivered.');
+        }
+        throw new BadRequestException(bagError.message);
       }
     }
 
@@ -584,35 +607,53 @@ export class MixingEntriesService {
     payload: CreateMixingEntryPayload,
     batchIds: string[],
   ): Promise<{
-    bag_code: string;
-    biochar_kg: number;
-    buyer_name: string;
-    production_batch_id: string;
-    production_batch_code: string | null;
+    columns: {
+      bag_code: string | null;
+      biochar_kg: number;
+      buyer_name: string;
+      buyer_contact: string;
+      production_batch_id: string;
+      production_batch_code: string | null;
+    };
+    bags: RainbowDeliveryBag[];
   }> {
+    const scanned = await this.loadDeliveryBags(payload.bag_qr_codes ?? []);
+    const runIds = scanned.length
+      ? [...new Set(scanned.map((bag) => bag.pyrolysis_batch_id).filter((id): id is string => Boolean(id)))]
+      : batchIds;
     const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('id, production_batch_id, generated_batch_code')
-      .in('id', batchIds);
+      .select('id, production_batch_id, generated_batch_code, feedstock_quantity, yield_percent')
+      .in('id', runIds);
     if (error) throw new BadRequestException(error.message);
 
     const runs = data ?? [];
+    const productionBatchIds = (scanned.length ? runIds : batchIds).map((id) => {
+      const run = runs.find((row) => String(row.id) === id);
+      return (run?.production_batch_id as string | null) ?? null;
+    });
+    const deliveredKg = scanned.length
+      ? scanned.reduce((sum, bag) => sum + bag.weight_kg, 0)
+      : payload.biochar_kg;
     const problems = rainbowDeliveryProblems({
       bagCode: payload.bag_code,
-      biocharKg: payload.biochar_kg,
+      bagQrCodes: payload.bag_qr_codes,
+      biocharKg: deliveredKg,
       buyerName: payload.buyer_name,
+      buyerContact: payload.buyer_contact,
       address: payload.location_address,
-      productionBatchIds: batchIds.map((id) => {
-        const run = runs.find((row) => String(row.id) === id);
-        return (run?.production_batch_id as string | null) ?? null;
-      }),
+      productionBatchIds,
     });
     if (problems.length > 0) {
       throw new BadRequestException(problems[0]);
     }
 
-    const bagCode = canonicalCode(payload.bag_code) as string;
-    if (!/[%_]/.test(bagCode)) {
+    if (scanned.length) {
+      await this.assertBagsWithinProduced(scanned, runs);
+    }
+
+    const bagCode = canonicalCode(payload.bag_code);
+    if (bagCode && !scanned.length && !/[%_]/.test(bagCode)) {
       const { data: used, error: usedError } = await this.db
         .from('rainbow_mixing_entries')
         .select('id')
@@ -626,14 +667,102 @@ export class MixingEntriesService {
       }
     }
 
-    const productionBatchId = String(runs[0]?.production_batch_id);
+    const productionBatchId = String(productionBatchIds[0]);
+    const production = await this.db
+      .from('rainbow_production_batches')
+      .select('batch_code')
+      .eq('id', productionBatchId)
+      .maybeSingle();
     return {
-      bag_code: bagCode,
-      biochar_kg: Number(payload.biochar_kg),
-      buyer_name: payload.buyer_name?.trim() ?? '',
-      production_batch_id: productionBatchId,
-      production_batch_code: (runs[0]?.generated_batch_code as string | null) ?? null,
+      columns: {
+        bag_code: scanned.length ? null : bagCode,
+        biochar_kg: Number(deliveredKg),
+        buyer_name: payload.buyer_name?.trim() ?? '',
+        buyer_contact: payload.buyer_contact?.trim() ?? '',
+        production_batch_id: productionBatchId,
+        production_batch_code:
+          (production.data as { batch_code?: string } | null)?.batch_code ??
+          (runs[0]?.generated_batch_code as string | null) ??
+          null,
+      },
+      bags: scanned,
     };
+  }
+
+  private async loadDeliveryBags(codes: string[]): Promise<RainbowDeliveryBag[]> {
+    const bags: RainbowDeliveryBag[] = [];
+    for (const raw of codes) {
+      const code = canonicalCode(raw);
+      if (!code || code.includes('%') || code.includes('_')) {
+        throw new BadRequestException('This bag QR cannot be looked up.');
+      }
+      const { data, error } = await this.db
+        .from('packed_biochar_bags')
+        .select('*')
+        .ilike('qr_code', code)
+        .limit(1);
+      if (error) throw new BadRequestException(error.message);
+      const row = data?.[0] as Record<string, unknown> | undefined;
+      if (!row) throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
+      const { data: used, error: usedError } = await this.db
+        .from('rainbow_mixing_bag_links')
+        .select('qr_code')
+        .ilike('qr_code', code)
+        .limit(1);
+      if (usedError) throw new BadRequestException(usedError.message);
+      if (used?.length) {
+        throw new BadRequestException(`Bag ${code} has already been delivered.`);
+      }
+      bags.push({
+        packed_bag_id: String(row.id),
+        qr_code: String(row.qr_code),
+        weight_kg: Number(row.weight_kg),
+        production_batch_id: (row.production_batch_id as string) ?? null,
+        production_batch_label: (row.production_batch_label as string) ?? null,
+        pyrolysis_batch_id: (row.pyrolysis_batch_id as string) ?? null,
+        kontikki_code: (row.kontikki_code as string) ?? null,
+        batch_number: (row.batch_number as string) ?? null,
+      });
+    }
+    return bags;
+  }
+
+  private async assertBagsWithinProduced(
+    bags: RainbowDeliveryBag[],
+    runs: Array<Record<string, unknown>>,
+  ) {
+    const adding = new Map<string, number>();
+    for (const bag of bags) {
+      if (!bag.pyrolysis_batch_id) {
+        throw new BadRequestException(`Bag ${bag.qr_code} is not tied to a kiln run.`);
+      }
+      adding.set(
+        bag.pyrolysis_batch_id,
+        (adding.get(bag.pyrolysis_batch_id) ?? 0) + bag.weight_kg,
+      );
+    }
+    for (const [runId, kg] of adding) {
+      const run = runs.find((row) => String(row.id) === runId);
+      const feedstock = Number(run?.feedstock_quantity);
+      const yieldPercent = Number(run?.yield_percent);
+      if (!run || !(feedstock > 0) || !(yieldPercent > 0)) {
+        throw new BadRequestException(
+          'This kiln run has no yield, so the delivered weight cannot be checked against what was produced.',
+        );
+      }
+      const produced = (feedstock * yieldPercent) / 100;
+      const { data, error } = await this.db
+        .from('rainbow_mixing_bag_links')
+        .select('weight_kg')
+        .eq('pyrolysis_batch_id', runId);
+      if (error) throw new BadRequestException(error.message);
+      const already = (data ?? []).reduce((sum, row) => sum + Number(row.weight_kg), 0);
+      if (already + kg > produced + 0.05) {
+        throw new BadRequestException(
+          `These bags weigh more than kiln run ${String(run.generated_batch_code || runId)} still has left. Produced ${produced.toFixed(1)} kg, already delivered ${already.toFixed(1)} kg.`,
+        );
+      }
+    }
   }
 
   private async fetchLinkMeta(batchIds: string[]) {
@@ -821,6 +950,7 @@ export class MixingEntriesService {
       bag_code: (row.bag_code as string) ?? null,
       biochar_kg: row.biochar_kg != null ? Number(row.biochar_kg) : null,
       buyer_name: (row.buyer_name as string) ?? null,
+      buyer_contact: (row.buyer_contact as string) ?? null,
       production_batch_id: (row.production_batch_id as string) ?? null,
       production_batch_code: (row.production_batch_code as string) ?? null,
       status: (row.status as MixingEntryRecord['status']) ?? 'submitted',

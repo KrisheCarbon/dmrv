@@ -79,6 +79,8 @@ export interface ApplicationEntryRecord {
   buyer_name?: string | null;
   buyer_contact?: string | null;
   delivered_kg?: number | null;
+  production_batch_id?: string | null;
+  production_batch_code?: string | null;
   media_type: ApplicationMediaType;
   media_url?: string | null;
   media_metadata?: FieldPhotoMetadata | null;
@@ -120,6 +122,8 @@ export interface CreateApplicationEntryPayload {
   media_metadata?: FieldPhotoMetadata | null;
   pyrolysis_batch_ids?: string[];
   bag_qr_codes?: string[];
+  /** Mobile application has no bag QR and no kiln-run list. */
+  kiln_use?: "hub" | "mobile" | null;
   buyer_name?: string | null;
   buyer_contact?: string | null;
 }

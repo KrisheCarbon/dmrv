@@ -35,6 +35,7 @@ export default function KontikkisPage() {
           return {
             id: k.id,
             kontikki_code: k.kontikki_code ?? "—",
+            kontikki_name: k.kontikki_name?.trim() || "—",
             module_id: k.module_id?.trim() || "—",
             zone: resolveZoneName(k),
             zone_id: zone?.id ?? k.zone_id ?? null,
@@ -92,6 +93,7 @@ export default function KontikkisPage() {
         loading={loading}
         columns={[
           { key: "kontikki_code", label: "Kontikki ID" },
+          { key: "kontikki_name", label: "Name" },
           { key: "use_model", label: "Use" },
           { key: "module_id", label: "Module ID" },
           {

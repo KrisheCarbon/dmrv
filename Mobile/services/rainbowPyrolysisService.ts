@@ -320,6 +320,9 @@ export function rainbowDraftToKontikkiData(draft: RainbowDraft): PyrolysisKontik
     kiln_photo_local_uri: draft.batch.kilnPhotoLocalUri,
     kiln_photo_url: draft.batch.kilnPhotoUrl,
     kiln_photo_metadata: parseMetadata(draft.batch.kilnPhotoMetadataJson),
+    ground_pour_photo_local_uri: draft.batch.groundPourPhotoLocalUri,
+    ground_pour_photo_url: draft.batch.groundPourPhotoUrl,
+    ground_pour_photo_metadata: parseMetadata(draft.batch.groundPourPhotoMetadataJson),
     feedstock_photo_local_uri: draft.batch.feedstockPhotoLocalUri,
     feedstock_photo_url: draft.batch.feedstockPhotoUrl,
     feedstock_photo_metadata: parseMetadata(draft.batch.feedstockPhotoMetadataJson),
@@ -704,16 +707,27 @@ export async function saveRainbowBiomassLoadsLocal(
 export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKontikkiData) {
   const db = await getDb();
   const now = Date.now();
-  const complete = isYieldSectionComplete(data);
+  const kiln = await db.getFirstAsync<{ kontikki_id: string | null }>(
+    "SELECT kontikki_id FROM rainbow_pyrolysis_batches WHERE id = ?",
+    [batchId],
+  );
+  const uses = await directoryKilnUses();
+  const requireGroundPour = uses.useByKontikki.get(kiln?.kontikki_id ?? "") === "mobile";
+  const complete = isYieldSectionComplete(data, requireGroundPour);
   await db.runAsync(
     `UPDATE rainbow_pyrolysis_batches
-     SET yield_percent = ?, comment = ?, yield_completed = ?, yield_saved_at = ?, updated_at = ?
+     SET yield_percent = ?, comment = ?, yield_completed = ?, yield_saved_at = ?,
+         ground_pour_photo_local_uri = ?, ground_pour_photo_url = ?, ground_pour_photo_metadata_json = ?,
+         updated_at = ?
      WHERE id = ?`,
     [
       null,
       data.comment ?? null,
       complete ? 1 : 0,
       complete ? new Date().toISOString() : null,
+      data.ground_pour_photo_local_uri ?? null,
+      data.ground_pour_photo_url ?? null,
+      data.ground_pour_photo_metadata ? JSON.stringify(data.ground_pour_photo_metadata) : null,
       now,
       batchId,
     ],
@@ -833,6 +847,8 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     location_address: draft.batch.locationAddress,
     kiln_photo_url: draft.batch.kilnPhotoUrl,
     kiln_photo_metadata: parseMetadata(draft.batch.kilnPhotoMetadataJson),
+    ground_pour_photo_url: draft.batch.groundPourPhotoUrl,
+    ground_pour_photo_metadata: parseMetadata(draft.batch.groundPourPhotoMetadataJson),
     feedstock_photo_url: draft.batch.feedstockPhotoUrl,
     feedstock_size_photo_url: draft.batch.feedstockSizePhotoUrl,
     feedstock_photo_metadata: parseMetadata(draft.batch.feedstockPhotoMetadataJson),
