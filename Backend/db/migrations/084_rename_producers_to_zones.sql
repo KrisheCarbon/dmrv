@@ -119,10 +119,13 @@ alter table public.payment_rate_cards
   add constraint payment_rate_cards_scope_check
   check (scope in ('all_zones', 'zones', 'villages'));
 
-create temp table _zone_function_defs (def text) on commit drop;
+create temp table _zone_function_defs (
+  signature text,
+  def text
+) on commit drop;
 
-insert into _zone_function_defs (def)
-select pg_get_functiondef(p.oid)
+insert into _zone_function_defs (signature, def)
+select p.oid::regprocedure::text, pg_get_functiondef(p.oid)
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
@@ -133,7 +136,24 @@ do $$
 declare
   rec record;
   updated text;
+  extra text;
 begin
+  select string_agg(distinct caller.proname, ', ')
+  into extra
+  from pg_depend d
+  join pg_proc caller on caller.oid = d.objid
+  where d.refobjid in (select signature::regprocedure from _zone_function_defs)
+    and d.classid = 'pg_proc'::regclass
+    and d.deptype = 'n'
+    and caller.oid not in (select signature::regprocedure from _zone_function_defs);
+  if extra is not null then
+    raise exception 'Other functions still call the producer functions: %', extra;
+  end if;
+
+  for rec in select signature from _zone_function_defs loop
+    execute format('drop function if exists %s cascade', rec.signature);
+  end loop;
+
   for rec in select def from _zone_function_defs loop
     updated := rec.def;
     updated := replace(updated, 'biochar_producer_supervisors', 'zone_supervisors');
