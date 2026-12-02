@@ -830,10 +830,7 @@ export function validateLoadedStep(
   usedAcres: Record<string, number> = {},
 ): string[] {
   const errors: string[] = [];
-  if (!view.kontikkiId || !view.kilnUse) {
-    errors.push("Select the kiln this biomass is for.");
-    return errors;
-  }
+  // Trips already started against a hub kiln stay valid without a farmer.
   if (view.kilnUse === "hub") {
     if (!view.loadedPhotoLocalUri && !view.loadedPhotoUrl) {
       errors.push("Take a photo of the biomass loaded for this hub kiln.");
@@ -988,10 +985,8 @@ export async function syncBiomassCollection(row: BiomassCollection) {
   const sourceErrors = validateLoadedStep(view, farmers, used);
   if (sourceErrors.length) throw new Error(sourceErrors.join("\n"));
 
-  if (!view.kontikkiId || !view.kilnUse) {
-    throw new Error("Select the kiln this biomass is for.");
-  }
-  if (view.kilnUse !== "hub" && (!view.farmId || !view.farmFieldId)) {
+  const hub = view.kilnUse === "hub";
+  if (!hub && (!view.farmId || !view.farmFieldId)) {
     throw new Error("Select the farmer and the farm plot before sync.");
   }
   if (!view.producerId || !view.producerSiteId) {
@@ -1060,7 +1055,6 @@ export async function syncBiomassCollection(row: BiomassCollection) {
     row.id,
   ]);
 
-  const hub = view.kilnUse === "hub";
   const payload: CreateBiomassCollectionPayload = {
     farm_id: hub ? null : view.farmId,
     farm_name: hub ? null : view.farmName,

@@ -54,8 +54,15 @@ import {
   autoSaveKontikkiSectionLocal,
   getSessionKontikkis,
   isKontikkiReadyToSubmit,
+  kontikkiAsksForFarmer,
   submitSelectedKontikkisLocal,
 } from "../services/pyrolysisService";
+import {
+  loadBiomassFarmerFields,
+  loadBiomassFarmerNames,
+  type BiomassFarmerName,
+} from "../services/biomassCollectionService";
+import type { ApplicationFarmFieldOption } from "@krishecarbon/shared";
 import {
   saveRainbowBiomassLoadsLocal,
   saveRainbowInfoLocal,
@@ -235,6 +242,11 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const [submitting, setSubmitting] = useState(false);
   const [feedstockOptions, setFeedstockOptions] = useState<NetworkFeedstock[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
+  const [asksForFarmer, setAsksForFarmer] = useState(false);
+  const [farmerNames, setFarmerNames] = useState<BiomassFarmerName[]>([]);
+  const [farmerFields, setFarmerFields] = useState<ApplicationFarmFieldOption[]>([]);
+  const [farmersLoading, setFarmersLoading] = useState(false);
+  const [fieldsLoading, setFieldsLoading] = useState(false);
 
   const [infoDraft, setInfoDraft] = useState(emptyInfoDraft());
   const [moistureDraft, setMoistureDraft] = useState(emptyMoistureReadings());
@@ -337,6 +349,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       avg_feedstock_size_cm: payload.avg_feedstock_size_cm ?? null,
       feedstock_id: payload.feedstock_id ?? null,
       feedstock_name: payload.feedstock_name ?? "",
+      source_farm_id: payload.source_farm_id ?? null,
+      source_farm_name: payload.source_farm_name ?? null,
+      source_farm_field_id: payload.source_farm_field_id ?? null,
+      source_field_code: payload.source_field_code ?? null,
       feedstock_class: payload.feedstock_class ?? null,
       last_layer_confirmed: Boolean(payload.last_layer_confirmed),
       flame_curtain_photo_local_uri: payload.flame_curtain_photo_local_uri ?? null,
@@ -432,6 +448,59 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     setExpandedSection(firstOpenSection(kontikki));
     draftLoadedFor.current = kontikki.id;
   }, [kontikki?.id]);
+
+  useEffect(() => {
+    if (!kontikki) return;
+    let cancelled = false;
+    kontikkiAsksForFarmer(kontikki.kontikkiId).then((mobile) => {
+      if (!cancelled) setAsksForFarmer(mobile);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kontikki?.kontikkiId]);
+
+  useEffect(() => {
+    if (!asksForFarmer) return;
+    let cancelled = false;
+    setFarmersLoading(true);
+    loadBiomassFarmerNames()
+      .then((names) => {
+        if (!cancelled) setFarmerNames(names);
+      })
+      .catch(() => {
+        if (!cancelled) setFarmerNames([]);
+      })
+      .finally(() => {
+        if (!cancelled) setFarmersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asksForFarmer]);
+
+  useEffect(() => {
+    const farmId = infoDraft.source_farm_id;
+    if (!asksForFarmer || !farmId) {
+      setFarmerFields([]);
+      return;
+    }
+    let cancelled = false;
+    setFieldsLoading(true);
+    loadBiomassFarmerFields(farmId)
+      .then((fields) => {
+        if (!cancelled) setFarmerFields(fields);
+      })
+      .catch(() => {
+        if (!cancelled) setFarmerFields([]);
+      })
+      .finally(() => {
+        if (!cancelled) setFieldsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asksForFarmer, infoDraft.source_farm_id]);
 
   useEffect(() => {
     if (!kontikki) return;
@@ -1392,6 +1461,55 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       })
                     }
                   />
+                  {asksForFarmer ? (
+                    <>
+                      <FormPicker
+                        label="Farmer *"
+                        placeholder="Select the farmer"
+                        value={infoDraft.source_farm_id ?? ""}
+                        options={farmerNames.map((farmer) => ({
+                          value: farmer.id,
+                          label: farmer.village
+                            ? `${farmer.farmer_name} · ${farmer.village}`
+                            : farmer.farmer_name,
+                        }))}
+                        searchable
+                        searchPlaceholder="Search farmer or village"
+                        loading={farmersLoading && farmerNames.length === 0}
+                        emptyText="No farmers are linked to your clusters."
+                        onValueChange={(farmerId) => {
+                          const farmer = farmerNames.find((item) => item.id === farmerId);
+                          updateInfoDraft({
+                            source_farm_id: farmerId || null,
+                            source_farm_name: farmer?.farmer_name ?? null,
+                            source_farm_field_id: null,
+                            source_field_code: null,
+                          });
+                        }}
+                      />
+                      <FormPicker
+                        label="Farm plot *"
+                        placeholder="Select the farm plot"
+                        value={infoDraft.source_farm_field_id ?? ""}
+                        options={farmerFields.map((field) => ({
+                          value: field.id,
+                          label: field.field_code || "Farm plot",
+                        }))}
+                        searchable
+                        searchPlaceholder="Search farm"
+                        enabled={Boolean(infoDraft.source_farm_id)}
+                        loading={fieldsLoading}
+                        emptyText="This farmer has no mapped farm."
+                        onValueChange={(fieldId) => {
+                          const field = farmerFields.find((item) => item.id === fieldId);
+                          updateInfoDraft({
+                            source_farm_field_id: fieldId || null,
+                            source_field_code: field?.field_code ?? null,
+                          });
+                        }}
+                      />
+                    </>
+                  ) : null}
                   <FormPicker
                     label="Feedstock type"
                     placeholder="Select feedstock"

@@ -17,6 +17,7 @@ import {
   type PyrolysisKontikkiOption,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
+import { directoryKilnUses } from "./phoneDirectory";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
   rainbowPyrolysisBatchToRow,
@@ -303,6 +304,10 @@ export function rainbowDraftToKontikkiData(draft: RainbowDraft): PyrolysisKontik
     avg_feedstock_size_cm: draft.batch.avgFeedstockSizeCm,
     feedstock_id: draft.batch.feedstockId,
     feedstock_name: draft.batch.feedstockName ?? "",
+    source_farm_id: draft.batch.sourceFarmId ?? null,
+    source_farm_name: draft.batch.sourceFarmName ?? null,
+    source_farm_field_id: draft.batch.sourceFarmFieldId ?? null,
+    source_field_code: draft.batch.sourceFieldCode ?? null,
     feedstock_class: draft.batch.feedstockClass,
     location:
       draft.batch.locationLat != null && draft.batch.locationLng != null
@@ -380,6 +385,20 @@ export async function saveRainbowInfoLocal(
     data.feedstock_class === "woody" || data.feedstock_class === "other"
       ? data.feedstock_class
       : null;
+  const kiln = await db.getFirstAsync<{
+    kontikki_id: string;
+    info_completed: number | null;
+    source_farm_id: string | null;
+    source_farm_field_id: string | null;
+  }>(
+    "SELECT kontikki_id, info_completed, source_farm_id, source_farm_field_id FROM rainbow_pyrolysis_batches WHERE id = ?",
+    [batchId],
+  );
+  const uses = await directoryKilnUses();
+  const alreadyEntered =
+    Boolean(kiln?.info_completed) && !kiln?.source_farm_id && !kiln?.source_farm_field_id;
+  const requireSourceFarm =
+    !alreadyEntered && uses.useByKontikki.get(kiln?.kontikki_id ?? "") === "mobile";
   const complete = isRainbowInfoComplete({
     batchNumber: data.batch_number,
     feedstockId: data.feedstock_id,
@@ -387,6 +406,9 @@ export async function saveRainbowInfoLocal(
     feedstockClass,
     feedstockPhoto: data.feedstock_photo_local_uri || data.feedstock_photo_url,
     kilnPhoto: data.kiln_photo_local_uri || data.kiln_photo_url,
+    requireSourceFarm,
+    sourceFarmId: data.source_farm_id,
+    sourceFarmFieldId: data.source_farm_field_id,
   });
   const patch = {
     batch_number: data.batch_number ?? null,
@@ -394,6 +416,10 @@ export async function saveRainbowInfoLocal(
     avg_feedstock_size_cm: data.avg_feedstock_size_cm ?? null,
     feedstock_id: data.feedstock_id ?? null,
     feedstock_name: data.feedstock_name ?? null,
+    source_farm_id: data.source_farm_id ?? null,
+    source_farm_name: data.source_farm_name ?? null,
+    source_farm_field_id: data.source_farm_field_id ?? null,
+    source_field_code: data.source_field_code ?? null,
     feedstock_class: feedstockClass,
     location_lat: data.location?.lat ?? null,
     location_lng: data.location?.lng ?? null,
@@ -797,6 +823,10 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     avg_feedstock_size_cm: draft.batch.avgFeedstockSizeCm,
     feedstock_id: draft.batch.feedstockId,
     feedstock_name: draft.batch.feedstockName,
+    source_farm_id: draft.batch.sourceFarmId ?? null,
+    source_farm_name: draft.batch.sourceFarmName ?? null,
+    source_farm_field_id: draft.batch.sourceFarmFieldId ?? null,
+    source_field_code: draft.batch.sourceFieldCode ?? null,
     feedstock_class: draft.batch.feedstockClass,
     location_lat: draft.batch.locationLat,
     location_lng: draft.batch.locationLng,

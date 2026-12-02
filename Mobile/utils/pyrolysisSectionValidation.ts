@@ -9,10 +9,14 @@ import {
   type MoistureReading,
 } from "@krishecarbon/shared";
 
-export function isInfoSectionComplete(data: PyrolysisKontikkiData): boolean {
+export function isInfoSectionComplete(
+  data: PyrolysisKontikkiData,
+  requireSourceFarm = false,
+): boolean {
   if (!data.kiln_photo_local_uri && !data.kiln_photo_url) return false;
   if (!data.batch_number?.trim()) return false;
   if (!data.feedstock_id && !data.feedstock_name?.trim()) return false;
+  if (requireSourceFarm && (!data.source_farm_id || !data.source_farm_field_id)) return false;
   return Boolean(data.feedstock_photo_local_uri || data.feedstock_photo_url);
 }
 
@@ -47,8 +51,9 @@ export function sectionCompletionPayload(
   section: PyrolysisKontikkiWorkflowSection,
   data: PyrolysisKontikkiData,
   savedAt: string,
+  requireSourceFarm = false,
 ): Partial<PyrolysisKontikkiData> {
-  if (section === "info" && isInfoSectionComplete(data)) {
+  if (section === "info" && isInfoSectionComplete(data, requireSourceFarm)) {
     return { info_saved_at: data.info_saved_at ?? savedAt };
   }
 

@@ -64,6 +64,10 @@ export type PyrolysisBatchFlatRow = {
   avg_feedstock_size_cm?: number | null;
   feedstock_id?: string | null;
   feedstock_name?: string | null;
+  source_farm_id?: string | null;
+  source_farm_name?: string | null;
+  source_farm_field_id?: string | null;
+  source_field_code?: string | null;
   location_lat?: number | null;
   location_lng?: number | null;
   location_address?: string | null;
@@ -152,6 +156,10 @@ export function kontikkiDataToFlatRow(data: PyrolysisKontikkiData): PyrolysisBat
     avg_feedstock_size_cm: data.avg_feedstock_size_cm ?? null,
     feedstock_id: data.feedstock_id ?? null,
     feedstock_name: data.feedstock_name ?? null,
+    source_farm_id: data.source_farm_id ?? null,
+    source_farm_name: data.source_farm_name ?? null,
+    source_farm_field_id: data.source_farm_field_id ?? null,
+    source_field_code: data.source_field_code ?? null,
     location_lat: data.location?.lat ?? null,
     location_lng: data.location?.lng ?? null,
     location_address: data.location?.address ?? null,
@@ -250,6 +258,10 @@ export function flatRowToKontikkiData(row: PyrolysisBatchLocalRow): PyrolysisKon
     avg_feedstock_size_cm: row.avg_feedstock_size_cm ?? null,
     feedstock_id: row.feedstock_id ?? null,
     feedstock_name: row.feedstock_name ?? null,
+    source_farm_id: row.source_farm_id ?? null,
+    source_farm_name: row.source_farm_name ?? null,
+    source_farm_field_id: row.source_farm_field_id ?? null,
+    source_field_code: row.source_field_code ?? null,
     location:
       row.location_lat != null && row.location_lng != null
         ? {

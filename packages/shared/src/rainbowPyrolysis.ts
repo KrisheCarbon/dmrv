@@ -146,6 +146,10 @@ export interface RainbowPyrolysisBatchRecord {
   avg_feedstock_size_cm?: number | null;
   feedstock_id?: string | null;
   feedstock_name?: string | null;
+  source_farm_id?: string | null;
+  source_farm_name?: string | null;
+  source_farm_field_id?: string | null;
+  source_field_code?: string | null;
   feedstock_class?: RainbowFeedstockClass | null;
   location_lat?: number | null;
   location_lng?: number | null;
@@ -281,11 +285,15 @@ export function isRainbowInfoComplete(input: {
   feedstockClass?: RainbowFeedstockClass | null;
   feedstockPhoto?: string | null;
   kilnPhoto?: string | null;
+  requireSourceFarm?: boolean;
+  sourceFarmId?: string | null;
+  sourceFarmFieldId?: string | null;
 }): boolean {
   if (!input.batchNumber?.trim()) return false;
   if (!input.feedstockId && !input.feedstockName?.trim()) return false;
   if (input.feedstockClass !== "woody" && input.feedstockClass !== "other") return false;
   if (!input.feedstockPhoto) return false;
+  if (input.requireSourceFarm && (!input.sourceFarmId || !input.sourceFarmFieldId)) return false;
   return Boolean(input.kilnPhoto);
 }
 

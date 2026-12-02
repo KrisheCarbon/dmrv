@@ -13,6 +13,7 @@ import {
   type RainbowBiomassLoad,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
+import { directoryKilnUses } from "./phoneDirectory";
 import { stampUploadedAt } from "../database/uploadStamp";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
@@ -127,6 +128,12 @@ async function findSessionOrThrow(sessionId: string): Promise<PyrolysisSession> 
     throw new Error(`Pyrolysis session with id ${sessionId} not found`);
   }
   return rowToPyrolysisSession(row);
+}
+
+/** A mobile kiln asks which farmer the biomass came from. A hub kiln does not. */
+export async function kontikkiAsksForFarmer(kontikkiId: string): Promise<boolean> {
+  const uses = await directoryKilnUses();
+  return uses.useByKontikki.get(kontikkiId) === "mobile";
 }
 
 async function findBatchOrThrow(batchId: string): Promise<PyrolysisBatch> {
@@ -448,9 +455,15 @@ function buildMergedDraft(
   current: PyrolysisKontikkiData,
   section: PyrolysisKontikkiSection,
   payload: Partial<PyrolysisKontikkiData>,
+  requireSourceFarm = false,
 ): PyrolysisKontikkiData {
   const savedAt = sectionTimestamp();
-  const completionPatch = sectionCompletionPayload(section, { ...current, ...payload }, savedAt);
+  const completionPatch = sectionCompletionPayload(
+    section,
+    { ...current, ...payload },
+    savedAt,
+    requireSourceFarm,
+  );
 
   return {
     ...current,
@@ -471,6 +484,7 @@ function buildMergedDraft(
 function sectionCompletionFlags(
   section: PyrolysisKontikkiSection,
   merged: PyrolysisKontikkiData,
+  requireSourceFarm = false,
 ): {
   infoCompleted?: boolean;
   moistureCompleted?: boolean;
@@ -478,7 +492,7 @@ function sectionCompletionFlags(
   sampleCompleted?: boolean;
 } {
   if (section === "info") {
-    return { infoCompleted: isInfoSectionComplete(merged) };
+    return { infoCompleted: isInfoSectionComplete(merged, requireSourceFarm) };
   }
   if (section === "moisture") {
     return { moistureCompleted: isMoistureSectionComplete(merged.moisture_readings ?? []) };
@@ -500,12 +514,19 @@ export async function autoSaveKontikkiSectionLocal(
 ) {
   const db = await getDb();
   const current = await assembleBatchPayload(kontikkiRowId);
-  const merged = buildMergedDraft(current, section, payload);
+  const batch = await findBatchOrThrow(kontikkiRowId);
+  const alreadyEntered =
+    batch.infoCompleted && !current.source_farm_id && !current.source_farm_field_id;
+  const requireSourceFarm =
+    section === "info" && !alreadyEntered
+      ? await kontikkiAsksForFarmer(batch.kontikkiId)
+      : false;
+  const merged = buildMergedDraft(current, section, payload, requireSourceFarm);
   const now = Date.now();
 
   await applyBatchPayload(kontikkiRowId, merged);
 
-  const flags = sectionCompletionFlags(section, merged);
+  const flags = sectionCompletionFlags(section, merged, requireSourceFarm);
   const patch: Record<string, unknown> = { updated_at: now };
   if (flags.infoCompleted != null) patch.info_completed = flags.infoCompleted ? 1 : 0;
   if (flags.moistureCompleted != null) patch.moisture_completed = flags.moistureCompleted ? 1 : 0;

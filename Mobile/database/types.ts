@@ -857,6 +857,10 @@ export interface PyrolysisBatch {
   avgFeedstockSizeCm: number | null;
   feedstockId: string | null;
   feedstockName: string | null;
+  sourceFarmId?: string | null;
+  sourceFarmName?: string | null;
+  sourceFarmFieldId?: string | null;
+  sourceFieldCode?: string | null;
   locationLat: number | null;
   locationLng: number | null;
   locationAddress: string | null;
@@ -956,6 +960,10 @@ interface PyrolysisBatchRowRaw {
   avg_feedstock_size_cm: number | null;
   feedstock_id: string | null;
   feedstock_name: string | null;
+  source_farm_id?: string | null;
+  source_farm_name?: string | null;
+  source_farm_field_id?: string | null;
+  source_field_code?: string | null;
   location_lat: number | null;
   location_lng: number | null;
   location_address: string | null;
@@ -1056,6 +1064,10 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     avgFeedstockSizeCm: row.avg_feedstock_size_cm,
     feedstockId: row.feedstock_id,
     feedstockName: row.feedstock_name,
+    sourceFarmId: row.source_farm_id ?? null,
+    sourceFarmName: row.source_farm_name ?? null,
+    sourceFarmFieldId: row.source_farm_field_id ?? null,
+    sourceFieldCode: row.source_field_code ?? null,
     locationLat: row.location_lat,
     locationLng: row.location_lng,
     locationAddress: row.location_address,
@@ -1158,6 +1170,10 @@ export function pyrolysisBatchToRow(
     avg_feedstock_size_cm: batch.avgFeedstockSizeCm,
     feedstock_id: batch.feedstockId,
     feedstock_name: batch.feedstockName,
+    source_farm_id: batch.sourceFarmId ?? null,
+    source_farm_name: batch.sourceFarmName ?? null,
+    source_farm_field_id: batch.sourceFarmFieldId ?? null,
+    source_field_code: batch.sourceFieldCode ?? null,
     location_lat: batch.locationLat,
     location_lng: batch.locationLng,
     location_address: batch.locationAddress,
@@ -1692,6 +1708,10 @@ export interface RainbowPyrolysisBatch {
   avgFeedstockSizeCm: number | null;
   feedstockId: string | null;
   feedstockName: string | null;
+  sourceFarmId?: string | null;
+  sourceFarmName?: string | null;
+  sourceFarmFieldId?: string | null;
+  sourceFieldCode?: string | null;
   locationLat: number | null;
   locationLng: number | null;
   locationAddress: string | null;
@@ -1779,6 +1799,10 @@ interface RainbowPyrolysisBatchRowRaw {
   avg_feedstock_size_cm: number | null;
   feedstock_id: string | null;
   feedstock_name: string | null;
+  source_farm_id?: string | null;
+  source_farm_name?: string | null;
+  source_farm_field_id?: string | null;
+  source_field_code?: string | null;
   location_lat: number | null;
   location_lng: number | null;
   location_address: string | null;
@@ -1867,6 +1891,10 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     avgFeedstockSizeCm: row.avg_feedstock_size_cm,
     feedstockId: row.feedstock_id,
     feedstockName: row.feedstock_name,
+    sourceFarmId: row.source_farm_id ?? null,
+    sourceFarmName: row.source_farm_name ?? null,
+    sourceFarmFieldId: row.source_farm_field_id ?? null,
+    sourceFieldCode: row.source_field_code ?? null,
     locationLat: row.location_lat,
     locationLng: row.location_lng,
     locationAddress: row.location_address,
@@ -1961,6 +1989,10 @@ export function rainbowPyrolysisBatchToRow(
     avg_feedstock_size_cm: batch.avgFeedstockSizeCm,
     feedstock_id: batch.feedstockId,
     feedstock_name: batch.feedstockName,
+    source_farm_id: batch.sourceFarmId ?? null,
+    source_farm_name: batch.sourceFarmName ?? null,
+    source_farm_field_id: batch.sourceFarmFieldId ?? null,
+    source_field_code: batch.sourceFieldCode ?? null,
     location_lat: batch.locationLat,
     location_lng: batch.locationLng,
     location_address: batch.locationAddress,

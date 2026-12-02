@@ -93,6 +93,11 @@ export interface PyrolysisKontikkiData {
   avg_feedstock_size_cm?: number | null;
   feedstock_id?: string | null;
   feedstock_name?: string | null;
+  /** Farmer the biomass came from. Asked only when this kiln is mobile. */
+  source_farm_id?: string | null;
+  source_farm_name?: string | null;
+  source_farm_field_id?: string | null;
+  source_field_code?: string | null;
   /** Rainbow only: woody biomass uses a 20% mean moisture limit, anything else 15%. */
   feedstock_class?: "woody" | "other" | null;
   location?: LocationValue | null;

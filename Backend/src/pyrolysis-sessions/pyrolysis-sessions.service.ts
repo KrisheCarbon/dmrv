@@ -38,6 +38,10 @@ const BATCH_UPDATABLE_FIELDS = [
   'avg_feedstock_size_cm',
   'feedstock_id',
   'feedstock_name',
+  'source_farm_id',
+  'source_farm_name',
+  'source_farm_field_id',
+  'source_field_code',
   'location_lat',
   'location_lng',
   'location_address',
@@ -351,7 +355,6 @@ export class PyrolysisSessionsService {
         'Take a photo of the kontikki before completing this batch.',
       );
     }
-
     const batchUpdates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -519,6 +522,10 @@ export class PyrolysisSessionsService {
       avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
       feedstock_id: (row.feedstock_id as string) ?? null,
       feedstock_name: (row.feedstock_name as string) ?? null,
+      source_farm_id: (row.source_farm_id as string) ?? null,
+      source_farm_name: (row.source_farm_name as string) ?? null,
+      source_farm_field_id: (row.source_farm_field_id as string) ?? null,
+      source_field_code: (row.source_field_code as string) ?? null,
       location_lat: numeric(row.location_lat),
       location_lng: numeric(row.location_lng),
       location_address: (row.location_address as string) ?? null,
@@ -889,6 +896,10 @@ export class PyrolysisSessionsService {
         avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
         feedstock_id: (row.feedstock_id as string) ?? null,
         feedstock_name: (row.feedstock_name as string) ?? null,
+        source_farm_id: (row.source_farm_id as string) ?? null,
+        source_farm_name: (row.source_farm_name as string) ?? null,
+        source_farm_field_id: (row.source_farm_field_id as string) ?? null,
+        source_field_code: (row.source_field_code as string) ?? null,
         feedstock_class:
           row.feedstock_class === 'woody' || row.feedstock_class === 'other'
             ? row.feedstock_class
@@ -1016,6 +1027,10 @@ export class PyrolysisSessionsService {
       'avg_feedstock_size_cm',
       'feedstock_id',
       'feedstock_name',
+      'source_farm_id',
+      'source_farm_name',
+      'source_farm_field_id',
+      'source_field_code',
       'feedstock_class',
       'location_lat',
       'location_lng',
@@ -1084,7 +1099,6 @@ export class PyrolysisSessionsService {
         'A Rainbow kiln run needs a photo of the kiln, showing the permanent mark and the cone, before it can be completed.',
       );
     }
-
     if (payload.moisture_completed && payload.moisture) {
       const feedstockName =
         payload.feedstock_name !== undefined
