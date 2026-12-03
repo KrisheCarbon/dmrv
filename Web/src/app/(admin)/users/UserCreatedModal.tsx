@@ -9,6 +9,7 @@ interface UserCreatedModalProps {
   emailSent?: boolean;
   activated?: boolean;
   password?: string;
+  signupUrl?: string;
   onClose: () => void;
 }
 
@@ -18,9 +19,10 @@ export default function UserCreatedModal({
   emailSent = true,
   activated = false,
   password,
+  signupUrl,
   onClose,
 }: UserCreatedModalProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"login" | "link" | null>(null);
   const passwordReady = Boolean(password);
   const inbox = contactEmail(email);
   const signInWith =
@@ -30,17 +32,12 @@ export default function UserCreatedModal({
         ? "their email"
         : "their mobile number";
 
-  async function copyLogin() {
-    const lines: string[] = [];
-    if (inbox) lines.push(`Email: ${inbox}`);
-    if (phone) lines.push(`Mobile: ${phone}`);
-    if (password) lines.push(`Password: ${password}`);
-    const text = lines.join("\n");
+  async function copyText(text: string, which: "login" | "link") {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopied(which);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   }
 
@@ -76,23 +73,43 @@ export default function UserCreatedModal({
             </div>
             <button
               type="button"
-              onClick={copyLogin}
+              onClick={() => {
+                const lines: string[] = [];
+                if (inbox) lines.push(`Email: ${inbox}`);
+                if (phone) lines.push(`Mobile: ${phone}`);
+                if (password) lines.push(`Password: ${password}`);
+                void copyText(lines.join("\n"), "login");
+              }}
               className="text-sm font-medium text-brand-dark hover:underline"
             >
-              {copied ? "Copied" : "Copy login details"}
+              {copied === "login" ? "Copied" : "Copy login details"}
             </button>
           </>
         ) : (
           <>
             <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-md px-3 py-2">
-              A setup code was emailed to{" "}
-              <span className="font-medium">{email}</span>. On the reset page
-              they enter that code and choose a password. The code works for
-              one hour.
+              A setup link was emailed to{" "}
+              <span className="font-medium">{email}</span>. They open it, enter
+              a password, confirm it, and can sign in. The link works for 7
+              days.
             </p>
+            {signupUrl ? (
+              <div className="space-y-2">
+                <p className="text-sm break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                  {signupUrl}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyText(signupUrl, "link")}
+                  className="text-sm font-medium text-brand-dark hover:underline"
+                >
+                  {copied === "link" ? "Copied" : "Copy setup link"}
+                </button>
+              </div>
+            ) : null}
             <p className="text-sm text-gray-500">
-              This can go to Gmail and other personal inboxes. If it does not
-              arrive, check spam, then use Resend email on their row.
+              If the email does not arrive, check spam or send the link above.
+              You can also use Resend setup link on their row.
             </p>
           </>
         )}

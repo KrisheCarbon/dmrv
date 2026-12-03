@@ -16,6 +16,17 @@ function defaultMethodForRole(role: string): UserOnboardingMethod {
   return role === "climapreneur" ? "password" : "invite";
 }
 
+function passwordIsStrong(value: string): boolean {
+  const password = value.trim();
+  return (
+    password.length >= 8 &&
+    /[a-z]/.test(password) &&
+    /[A-Z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9]/.test(password)
+  );
+}
+
 function generatePassword() {
   const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const lower = "abcdefghijkmnopqrstuvwxyz";
@@ -100,8 +111,10 @@ export default function AddUserModal({
       return;
     }
 
-    if (form.onboardingMethod === "password" && (form.password?.trim().length ?? 0) < 8) {
-      setError("Set a password of at least 8 characters, or generate one.");
+    if (form.onboardingMethod === "password" && !passwordIsStrong(form.password ?? "")) {
+      setError(
+        "Set a password of at least 8 characters, with upper and lower case, a number, and a symbol. Or generate one.",
+      );
       return;
     }
 
@@ -129,6 +142,7 @@ export default function AddUserModal({
         emailSent={created.emailSent}
         activated={created.activated}
         password={created.password}
+        signupUrl={created.signupUrl}
         onClose={() => {
           setCreated(null);
           onSuccess();
@@ -234,8 +248,8 @@ export default function AddUserModal({
                   }
                 />
                 <span>
-                  Send a setup email. This can go to any inbox, but delivery is
-                  more reliable for @krishecarbon.com.
+                  Email a setup link. They open it, choose a password, confirm
+                  it, and can sign in. No code.
                 </span>
               </label>
             </div>
@@ -265,6 +279,7 @@ export default function AddUserModal({
                 </div>
                 <p className="text-sm text-gray-500">
                   At least 8 characters, with upper and lower case, a number, and a symbol.
+                  This is their sign-in password. Nothing is emailed.
                 </p>
                 <label className="flex items-start gap-2 text-sm">
                   <input

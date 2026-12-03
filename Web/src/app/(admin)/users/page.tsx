@@ -88,12 +88,12 @@ export default function UsersPage() {
   }, []);
 
   async function handlePasswordReset(row: UserTableRow) {
-    if (!confirm(`Email ${row.email} a code to set a new password?`)) return;
+    if (!confirm(`Email ${row.email} a link to choose a new password?`)) return;
 
     setResetLoading(row.id);
     try {
       const { email } = unwrapUserAction(await sendPasswordReset(row.id));
-      alert(`Password reset code sent to ${email}. They enter it on the reset page.`);
+      alert(`Password link sent to ${email}. They open it and choose a new password.`);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Unknown error");
     }
@@ -104,7 +104,7 @@ export default function UsersPage() {
     setResendLoading(row.id);
     try {
       unwrapUserAction(await resendSignupEmail(row.id, row.email));
-      alert(`Setup email resent to ${row.email}`);
+      alert(`Setup link sent to ${row.email}. They open it and choose a password.`);
       fetchData();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Unknown error");
@@ -234,7 +234,7 @@ export default function UsersPage() {
                   disabled={resendLoading === row.id}
                   className="text-green-700 hover:underline text-sm disabled:opacity-50"
                 >
-                  {resendLoading === row.id ? "Sending…" : "Resend email"}
+                  {resendLoading === row.id ? "Sending…" : "Resend setup link"}
                 </button>
               )}
               {editable && row.status === "Active" && (
@@ -243,7 +243,7 @@ export default function UsersPage() {
                   disabled={resetLoading === row.id}
                   className="text-green-700 hover:underline text-sm disabled:opacity-50"
                 >
-                  {resetLoading === row.id ? "Sending…" : "Send reset code"}
+                  {resetLoading === row.id ? "Sending…" : "Send password link"}
                 </button>
               )}
               {editable ? (

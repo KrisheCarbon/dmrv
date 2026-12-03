@@ -10,7 +10,7 @@ import {
   toLocalIndianMobile,
   type UserRole,
 } from "@krishecarbon/shared";
-import { sendPasswordResetEmail } from "@/lib/passwordReset";
+import { sendPasswordLinkEmail } from "@/lib/setupEmail";
 import { backendFetch } from "@/lib/backendApi";
 import { serverData } from "@/lib/awsData";
 import { getSiteUrl } from "@/lib/siteUrl";
@@ -42,8 +42,16 @@ function isValidEmail(email: string): boolean {
 
 function requirePassword(password: string | undefined, label = "Password"): string {
   const value = password?.trim() ?? "";
-  if (value.length < 8) {
-    throw new Error(`${label} must be at least 8 characters.`);
+  if (
+    value.length < 8 ||
+    !/[a-z]/.test(value) ||
+    !/[A-Z]/.test(value) ||
+    !/\d/.test(value) ||
+    !/[^A-Za-z0-9]/.test(value)
+  ) {
+    throw new Error(
+      `${label} must be at least 8 characters and include upper and lower case, a number, and a symbol.`,
+    );
   }
   return value;
 }
@@ -147,7 +155,9 @@ async function createUserOrThrow(form: UserFormData): Promise<CreateUserResult> 
 
   await assertPhoneAvailable(phone);
 
-  const created = await backendFetch<CreateUserResult>("/auth/users", {
+  const created = await backendFetch<
+    CreateUserResult & { id: string; setupToken?: string }
+  >("/auth/users", {
     method: "POST",
     body: JSON.stringify({
       email,
@@ -162,13 +172,50 @@ async function createUserOrThrow(form: UserFormData): Promise<CreateUserResult> 
     }),
   });
 
+  let signupUrl = `${getSiteUrl()}/signup`;
+  if (method === "invite") {
+    if (!created.id || !created.setupToken || !email) {
+      throw new Error("Could not prepare the setup link.");
+    }
+    signupUrl = `${getSiteUrl()}/signup?token=${encodeURIComponent(created.setupToken)}`;
+    try {
+      await sendPasswordLinkEmail({ to: email, link: signupUrl, kind: "setup" });
+    } catch (err) {
+      try {
+        await backendFetch(`/auth/users/${created.id}/discard`, { method: "POST" });
+      } catch {
+        throw new Error(
+          "The account was created, but the setup email could not be sent. Use Resend setup link on their row.",
+        );
+      }
+      throw new Error(
+        err instanceof Error
+          ? `${err.message} The account was not created.`
+          : "Could not send the setup email. The account was not created.",
+      );
+    }
+  }
+
   return {
-    ...created,
     email: email ?? "",
     phone: phone ?? undefined,
-    signupUrl: `${getSiteUrl()}/signup`,
+    signupUrl,
+    emailSent: method === "invite",
+    activated: created.activated,
     onboardingMethod: method,
   };
+}
+
+async function emailPasswordLink(id: string): Promise<{ email: string }> {
+  const issued = await backendFetch<{
+    setupToken: string;
+    email: string;
+    purpose: "setup" | "reset";
+  }>(`/auth/users/${id}/password-link`, { method: "POST" });
+
+  const link = `${getSiteUrl()}/signup?token=${encodeURIComponent(issued.setupToken)}`;
+  await sendPasswordLinkEmail({ to: issued.email, link, kind: issued.purpose });
+  return { email: issued.email };
 }
 
 async function resendSignupEmailOrThrow(id: string, _email: string) {
@@ -183,18 +230,15 @@ async function resendSignupEmailOrThrow(id: string, _email: string) {
   if (!target) throw new Error("User not found.");
   assertCanEditUser(actorRole, target.role);
 
-  const inbox = contactEmail(target.email);
-  if (!inbox) throw new Error("This user has no email address.");
+  if (!contactEmail(target.email)) {
+    throw new Error("This user has no email address. Set a password on their profile instead.");
+  }
 
-  const resetError = await sendPasswordResetEmail(inbox);
-  if (resetError) throw new Error(resetError.message);
-
-  await (await rows()).from("users").update({ status: "pending_auth" }).eq("id", id);
-
+  await emailPasswordLink(id);
   return { emailSent: true };
 }
 
-/** Emails an active user a code to set a new password. Their current one keeps working until they do. */
+/** Emails an active user a link to choose a new password. The current one keeps working until they do. */
 async function sendPasswordResetOrThrow(id: string) {
   const actorRole = await getActorRole();
 
@@ -210,27 +254,17 @@ async function sendPasswordResetOrThrow(id: string) {
   if (target.status !== "active") {
     throw new Error(
       target.status === "pending_auth"
-        ? "This user hasn't finished signup yet. Use Resend email instead."
-        : "This user is disabled. Re-enable them before sending a reset code.",
+        ? "This user hasn't chosen a password yet. Use Resend setup link instead."
+        : "This user is disabled. Re-enable them before sending a password link.",
     );
   }
-  const inbox = contactEmail(target.email);
-  if (!inbox) {
+  if (!contactEmail(target.email)) {
     throw new Error(
       "This user has no email address. Set a password on their profile instead.",
     );
   }
 
-  const error = await sendPasswordResetEmail(inbox);
-  if (error) {
-    throw new Error(
-      error.status === 429
-        ? "Too many reset emails. Wait a minute and try again."
-        : error.message,
-    );
-  }
-
-  return { email: inbox };
+  return emailPasswordLink(id);
 }
 
 export interface RoleChangeNamedItem {
@@ -493,6 +527,13 @@ async function updateUserOrThrow(
   }
   await assertPhoneAvailable(phone, id);
 
+  const nextPassword = form.newPassword?.trim()
+    ? requirePassword(form.newPassword, "New password")
+    : "";
+  if (nextPassword && form.status === "disabled") {
+    throw new Error("Re-enable the user before setting a password.");
+  }
+
   if (isClimapreneurSupervisorSwap(target.role, form.role)) {
     await applyRoleChangePlan(id, target.role, form.role, roleChange);
   }
@@ -511,11 +552,16 @@ async function updateUserOrThrow(
 
   if (error) throw new Error(error.message);
 
-  if (form.newPassword?.trim()) {
-    requirePassword(form.newPassword, "New password");
-    throw new Error(
-      "Profile saved. To change the password, use Send reset code. They enter that code on the reset page.",
-    );
+  if (nextPassword) {
+    try {
+      await backendFetch(`/auth/users/${id}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password: nextPassword }),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not set the password.";
+      throw new Error(`Profile saved, but the password was not changed. ${message}`);
+    }
   }
 
   return true;

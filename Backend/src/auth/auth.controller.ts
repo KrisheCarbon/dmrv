@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Inject,
+  Param,
   Post,
   UnauthorizedException,
   UseGuards,
@@ -77,6 +78,41 @@ export class AuthController {
   @UseGuards(AuthGuard)
   createPortalUser(@AuthUser() user: AuthenticatedUser, @Body() body: unknown) {
     return this.provision.create(user, body);
+  }
+
+  /** Admin sets a password directly. The person signs in with it; no code is emailed. */
+  @Post('users/:id/password')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  setUserPassword(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.provision.setPassword(user, id, body);
+  }
+
+  /** Returns a signed link token. The portal emails it; this route does not send mail. */
+  @Post('users/:id/password-link')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  issuePasswordLink(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.provision.issuePasswordLink(user, id);
+  }
+
+  /** Deletes a just-created account when the setup email could not be sent. */
+  @Post('users/:id/discard')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  discardPending(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.provision.discardPending(user, id);
+  }
+
+  /** Public. The setup page posts the link token plus the chosen password. */
+  @Post('password-setup')
+  @HttpCode(200)
+  completePasswordSetup(@Body() body: unknown) {
+    return this.provision.completePasswordSetup(body);
   }
 
   @Post('signup-complete')

@@ -14,8 +14,10 @@ import {
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
+  assertCanEditUser,
   canAssignRole,
   canManageUsers,
+  contactEmail,
   isIndianMobileLogin,
   isPhoneLoginEmail,
   isUserRole,
@@ -26,16 +28,26 @@ import {
 import { missingAuthSubjectColumn } from './token-identity';
 import type { AuthenticatedUser } from './auth.types';
 import { DATABASE_CLIENT } from '../database/database.module';
+import {
+  PasswordLinkError,
+  assertPasswordStrength,
+  readPasswordLink,
+  signPasswordLink,
+  type PasswordLinkPurpose,
+} from './password-link';
 
 type OnboardingMethod = 'invite' | 'password';
 
 export interface ProvisionedUser {
+  id: string;
   email: string;
   phone?: string;
   signupUrl: string;
   emailSent: boolean;
   activated: boolean;
   onboardingMethod: OnboardingMethod;
+  /** Present when the portal still has to email the setup link. */
+  setupToken?: string;
 }
 
 type CreateBody = {
@@ -48,6 +60,7 @@ type CreateBody = {
   onboardingMethod?: unknown;
   password?: unknown;
   activateNow?: unknown;
+  token?: unknown;
 };
 
 @Injectable()
@@ -93,8 +106,9 @@ export class UserProvisionService {
 
     const activateNow = method === 'password' && body.activateNow !== false;
     const status = activateNow ? 'active' : 'pending_auth';
-    const subject = await this.createLogin(loginEmail, password, method === 'password');
+    const subject = await this.createLogin(loginEmail, password, true);
 
+    let setupToken = '';
     try {
       await this.insertProfile({
         id: subject,
@@ -107,7 +121,7 @@ export class UserProvisionService {
         status,
       });
       if (method === 'invite') {
-        await this.sendSetupCode(loginEmail);
+        setupToken = this.signLink(subject, loginEmail, 'setup');
       }
     } catch (error) {
       await this.rollback(loginEmail, subject);
@@ -115,13 +129,134 @@ export class UserProvisionService {
     }
 
     return {
+      id: subject,
       email: email ?? '',
       phone: phone ?? undefined,
       signupUrl: '/signup',
-      emailSent: method === 'invite',
+      emailSent: false,
       activated: status === 'active',
       onboardingMethod: method,
+      setupToken: setupToken || undefined,
     };
+  }
+
+  /** Replaces the Cognito password. The person can sign in with it immediately. */
+  async setPassword(
+    actor: AuthenticatedUser,
+    userId: string,
+    raw: unknown,
+  ): Promise<{ ok: true }> {
+    const password = this.requirePassword(this.readBody(raw).password);
+    const user = await this.loadManagedUser(actor, userId);
+    if (!user.email) {
+      throw new BadRequestException('This account has no login.');
+    }
+    if (user.status === 'disabled') {
+      throw new BadRequestException(
+        'This user is disabled. Re-enable them before setting a password.',
+      );
+    }
+    await this.applyPassword(user.email, password);
+    if (user.status === 'pending_auth') {
+      const updated = await this.db
+        .from('users')
+        .update({ status: 'active' })
+        .eq('id', user.id)
+        .eq('status', 'pending_auth');
+      if (updated.error) throw new BadRequestException(updated.error.message);
+    }
+    return { ok: true };
+  }
+
+  /** Builds the link the portal emails. Setup links work for 7 days, reset links for 24 hours. */
+  async issuePasswordLink(
+    actor: AuthenticatedUser,
+    userId: string,
+  ): Promise<{ setupToken: string; email: string; purpose: PasswordLinkPurpose }> {
+    const user = await this.loadManagedUser(actor, userId);
+    if (user.status === 'disabled') {
+      throw new BadRequestException(
+        'This user is disabled. Re-enable them before sending a password link.',
+      );
+    }
+    const inbox = contactEmail(user.email);
+    if (!inbox) {
+      throw new BadRequestException(
+        'This user has no email address. Set a password on their profile instead.',
+      );
+    }
+    const purpose: PasswordLinkPurpose = user.status === 'pending_auth' ? 'setup' : 'reset';
+    return {
+      setupToken: this.signLink(user.id, this.loginEmail(user.email), purpose),
+      email: inbox,
+      purpose,
+    };
+  }
+
+  /** Called from the public setup page. No session yet — the link is the credential. */
+  async completePasswordSetup(raw: unknown): Promise<{ ok: true }> {
+    const body = this.readBody(raw);
+    const token = this.optionalText(body.token);
+    if (!token) {
+      throw new BadRequestException(
+        'This link is invalid or has expired. Ask your admin to send a new one.',
+      );
+    }
+    const password = this.requirePassword(body.password);
+
+    let link: ReturnType<typeof readPasswordLink>;
+    try {
+      link = readPasswordLink(token, this.linkSecret());
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof PasswordLinkError
+          ? error.message
+          : 'This link is invalid or has expired. Ask your admin to send a new one.',
+      );
+    }
+
+    const { data, error } = await this.db
+      .from('users')
+      .select('id, email, status')
+      .eq('id', link.sub)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    const row = data as { id?: string; email?: string | null; status?: string } | null;
+    const loginEmail = this.loginEmail(row?.email);
+    if (!row?.id || !loginEmail || loginEmail !== link.email) {
+      throw new BadRequestException(
+        'This link is invalid or has expired. Ask your admin to send a new one.',
+      );
+    }
+    if (row.status === 'disabled') {
+      throw new BadRequestException('This account is disabled. Contact your admin.');
+    }
+    if (link.purpose === 'setup' && row.status === 'active') {
+      throw new BadRequestException(
+        'This account already has a password. Sign in, or ask your admin for a new link.',
+      );
+    }
+
+    await this.applyPassword(loginEmail, password);
+    if (row.status === 'pending_auth') {
+      const updated = await this.db
+        .from('users')
+        .update({ status: 'active' })
+        .eq('id', row.id)
+        .eq('status', 'pending_auth');
+      if (updated.error) throw new BadRequestException(updated.error.message);
+    }
+    return { ok: true };
+  }
+
+  /** Removes a user created moments ago when the setup email could not be sent. */
+  async discardPending(actor: AuthenticatedUser, userId: string): Promise<{ ok: true }> {
+    const user = await this.loadManagedUser(actor, userId);
+    if (user.status !== 'pending_auth') {
+      throw new BadRequestException('This account can no longer be removed from here.');
+    }
+    await this.rollback(this.loginEmail(user.email), user.id);
+    return { ok: true };
   }
 
   private readBody(raw: unknown): CreateBody {
@@ -167,8 +302,12 @@ export class UserProvisionService {
 
   private requirePassword(value: unknown): string {
     const password = typeof value === 'string' ? value.trim() : '';
-    if (password.length < 8) {
-      throw new BadRequestException('Password must be at least 8 characters.');
+    try {
+      assertPasswordStrength(password);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Choose a stronger password.',
+      );
     }
     return password;
   }
@@ -283,40 +422,76 @@ export class UserProvisionService {
     if (plain.error) throw new BadRequestException(plain.error.message);
   }
 
-  /** Emails a code the person enters on the reset page to choose their password. */
-  private async sendSetupCode(loginEmail: string): Promise<void> {
+  private async applyPassword(loginEmail: string, password: string): Promise<void> {
     try {
       await this.client().send(
         new AdminSetUserPasswordCommand({
           UserPoolId: this.poolId(),
           Username: loginEmail,
-          Password: this.temporaryPassword(),
+          Password: password,
           Permanent: true,
         }),
       );
     } catch (error) {
       throw this.cognitoError(error);
     }
+  }
 
-    let response: Response;
-    try {
-      response = await fetch(`https://cognito-idp.${this.region()}.amazonaws.com/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-amz-json-1.1',
-          'X-Amz-Target': 'AWSCognitoIdentityProviderService.ForgotPassword',
-        },
-        body: JSON.stringify({ ClientId: this.clientId(), Username: loginEmail }),
-      });
-    } catch (error) {
-      throw new BadRequestException(this.networkMessage(error));
+  private signLink(userId: string, loginEmail: string, purpose: PasswordLinkPurpose): string {
+    const ttlSeconds = purpose === 'setup' ? 7 * 24 * 60 * 60 : 24 * 60 * 60;
+    return signPasswordLink(
+      {
+        sub: userId,
+        email: loginEmail,
+        purpose,
+        exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+      },
+      this.linkSecret(),
+    );
+  }
+
+  private linkSecret(): string {
+    const dedicated = this.config.get<string>('PASSWORD_LINK_SECRET')?.trim();
+    if (!dedicated || dedicated.length < 16) {
+      throw new BadRequestException(
+        'Password links are not configured. Set PASSWORD_LINK_SECRET on the API server.',
+      );
     }
-    if (response.ok) return;
-    const body = (await response.json().catch(() => null)) as {
-      __type?: string;
-      message?: string;
-    } | null;
-    throw new BadRequestException(this.deliveryMessage(body));
+    return dedicated;
+  }
+
+  private loginEmail(email: string | null | undefined): string {
+    return String(email || '').trim().toLowerCase();
+  }
+
+  private async loadManagedUser(
+    actor: AuthenticatedUser,
+    userId: string,
+  ): Promise<{ id: string; email: string; role: string; status: string }> {
+    if (!canManageUsers(actor.role)) {
+      throw new ForbiddenException('You do not have permission to manage users.');
+    }
+    const { data, error } = await this.db
+      .from('users')
+      .select('id, email, role, status')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    const row = data as { id?: string; email?: string | null; role?: string; status?: string } | null;
+    if (!row?.id || !row.role) throw new BadRequestException('User not found.');
+    try {
+      assertCanEditUser(actor.role, row.role);
+    } catch (caught) {
+      throw new ForbiddenException(
+        caught instanceof Error ? caught.message : 'You do not have permission to edit this user.',
+      );
+    }
+    return {
+      id: row.id,
+      email: this.loginEmail(row.email),
+      role: row.role,
+      status: row.status ?? '',
+    };
   }
 
   private async rollback(loginEmail: string, userId: string): Promise<void> {
@@ -357,12 +532,6 @@ export class UserProvisionService {
     return poolId;
   }
 
-  private clientId(): string {
-    const clientId = this.config.get<string>('COGNITO_CLIENT_ID')?.trim();
-    if (!clientId) throw new BadRequestException('Sign-in is not configured.');
-    return clientId;
-  }
-
   private cognitoError(error: unknown): BadRequestException {
     if (error instanceof BadRequestException) return error;
     const name = this.awsName(error);
@@ -392,14 +561,6 @@ export class UserProvisionService {
     }
     if (message) return new BadRequestException(message);
     return new BadRequestException('Could not create the login.');
-  }
-
-  private deliveryMessage(body: { __type?: string; message?: string } | null): string {
-    const type = body?.__type ?? '';
-    if (type.includes('LimitExceeded') || type.includes('TooManyRequests')) {
-      return 'Too many setup emails. Wait a minute and try again.';
-    }
-    return 'Could not send the setup email. The account was not created.';
   }
 
   private networkMessage(error: unknown): string {

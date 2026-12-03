@@ -22,11 +22,35 @@ interface EditUserModalProps extends ModalCallbacks {
   actorRole: UserRole;
 }
 
+function passwordIsStrong(value: string): boolean {
+  const password = value.trim();
+  return (
+    password.length >= 8 &&
+    /[a-z]/.test(password) &&
+    /[A-Z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9]/.test(password)
+  );
+}
+
 function generatePassword() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = new Uint8Array(10);
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+  const bytes = new Uint8Array(12);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (value) => chars[value % chars.length]).join("");
+  const chars = [
+    upper[bytes[0] % upper.length],
+    lower[bytes[1] % lower.length],
+    digits[bytes[2] % digits.length],
+    symbols[bytes[3] % symbols.length],
+  ];
+  for (let index = 4; index < bytes.length; index += 1) {
+    chars.push(all[bytes[index] % all.length]);
+  }
+  return chars.join("");
 }
 
 export default function EditUserModal({
@@ -132,8 +156,10 @@ export default function EditUserModal({
       return;
     }
 
-    if (form.newPassword?.trim() && form.newPassword.trim().length < 8) {
-      setError("New password must be at least 8 characters.");
+    if (form.newPassword?.trim() && !passwordIsStrong(form.newPassword)) {
+      setError(
+        "New password must be at least 8 characters and include upper and lower case, a number, and a symbol.",
+      );
       return;
     }
 
@@ -274,8 +300,9 @@ export default function EditUserModal({
                 </button>
               </div>
               <p className="text-xs text-gray-500">
-                To change a password, use Send reset code on the Users page.
-                They enter the code on the reset page. This box does not set it.
+                Leave this blank to keep the current password. A password typed
+                here replaces it. An invited account is marked Active so they
+                can sign in.
               </p>
             </div>
 
