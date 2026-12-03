@@ -288,6 +288,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const pendingPersist = useRef<Record<string, () => Promise<void>>>({});
   const inflightSaves = useRef<Promise<void>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+  const sectionHostOffset = useRef(0);
   const moistureEditingRef = useRef(false);
   const moistureFinishRef = useRef(false);
   const moistureHoldRef = useRef(false);
@@ -455,7 +456,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       sample_drum_photo_url: payload.sample_drum_photo_url ?? null,
       sample_drum_photo_metadata: payload.sample_drum_photo_metadata ?? null,
     });
-    setExpandedSection(firstOpenSection(kontikki));
+    setExpandedSection(route.params?.openSection ?? firstOpenSection(kontikki));
     draftLoadedFor.current = kontikki.id;
   }, [kontikki?.id]);
 
@@ -1345,6 +1346,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         <View
           pointerEvents={kontikki.submissionStatus === "submitted" ? "none" : "auto"}
           style={styles.formLock}
+          onLayout={(event) => {
+            sectionHostOffset.current = event.nativeEvent.layout.y;
+          }}
         >
         <View style={styles.metaCard}>
           <View style={styles.metaRow}>
@@ -1435,8 +1439,15 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             : undefined;
 
           return (
-            <PyrolysisCollapsibleSection
+            <View
               key={section}
+              onLayout={(event) => {
+                if (route.params?.openSection !== section) return;
+                const y = sectionHostOffset.current + event.nativeEvent.layout.y;
+                setTimeout(() => scrollRef.current?.scrollTo({ y, animated: false }), 60);
+              }}
+            >
+            <PyrolysisCollapsibleSection
               title={title}
               subtitle={subtitle}
               expanded={expandedSection === section}
@@ -2042,6 +2053,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                 </View>
               ) : null}
             </PyrolysisCollapsibleSection>
+            </View>
           );
         })}
         </View>

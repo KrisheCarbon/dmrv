@@ -67,6 +67,8 @@ import KilnSavedBatchesScreen from "./screens/KilnSavedBatchesScreen";
 import KilnSensorSettingsScreen from "./screens/KilnSensorSettingsScreen";
 import PhotoWatermarkProcessor from "./components/PhotoWatermarkProcessor";
 import DeveloperOptionsBlock from "./components/DeveloperOptionsBlock";
+import ScreenshotBoardScreen from "./screens/ScreenshotBoardScreen";
+import { installScreenshotSession, seedScreenshotRecords } from "./screenshots/seed";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { isDeveloperOptionsEnabled } from "./modules/developer-options";
 
@@ -86,6 +88,9 @@ function MainStack() {
     // React Navigation types lag behind React 19 — safe at runtime.
     // @ts-expect-error navigator children typing
     <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {process.env.EXPO_PUBLIC_SCREENSHOTS === "1" ? (
+        <Stack.Screen name="ScreenshotBoard" component={screen(ScreenshotBoardScreen)} />
+      ) : null}
       <Stack.Screen name="Home" component={screen(HomeScreen)} />
       <Stack.Screen
         name="FarmersNetwork"
@@ -216,9 +221,15 @@ export default function App() {
   });
 
   useEffect(() => {
-    void applyExpoUpdateIfAvailable();
+    if (process.env.EXPO_PUBLIC_SCREENSHOTS !== "1") {
+      void applyExpoUpdateIfAvailable();
+    }
 
-    restoreSession().then(async (nextSession) => {
+    const prepare = process.env.EXPO_PUBLIC_SCREENSHOTS === "1"
+      ? installScreenshotSession().then(() => seedScreenshotRecords())
+      : Promise.resolve();
+
+    prepare.then(() => restoreSession()).then(async (nextSession) => {
       if (nextSession && !(await assertActiveAccount(nextSession.id))) {
         setSession(null);
         setLoading(false);
@@ -227,7 +238,7 @@ export default function App() {
 
       setSession(nextSession);
 
-      if (nextSession) {
+      if (nextSession && process.env.EXPO_PUBLIC_SCREENSHOTS !== "1") {
         initISTClock();
         void syncTrustedClock();
         void startLocationCache();

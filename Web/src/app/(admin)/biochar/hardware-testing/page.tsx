@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -222,7 +221,10 @@ export default function HardwareTestingPage() {
     });
   }, [hasPortFields, readings, selectedPorts]);
 
-  const chartRows = sample(plotted, CHART_POINTS);
+  const charts = selectedPorts.map((port) => {
+    const rows = plotted.filter((point) => point[port] != null);
+    return { port, rows: sample(rows, CHART_POINTS), total: rows.length };
+  });
   const newestFirst = [...readings].reverse();
   const rawPages = Math.max(1, Math.ceil(newestFirst.length / RAW_PAGE));
   const safeRawPage = Math.min(rawPage, rawPages - 1);
@@ -240,7 +242,7 @@ export default function HardwareTestingPage() {
     <div className="space-y-8">
       <PageHeader
         title="Hardware testing"
-        description="Type an IMEI and test it. A tested IMEI stays in the list until you remove it. Choose one or more ports to plot together."
+        description="Type an IMEI and test it. A tested IMEI stays in the list until you remove it. Each selected port is plotted on its own graph."
       />
 
       <form
@@ -370,62 +372,20 @@ export default function HardwareTestingPage() {
 
           <div className="space-y-4">
             <div className="min-w-0 space-y-2.5">
-              <h2 className="text-sm uppercase tracking-wide text-text-secondary">
-                {selectedPorts.length > 0 ? `${selectedPorts.join(", ")} temperature` : "Temperature"}
-              </h2>
-              {chartRows.length === 0 ? (
+              <h2 className="text-sm uppercase tracking-wide text-text-secondary">Temperature</h2>
+              {selectedPorts.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border bg-brand-surface p-8 text-center text-sm text-text-secondary">
-                  {selectedPorts.length === 0
-                    ? "Select at least one port."
-                    : readings.length === 0
-                      ? "No readings stored for this box in the last two hours."
-                      : "No usable temperatures for the selected ports. Open the raw values to see what arrived."}
+                  Select at least one port.
+                </div>
+              ) : readings.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-border bg-brand-surface p-8 text-center text-sm text-text-secondary">
+                  No readings stored for this box in the last two hours.
                 </div>
               ) : (
-                <div className="rounded-2xl border border-border bg-white p-4">
-                  {chartRows.length < plotted.length ? (
-                    <p className="mb-2 text-xs text-text-secondary">
-                      Graph plots {chartRows.length.toLocaleString("en-IN")} evenly spaced points from{" "}
-                      {plotted.length.toLocaleString("en-IN")} readings.
-                    </p>
-                  ) : null}
-                  <ResponsiveContainer width="100%" height={320}>
-                    <LineChart data={chartRows} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                      <XAxis dataKey="label" tick={AXIS} minTickGap={24} />
-                      <YAxis
-                        tick={AXIS}
-                        width={64}
-                        label={{
-                          value: "Temperature (°C)",
-                          angle: -90,
-                          position: "insideLeft",
-                          style: { fill: "var(--text-secondary)", fontSize: 12 },
-                        }}
-                      />
-                      <Tooltip
-                        formatter={(value, name) => [`${value ?? "—"} °C`, name]}
-                        labelFormatter={(_, payload) => {
-                          const at = (payload?.[0]?.payload as { at?: string } | undefined)?.at;
-                          return at ? formatWhen(at) : "Reading";
-                        }}
-                      />
-                      <Legend />
-                      {selectedPorts.map((item) => (
-                        <Line
-                          key={item}
-                          type="monotone"
-                          dataKey={item}
-                          name={item}
-                          stroke={PORT_STROKE[item]}
-                          dot={false}
-                          connectNulls={false}
-                          isAnimationActive={false}
-                          strokeWidth={2}
-                        />
-                      ))}
-                    </LineChart>
-                  </ResponsiveContainer>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {charts.map((chart) => (
+                    <PortChart key={chart.port} port={chart.port} rows={chart.rows} total={chart.total} />
+                  ))}
                 </div>
               )}
             </div>
@@ -516,6 +476,67 @@ export default function HardwareTestingPage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function PortChart({
+  port,
+  rows,
+  total,
+}: {
+  port: HardwarePort;
+  rows: ({ label: string; at: string } & Record<HardwarePort, number | null>)[];
+  total: number;
+}) {
+  return (
+    <section className="rounded-2xl border border-border bg-white p-4">
+      <h3 className="text-sm text-foreground">{port} temperature</h3>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-text-secondary">No usable temperature for {port}.</p>
+      ) : (
+        <>
+          {rows.length < total ? (
+            <p className="mt-1 text-xs text-text-secondary">
+              Graph plots {rows.length.toLocaleString("en-IN")} evenly spaced points from{" "}
+              {total.toLocaleString("en-IN")} readings.
+            </p>
+          ) : null}
+          <ResponsiveContainer width="100%" height={240}>
+            <LineChart data={rows} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+              <XAxis dataKey="label" tick={AXIS} minTickGap={24} />
+              <YAxis
+                tick={AXIS}
+                width={64}
+                label={{
+                  value: "Temperature (°C)",
+                  angle: -90,
+                  position: "insideLeft",
+                  style: { fill: "var(--text-secondary)", fontSize: 12 },
+                }}
+              />
+              <Tooltip
+                formatter={(value) => [`${value ?? "—"} °C`, port]}
+                labelFormatter={(_, payload) => {
+                  const at = (payload?.[0]?.payload as { at?: string } | undefined)?.at;
+                  return at ? formatWhen(at) : "Reading";
+                }}
+              />
+              <Line
+                type="monotone"
+                dataKey={port}
+                name={port}
+                stroke={PORT_STROKE[port]}
+                dot={false}
+                connectNulls={false}
+                isAnimationActive={false}
+                strokeWidth={2}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@ import { getPortalAccessToken } from "@/lib/portalToken";
 
 import Sidebar from "@/components/Sidebar";
 import Navbar from "@/components/Navbar";
+import SessionKeepAlive from "@/components/SessionKeepAlive";
 import DmrvViewerGate from "@/components/DmrvViewerGate";
 
 export default async function AdminLayout({
@@ -33,6 +34,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex h-svh min-h-0 flex-col overflow-hidden bg-gray-50 text-gray-900">
+      <SessionKeepAlive />
       <header className="relative z-20 h-16 flex-shrink-0 border-b border-gray-200 bg-white">
         <Navbar initials={initials.toUpperCase()} displayName={displayName} />
       </header>

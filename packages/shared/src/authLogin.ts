@@ -101,3 +101,17 @@ export function findLoginEmailForPhone(
   if (matches.length !== 1) return null;
   return matches[0].email ?? null;
 }
+
+/** Sign-in stays on the device for this long, and is cleared on logout. */
+export const AUTH_SESSION_MS = 48 * 60 * 60 * 1000;
+
+export const AUTH_SESSION_SECONDS = AUTH_SESSION_MS / 1000;
+
+export function isAuthSessionCurrent(startedAt: number, now = Date.now()): boolean {
+  return Number.isFinite(startedAt) && startedAt > 0 && now < startedAt + AUTH_SESSION_MS;
+}
+
+export function authSessionRemainingSeconds(startedAt: number, now = Date.now()): number {
+  if (!isAuthSessionCurrent(startedAt, now)) return 0;
+  return Math.floor((startedAt + AUTH_SESSION_MS - now) / 1000);
+}

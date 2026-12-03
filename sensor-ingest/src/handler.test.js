@@ -16,6 +16,7 @@ function memoryDb() {
   return {
     rows,
     async query(sql, params = []) {
+      if (sql.includes('hardware_test')) return { rows: [] };
       if (sql.includes('create table')) return { rows: [] };
       if (sql.startsWith('insert')) {
         const key = params[1];

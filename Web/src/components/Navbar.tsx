@@ -16,8 +16,10 @@ export default function Navbar({ initials, displayName }: NavbarProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   async function handleLogout() {
+    await fetch("/api/auth/cognito/logout", { method: "POST" });
     clearCognitoIdToken();
     router.push("/auth");
+    router.refresh();
   }
 
   useEffect(() => {

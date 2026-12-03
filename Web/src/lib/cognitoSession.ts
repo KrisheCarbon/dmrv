@@ -17,15 +17,18 @@ function jwtBody(token: string): JwtBody | null {
   }
 }
 
-/** True when the Cognito ID token has more than 30 seconds left. */
-export function isCognitoTokenCurrent(token: string | undefined | null): boolean {
+/** True when the Cognito ID token has more than `skewMs` left. */
+export function isCognitoTokenCurrent(
+  token: string | undefined | null,
+  skewMs = 30_000,
+): boolean {
   if (!token) return false;
   const exp = jwtBody(token)?.exp;
   if (!exp) return false;
-  return exp * 1000 > Date.now() + 30_000;
+  return exp * 1000 > Date.now() + skewMs;
 }
 
-export function readCognitoIdToken(): string | null {
+function readIdTokenValue(): string | null {
   if (typeof document === "undefined") return null;
   const prefix = `${COGNITO_ID_COOKIE}=`;
   const raw = document.cookie
@@ -33,8 +36,36 @@ export function readCognitoIdToken(): string | null {
     .find((part) => part.startsWith(prefix))
     ?.slice(prefix.length);
   if (!raw) return null;
-  const token = decodeURIComponent(raw);
+  return decodeURIComponent(raw);
+}
+
+export function readCognitoIdToken(): string | null {
+  const token = readIdTokenValue();
   return isCognitoTokenCurrent(token) ? token : null;
+}
+
+let refreshFlight: Promise<string | null> | null = null;
+
+/** Reads the ID token, refreshing it from the stored sign-in when it is near expiry. */
+export async function ensureCognitoIdToken(skewMs = 30_000): Promise<string | null> {
+  const existing = readIdTokenValue();
+  if (isCognitoTokenCurrent(existing, skewMs)) return existing;
+  if (typeof document === "undefined") return null;
+  refreshFlight ??= refreshStoredToken().finally(() => {
+    refreshFlight = null;
+  });
+  return refreshFlight;
+}
+
+async function refreshStoredToken(): Promise<string | null> {
+  try {
+    const response = await fetch("/api/auth/cognito/refresh", { method: "POST" });
+    if (response.ok) return readCognitoIdToken();
+    if (response.status === 401) return null;
+  } catch {
+    // The stored sign-in is still on the device. The next call can refresh it.
+  }
+  return readIdTokenValue();
 }
 
 export function clearCognitoIdToken(): void {

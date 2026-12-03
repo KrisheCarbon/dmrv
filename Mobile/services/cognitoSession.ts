@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isAuthSessionCurrent } from "@krishecarbon/shared";
 import Constants from "expo-constants";
 
 const STORAGE_KEY = "kc_cognito_session";
@@ -24,6 +25,8 @@ type StoredSession = {
   idToken: string;
   refreshToken: string;
   expiresAt: number;
+  /** When this sign-in was stored. Cleared on logout, or after 48 hours. */
+  sessionStartedAt: number;
   /** True only after the id is public.users.id, never a raw Cognito sub. */
   confirmed: boolean;
   user: StoredAuthUser;
@@ -161,6 +164,16 @@ async function read(): Promise<StoredSession | null> {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredSession;
     if (!parsed?.idToken || !parsed.refreshToken || !parsed.user?.id) return null;
+    if (parsed.sessionStartedAt && !isAuthSessionCurrent(parsed.sessionStartedAt)) {
+      await clear();
+      emit(null);
+      return null;
+    }
+    if (!parsed.sessionStartedAt) {
+      const next = { ...parsed, sessionStartedAt: Date.now() };
+      await write(next);
+      return next;
+    }
     return parsed;
   } catch {
     return null;
@@ -182,6 +195,11 @@ function authResult(payload: Record<string, unknown>): AuthResult | null {
 }
 
 async function refreshStored(stored: StoredSession): Promise<StoredSession | null> {
+  if (!isAuthSessionCurrent(stored.sessionStartedAt)) {
+    await clear();
+    emit(null);
+    return null;
+  }
   const { clientId } = cognitoConfig();
   try {
     const payload = await cognitoPost(
@@ -284,6 +302,7 @@ async function persistAuthentication(
     idToken,
     refreshToken,
     expiresAt: Date.now() + (auth.ExpiresIn ?? 3600) * 1000,
+    sessionStartedAt: Date.now(),
     confirmed: false,
     user: { id: provisionalId, email: emailClaim },
   };

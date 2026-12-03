@@ -160,6 +160,8 @@ export function stopSyncListener() {
 }
 
 export function processSyncQueue() {
+  // The temporary screenshot build must not upload its sample records.
+  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") return Promise.resolve();
   clearBackendUrlCache();
   syncChain = syncChain.then(() => runSyncQueue()).catch(() => {});
   return syncChain;

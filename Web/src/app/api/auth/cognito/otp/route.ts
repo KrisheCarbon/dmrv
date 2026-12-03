@@ -4,8 +4,8 @@ import {
   isPhoneLoginEmail,
   parseLoginIdentifier,
 } from "@krishecarbon/shared";
-import { COGNITO_ID_COOKIE } from "@/lib/cognitoSession";
 import { CognitoRequestError, sendEmailOtp, verifyEmailOtp } from "@/lib/cognitoApi";
+import { attachPortalSession } from "@/lib/cognitoCookies";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
@@ -40,15 +40,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const { idToken, expiresIn } = await verifyEmailOtp(email, body.code.trim(), challenge);
+    const session = await verifyEmailOtp(email, body.code.trim(), challenge);
     const response = NextResponse.json({ ok: true });
-    response.cookies.set(COGNITO_ID_COOKIE, idToken, {
-      path: "/",
-      maxAge: expiresIn,
-      sameSite: "lax",
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-    });
+    attachPortalSession(response, session);
     return response;
   } catch (error) {
     const message =

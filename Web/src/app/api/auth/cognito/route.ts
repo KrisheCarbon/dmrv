@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { COGNITO_ID_COOKIE } from "@/lib/cognitoSession";
+import { attachPortalSession } from "@/lib/cognitoCookies";
 
 type CognitoError = { __type?: string; message?: string };
 type CognitoSuccess = {
-  AuthenticationResult?: { IdToken?: string; ExpiresIn?: number };
+  AuthenticationResult?: { IdToken?: string; RefreshToken?: string; ExpiresIn?: number };
 };
 
 function cognitoConfig(): { region: string; clientId: string } | null {
@@ -72,17 +72,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const expiresIn =
-    result && "AuthenticationResult" in result
-      ? result.AuthenticationResult?.ExpiresIn ?? 3600
-      : 3600;
+  const authentication =
+    result && "AuthenticationResult" in result ? result.AuthenticationResult : undefined;
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(COGNITO_ID_COOKIE, idToken, {
-    path: "/",
-    maxAge: expiresIn,
-    sameSite: "lax",
-    httpOnly: false,
-    secure: process.env.NODE_ENV === "production",
+  attachPortalSession(response, {
+    idToken,
+    refreshToken: authentication?.RefreshToken,
+    expiresIn: authentication?.ExpiresIn ?? 3600,
   });
   return response;
 }

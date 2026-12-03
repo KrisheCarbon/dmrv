@@ -106,7 +106,7 @@ export async function confirmForgotPassword(
 type AuthChallenge = {
   ChallengeName?: string;
   Session?: string;
-  AuthenticationResult?: { IdToken?: string; ExpiresIn?: number };
+  AuthenticationResult?: { IdToken?: string; RefreshToken?: string; ExpiresIn?: number };
 };
 
 export async function sendEmailOtp(email: string): Promise<string> {
@@ -150,11 +150,51 @@ export async function sendEmailOtp(email: string): Promise<string> {
   return result.Session;
 }
 
+export async function refreshIdToken(refreshToken: string): Promise<{
+  idToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}> {
+  const { region, clientId } = config();
+  const response = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-amz-json-1.1",
+      "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
+    },
+    body: JSON.stringify({
+      AuthFlow: "REFRESH_TOKEN_AUTH",
+      ClientId: clientId,
+      AuthParameters: { REFRESH_TOKEN: refreshToken },
+    }),
+  });
+  const result = (await response.json().catch(() => null)) as
+    | (AuthChallenge & CognitoErrorBody)
+    | null;
+  const idToken = result?.AuthenticationResult?.IdToken;
+  if (!response.ok || !idToken) {
+    const type = result?.__type ?? "";
+    const rejected =
+      type.includes("NotAuthorized") ||
+      type.includes("UserNotFound") ||
+      type.includes("InvalidParameter");
+    throw new CognitoRequestError(
+      rejected ? "Session ended." : "Could not refresh the session.",
+      rejected ? 401 : 503,
+    );
+  }
+  return {
+    idToken,
+    refreshToken: result?.AuthenticationResult?.RefreshToken || refreshToken,
+    expiresIn: result?.AuthenticationResult?.ExpiresIn ?? 3600,
+  };
+}
+
 export async function verifyEmailOtp(
   email: string,
   code: string,
   session: string,
-): Promise<{ idToken: string; expiresIn: number }> {
+): Promise<{ idToken: string; refreshToken: string | null; expiresIn: number }> {
   const { clientId } = config();
   const result = await cognitoCommand<AuthChallenge>(
     "AWSCognitoIdentityProviderService.RespondToAuthChallenge",
@@ -177,6 +217,7 @@ export async function verifyEmailOtp(
   }
   return {
     idToken,
+    refreshToken: result.AuthenticationResult?.RefreshToken ?? null,
     expiresIn: result.AuthenticationResult?.ExpiresIn ?? 3600,
   };
 }

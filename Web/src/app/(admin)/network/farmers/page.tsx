@@ -98,31 +98,46 @@ function asTone(value: string | null | undefined): SoilSampleTone {
 }
 
 const RECORD_OPTIONS = [
-  { key: "farmer", label: "Farmers only" },
-  { key: "farms", label: "Has farms" },
-  { key: "samples", label: "Has soil samples" },
-  { key: "reports", label: "Has reports" },
+  { key: "farmer", label: "No farm", detail: "no farm yet" },
+  { key: "farms", label: "Farms", detail: "farms" },
+  { key: "samples", label: "Soil", detail: "soil samples" },
+  { key: "reports", label: "Reports", detail: "reports" },
 ] as const;
 
 type RecordKey = (typeof RECORD_OPTIONS)[number]["key"];
 
 function recordChipClass(selected: boolean) {
-  return `inline-flex min-h-12 items-center rounded-xl px-4 text-sm font-medium ${
+  return `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark ${
     selected
       ? "bg-brand-dark text-white"
-      : "border border-neutral-300 bg-white text-brand-dark"
+      : "border border-brand-dark bg-white text-brand-dark hover:bg-brand-cream"
   }`;
 }
 
-function recordSummary(selected: RecordKey[]) {
-  if (selected.length === 0) return "All farmers.";
-  if (selected.includes("farmer")) return "Farmers with no farm yet.";
-  const labels = RECORD_OPTIONS.filter((option) => selected.includes(option.key)).map(
-    (option) => option.label.replace(/^Has /, ""),
+function FilterCheck() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+      <path
+        d="M3.5 8.5 6.5 11.5 12.5 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
-  if (labels.length === 1) return `Farmers who have ${labels[0]}.`;
-  const last = labels[labels.length - 1];
-  return `Farmers who have ${labels.slice(0, -1).join(", ")} and ${last}.`;
+}
+
+function recordSummary(selected: RecordKey[]) {
+  if (selected.length === 0) return "All farmers";
+  if (selected.includes("farmer")) return "Farmers with no farm yet";
+  const details = RECORD_OPTIONS.filter((option) => selected.includes(option.key)).map(
+    (option) => option.detail,
+  );
+  if (details.length === 1) return `Farmers with ${details[0]}`;
+  const last = details[details.length - 1];
+  return `Farmers with ${details.slice(0, -1).join(", ")} and ${last}`;
 }
 
 export default function FarmersPage() {
@@ -253,18 +268,20 @@ export default function FarmersPage() {
         </div>
       ) : null}
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2.5" role="group" aria-label="Filter farmers">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter farmers">
           <button
             type="button"
             aria-pressed={record.length === 0}
+            aria-label="All farmers"
             onClick={() => {
               setRecord([]);
               setQuery((current) => ({ ...current, page: 1 }));
             }}
             className={recordChipClass(record.length === 0)}
           >
-            {record.length === 0 ? "✓ " : ""}All
+            {record.length === 0 ? <FilterCheck /> : null}
+            All
           </button>
           {RECORD_OPTIONS.map((option) => {
             const selected = record.includes(option.key);
@@ -273,10 +290,13 @@ export default function FarmersPage() {
                 key={option.key}
                 type="button"
                 aria-pressed={selected}
+                aria-label={
+                  option.key === "farmer" ? "Farmers with no farm yet" : `Has ${option.detail}`
+                }
                 onClick={() => toggleRecord(option.key)}
                 className={recordChipClass(selected)}
               >
-                {selected ? "✓ " : ""}
+                {selected ? <FilterCheck /> : null}
                 {option.label}
               </button>
             );

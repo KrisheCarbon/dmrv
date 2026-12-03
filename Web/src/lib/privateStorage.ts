@@ -1,5 +1,5 @@
 import { storageRefFromValue, storedObjectUrl } from "@krishecarbon/shared";
-import { readCognitoIdToken } from "@/lib/cognitoSession";
+import { ensureCognitoIdToken } from "@/lib/cognitoSession";
 import { getBackendUrl } from "@/lib/env";
 import { signStorageUrl } from "@/lib/signStorageUrl";
 
@@ -27,7 +27,7 @@ export function storagePathFromValue(
 }
 
 async function storageApi<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = readCognitoIdToken();
+  const token = await ensureCognitoIdToken();
   if (!token) {
     throw new Error("You must be signed in.");
   }

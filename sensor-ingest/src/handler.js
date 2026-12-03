@@ -16,6 +16,20 @@ create table if not exists sensor_payloads (
 create unique index if not exists sensor_payloads_idempotency_key_idx
   on sensor_payloads (idempotency_key)
   where idempotency_key is not null;
+
+create table if not exists hardware_test_sensors (
+  imei text primary key,
+  created_at timestamptz not null default now()
+);
+create table if not exists hardware_test_readings (
+  id uuid primary key default gen_random_uuid(),
+  imei text not null references hardware_test_sensors (imei),
+  device_id text,
+  received_at timestamptz not null default now(),
+  payload jsonb not null
+);
+create index if not exists hardware_test_readings_imei_received_idx
+  on hardware_test_readings (imei, received_at desc);
 `;
 
 let client = null;
@@ -51,6 +65,27 @@ function cleanId(value) {
   if (!text || text.length > MAX_ID_LENGTH) return null;
   if (/[^\x20-\x7E]/.test(text)) return null;
   return text;
+}
+
+function isImei(value) {
+  return /^\d{15}$/.test(String(value ?? ''));
+}
+
+function extractImeis(value, found = new Set()) {
+  if (value == null) return [...found];
+  if (typeof value === 'string' || typeof value === 'number') {
+    const matches = String(value).match(/\d{15}/g) || [];
+    for (const item of matches) found.add(item);
+    return [...found];
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) extractImeis(item, found);
+    return [...found];
+  }
+  if (typeof value === 'object') {
+    for (const item of Object.values(value)) extractImeis(item, found);
+  }
+  return [...found];
 }
 
 function deviceIdFromTopic(topic) {
@@ -127,6 +162,21 @@ async function storePayload(db, deviceId, idempotencyKey, payload) {
   return { row: existing.rows[0], duplicate: true };
 }
 
+async function recordTestReading(db, deviceId, payload, receivedAt) {
+  const imeis = extractImeis([deviceId, payload]);
+  for (const imei of imeis) {
+    await db.query(
+      `insert into hardware_test_sensors (imei) values ($1) on conflict (imei) do nothing`,
+      [imei],
+    );
+    await db.query(
+      `insert into hardware_test_readings (imei, device_id, received_at, payload)
+       values ($1, $2, coalesce($3::timestamptz, now()), $4::jsonb)`,
+      [imei, deviceId, receivedAt, JSON.stringify(payload)],
+    );
+  }
+}
+
 async function recent(db) {
   await ready(db);
   const result = await db.query(
@@ -143,6 +193,13 @@ async function storeReading(db, deviceId, idempotencyKey, payload) {
   try {
     const stored = await storePayload(connection, deviceId, idempotencyKey, payload);
     if (!stored.row) return response(500, { error: 'Could not store payload' });
+    if (!stored.duplicate) {
+      try {
+        await recordTestReading(connection, deviceId, payload, stored.row.received_at);
+      } catch (error) {
+        console.error('hardware test reading was not stored', error instanceof Error ? error.message : 'unknown');
+      }
+    }
     return response(200, {
       id: stored.row.id,
       received_at: stored.row.received_at,
@@ -199,17 +256,50 @@ async function listSensors(db) {
   );
   const latestByDevice = new Map(latest.rows.map((row) => [row.device_id, row.payload]));
   const now = Date.now();
-  return summary.rows.map((row) => {
-    const last = new Date(row.last_at).getTime();
-    return {
-      device_id: row.device_id,
-      reading_count: Number(row.reading_count),
-      first_at: row.first_at,
-      last_at: row.last_at,
-      live: Number.isFinite(last) && now - last <= LIVE_WITHIN_MS,
-      latest_payload: latestByDevice.get(row.device_id) ?? null,
-    };
-  });
+  const sensors = summary.rows.map((row) => sensorRow(row, latestByDevice.get(row.device_id) ?? null, now));
+  const seen = new Set(sensors.map((sensor) => sensor.device_id));
+  for (const sensor of await listWatchedImeis(db, now)) {
+    if (seen.has(sensor.device_id)) continue;
+    sensors.push(sensor);
+  }
+  return sensors;
+}
+
+function sensorRow(row, payload, now) {
+  const last = new Date(row.last_at).getTime();
+  return {
+    device_id: row.device_id,
+    reading_count: Number(row.reading_count),
+    first_at: row.first_at,
+    last_at: row.last_at,
+    live: Number.isFinite(last) && now - last <= LIVE_WITHIN_MS,
+    latest_payload: payload,
+  };
+}
+
+async function listWatchedImeis(db, now) {
+  try {
+    const summary = await db.query(
+      `select s.imei as device_id,
+              count(r.id)::int as reading_count,
+              min(r.received_at) as first_at,
+              max(r.received_at) as last_at
+       from hardware_test_sensors s
+       left join hardware_test_readings r on r.imei = s.imei
+       group by s.imei`,
+    );
+    const latest = await db.query(
+      `select distinct on (imei) imei as device_id, payload
+       from hardware_test_readings
+       order by imei, received_at desc`,
+    );
+    const latestByImei = new Map(latest.rows.map((row) => [row.device_id, row.payload]));
+    return summary.rows
+      .filter((row) => isImei(row.device_id))
+      .map((row) => sensorRow(row, latestByImei.get(row.device_id) ?? null, now));
+  } catch {
+    return [];
+  }
 }
 
 function cleanTime(value) {
@@ -234,8 +324,26 @@ function readingWindow(from, to) {
   return { where: filters.join(' and '), extra };
 }
 
+function imeiWindow(from, to) {
+  const filters = ['imei = $1'];
+  const extra = [];
+  if (from) {
+    extra.push(from);
+    filters.push(`received_at >= $${extra.length + 1}`);
+  }
+  if (to) {
+    extra.push(to);
+    filters.push(`received_at <= $${extra.length + 1}`);
+  }
+  return { where: filters.join(' and '), extra };
+}
+
 async function listReadings(db, deviceId, limit, offset, from, to) {
   await ready(db);
+  if (isImei(deviceId)) {
+    const watched = await listImeiReadings(db, deviceId, limit, offset, from, to);
+    if (watched.total > 0) return watched;
+  }
   const window = readingWindow(from, to);
   const total = await db.query(
     `select count(*)::int as n from sensor_payloads where ${window.where}`,
@@ -259,11 +367,87 @@ async function listReadings(db, deviceId, limit, offset, from, to) {
   };
 }
 
+async function listImeiReadings(db, imei, limit, offset, from, to) {
+  const window = imeiWindow(from, to);
+  const page = Math.min(Math.max(limit, 1), MAX_READING_ROWS);
+  const start = Math.max(offset, 0);
+  let total;
+  let readings;
+  try {
+    total = await db.query(
+      `select count(*)::int as n from hardware_test_readings where ${window.where}`,
+      [imei, ...window.extra],
+    );
+    readings = await db.query(
+      `select id, device_id, null::text as idempotency_key, received_at, payload
+       from hardware_test_readings
+       where ${window.where}
+       order by received_at asc, id asc
+       limit $${window.extra.length + 2} offset $${window.extra.length + 3}`,
+      [imei, ...window.extra, page, start],
+    );
+  } catch {
+    total = { rows: [{ n: 0 }] };
+    readings = { rows: [] };
+  }
+  if (Number(total.rows[0]?.n ?? 0) > 0) {
+    return { device_id: imei, total: Number(total.rows[0].n), offset: start, readings: readings.rows };
+  }
+  const stored = readingWindow(from, to);
+  const matched = `(device_id = $1 or device_id like '%' || $1 || '%' or payload->>'id' like '%' || $1 || '%')`;
+  const where = stored.where.replace('device_id = $1', matched);
+  const fallbackTotal = await db.query(
+    `select count(*)::int as n from sensor_payloads where ${where}`,
+    [imei, ...stored.extra],
+  );
+  const fallbackRows = await db.query(
+    `select id, device_id, idempotency_key, received_at, payload
+     from sensor_payloads
+     where ${where}
+     order by received_at asc, id asc
+     limit $${stored.extra.length + 2} offset $${stored.extra.length + 3}`,
+    [imei, ...stored.extra, page, start],
+  );
+  return {
+    device_id: imei,
+    total: Number(fallbackTotal.rows[0]?.n ?? 0),
+    offset: start,
+    readings: fallbackRows.rows,
+  };
+}
+
+async function backfillTestSensors(db) {
+  await ready(db);
+  await db.query(
+    `insert into hardware_test_sensors (imei)
+     select distinct substring(payload->>'id' from '([0-9]{15})')
+     from sensor_payloads
+     where payload->>'id' ~ '[0-9]{15}'
+     on conflict (imei) do nothing`,
+  );
+  const inserted = await db.query(
+    `insert into hardware_test_readings (imei, device_id, received_at, payload)
+     select substring(payload->>'id' from '([0-9]{15})'), device_id, received_at, payload
+     from sensor_payloads
+     where payload->>'id' ~ '[0-9]{15}'
+       and not exists (
+         select 1 from hardware_test_readings existing
+         where existing.imei = substring(sensor_payloads.payload->>'id' from '([0-9]{15})')
+           and existing.device_id is not distinct from sensor_payloads.device_id
+           and existing.received_at = sensor_payloads.received_at
+       )`,
+  );
+  return { copied: inserted.rowCount ?? 0 };
+}
+
 async function adminHandle(event, db) {
   const connection = typeof db === 'function' ? await db() : db;
   try {
     if (event.action === 'sensors') {
       return response(200, { sensors: await listSensors(connection), live_within_seconds: LIVE_WITHIN_MS / 1000 });
+    }
+    if (event.action === 'backfill-test-sensors') {
+      return response(200, await backfillTestSensors(connection));
     }
     if (event.action === 'readings') {
       const deviceId = cleanId(event.deviceId);
@@ -362,4 +546,6 @@ module.exports = {
   cleanId,
   deviceIdFromTopic,
   cleanTime,
+  extractImeis,
+  isImei,
 };

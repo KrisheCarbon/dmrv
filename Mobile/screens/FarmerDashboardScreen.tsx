@@ -9,7 +9,6 @@ import {
   Pressable,
   Modal,
   ActivityIndicator,
-  ScrollView,
 } from "react-native";
 import FarmerCard from "../components/FarmerCard";
 import SearchField from "../components/SearchField";
@@ -32,11 +31,22 @@ import {
 } from "../services/fieldActivity";
 
 const RECORD_FILTERS = [
-  { key: "farmer", label: "Farmers only" },
-  { key: "farms", label: "Has farms" },
-  { key: "samples", label: "Has soil samples" },
-  { key: "reports", label: "Has reports" },
+  { key: "farmer", label: "No farm", detail: "no farm yet" },
+  { key: "farms", label: "Farms", detail: "farms" },
+  { key: "samples", label: "Soil", detail: "soil samples" },
+  { key: "reports", label: "Reports", detail: "reports" },
 ];
+
+function recordHint(selected) {
+  if (!selected.length) return "All farmers";
+  if (selected.includes("farmer")) return "Farmers with no farm yet";
+  const details = RECORD_FILTERS.filter((option) => selected.includes(option.key)).map(
+    (option) => option.detail,
+  );
+  if (details.length === 1) return `Farmers with ${details[0]}`;
+  const last = details[details.length - 1];
+  return `Farmers with ${details.slice(0, -1).join(", ")} and ${last}`;
+}
 
 function matchesRecordFilter(checklist, farmerId, selected) {
   if (!selected.length) return true;
@@ -343,15 +353,12 @@ export default function FarmerDashboardScreen({ navigation, route }) {
         style={styles.search}
       />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.recordRow}
-      >
+      <View style={[styles.recordRow, recordFilter.length === 0 && styles.recordRowEnd]}>
         <Pressable
           style={[styles.recordChip, recordFilter.length === 0 && styles.recordChipOn]}
           onPress={() => setRecordFilter([])}
           accessibilityRole="button"
+          accessibilityLabel="All farmers"
           accessibilityState={{ selected: recordFilter.length === 0 }}
         >
           <Text style={[styles.recordChipText, recordFilter.length === 0 && styles.recordChipTextOn]}>
@@ -366,6 +373,9 @@ export default function FarmerDashboardScreen({ navigation, route }) {
               style={[styles.recordChip, selected && styles.recordChipOn]}
               onPress={() => toggleRecord(option.key)}
               accessibilityRole="button"
+              accessibilityLabel={
+                option.key === "farmer" ? "Farmers with no farm yet" : `Has ${option.detail}`
+              }
               accessibilityState={{ selected }}
             >
               <Text style={[styles.recordChipText, selected && styles.recordChipTextOn]}>
@@ -374,7 +384,10 @@ export default function FarmerDashboardScreen({ navigation, route }) {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
+      {recordFilter.length > 0 ? (
+        <Text style={styles.recordHint}>{recordHint(recordFilter)}</Text>
+      ) : null}
 
       <View style={styles.enteredBy}>
         <Pressable style={styles.enteredByMain} onPress={openEnteredByPicker}>
@@ -539,15 +552,28 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   recordRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
-    paddingBottom: spacing.sm,
+  },
+  recordRowEnd: {
+    marginBottom: spacing.sm,
+  },
+  recordHint: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    fontFamily: fonts.regular,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   recordChip: {
     minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.smoke,
     backgroundColor: colors.white,

@@ -13,6 +13,10 @@ export {
   isKrishecarbonEmail,
   parseLoginIdentifier,
   findLoginEmailForPhone,
+  AUTH_SESSION_MS,
+  AUTH_SESSION_SECONDS,
+  isAuthSessionCurrent,
+  authSessionRemainingSeconds,
 } from "./authLogin";
 export type { LoginIdentifier } from "./authLogin";
 export { createDatabaseClient } from "./databaseClient";

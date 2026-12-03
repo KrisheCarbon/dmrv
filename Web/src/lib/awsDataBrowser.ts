@@ -1,11 +1,11 @@
 "use client";
 
 import { getBackendUrl } from "@/lib/env";
-import { readCognitoIdToken } from "@/lib/cognitoSession";
+import { ensureCognitoIdToken } from "@/lib/cognitoSession";
 import { createAwsDataClient } from "@/lib/awsDataClient";
 
 async function browserAccessToken(): Promise<string | null> {
-  return readCognitoIdToken();
+  return ensureCognitoIdToken();
 }
 
 export async function fetchOwnProfile<T>(): Promise<T | null> {
