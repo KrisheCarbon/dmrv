@@ -34,7 +34,7 @@ export class DashboardController {
       this.count('users', 'role', 'climapreneur'),
       this.count('roi_intents', 'status', 'pending'),
       this.count('clusters'),
-      this.count('partner_organizations'),
+      this.countActive('partner_organizations'),
     ]);
 
     return {
@@ -53,6 +53,16 @@ export class DashboardController {
     let query = this.db.from(table).select('*', { count: 'exact', head: true });
     if (column && value) query = query.eq(column, value);
     const { count, error } = await query;
+    if (error) return 0;
+    return count ?? 0;
+  }
+
+  /** Matches the partners list, which hides soft-deleted organisations. */
+  private async countActive(table: string): Promise<number> {
+    const { count, error } = await this.db
+      .from(table)
+      .select('*', { count: 'exact', head: true })
+      .is('deleted_at', null);
     if (error) return 0;
     return count ?? 0;
   }
