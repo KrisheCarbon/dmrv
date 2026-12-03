@@ -5,6 +5,8 @@ export {
   EMAIL_OTP_LENGTH,
   INVALID_LOGIN_IDENTIFIER_ERROR,
   PHONE_LOGIN_NOT_FOUND_ERROR,
+  SIGN_IN_NOT_ALLOWED_ERROR,
+  canSignIn,
   toLocalIndianMobile,
   isIndianMobileLogin,
   phoneLoginEmail,

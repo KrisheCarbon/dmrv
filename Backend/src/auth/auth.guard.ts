@@ -23,6 +23,7 @@ import {
 type UserProfile = {
   id: string;
   role: string;
+  status?: string | null;
   auth_subject?: string | null;
 };
 
@@ -52,6 +53,7 @@ export class AuthGuard implements CanActivate {
     const identity = await this.identify(token);
     const profile = await this.profileFor(identity);
 
+    this.assertCanSignIn(profile);
     if (identity.provider === 'cognito') {
       await this.linkCognitoSubject(profile, identity.subject);
     }
@@ -87,12 +89,18 @@ export class AuthGuard implements CanActivate {
     const body = (await response.json().catch(() => null)) as {
       id?: string;
       role?: string;
+      status?: string;
     } | null;
-    if (!body?.id || !body?.role) {
-      throw new UnauthorizedException('User profile not found');
+    if (!body?.id || !body?.role || body.status !== 'active') {
+      throw new UnauthorizedException('This account cannot sign in.');
     }
 
-    return { id: body.id, role: body.role, auth_subject: cognito.subject };
+    return {
+      id: body.id,
+      role: body.role,
+      status: body.status,
+      auth_subject: cognito.subject,
+    };
   }
 
   private attach(
@@ -140,7 +148,7 @@ export class AuthGuard implements CanActivate {
   ): Promise<UserProfile | null> {
     const withSubject = await this.db
       .from('users')
-      .select('id, role, auth_subject')
+      .select('id, role, status, auth_subject')
       .eq(column, value)
       .maybeSingle();
 
@@ -152,7 +160,7 @@ export class AuthGuard implements CanActivate {
       if (column === 'auth_subject') return null;
       const plain = await this.db
         .from('users')
-        .select('id, role')
+        .select('id, role, status')
         .eq('id', value)
         .maybeSingle();
       if (plain.error || !plain.data?.role || !plain.data.id) return null;
@@ -164,6 +172,13 @@ export class AuthGuard implements CanActivate {
     }
 
     return null;
+  }
+
+  /** Unknown, disabled, and pending-signup accounts never receive an API session. */
+  private assertCanSignIn(profile: UserProfile): void {
+    if (profile.status !== 'active') {
+      throw new UnauthorizedException('This account cannot sign in.');
+    }
   }
 
   /** First Cognito sign-in stores the new sub. The profile id does not change. */

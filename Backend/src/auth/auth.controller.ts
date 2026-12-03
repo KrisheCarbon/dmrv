@@ -10,7 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { DatabaseClient } from '@krishecarbon/shared';
+import { canSignIn, type DatabaseClient } from '@krishecarbon/shared';
 import { AuthUser } from './auth-user.decorator';
 import { AuthLookupService } from './auth-lookup.service';
 import { AuthGuard } from './auth.guard';
@@ -34,6 +34,27 @@ export class AuthController {
   async loginEmail(@Body() body: { phone?: string }) {
     const email = await this.authLookup.emailForPhone(body.phone ?? '');
     return { email };
+  }
+
+  /**
+   * Public check used before a password or email-code sign-in.
+   * Allowed only when this email is a registered user with status active.
+   * Unknown, disabled, and pending signup all return allowed: false.
+   */
+  @Post('sign-in-allowed')
+  @HttpCode(200)
+  async signInAllowed(@Body() body: { email?: string }) {
+    const email = body.email?.trim().toLowerCase() ?? '';
+    if (!email) return { allowed: false };
+
+    const { data, error } = await this.db
+      .from('users')
+      .select('status')
+      .ilike('email', email)
+      .maybeSingle();
+
+    if (error || !data) return { allowed: false };
+    return { allowed: canSignIn(data.status) };
   }
 
   @Get('me')

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   OTP_EMAIL_REQUIRED_ERROR,
+  SIGN_IN_NOT_ALLOWED_ERROR,
   canAccessMobileApp,
   formatRoleLabel,
   isPhoneLoginEmail,
@@ -34,6 +35,9 @@ function AuthForm() {
   useEffect(() => {
     if (searchParams.get("reset") === "done") {
       setNotice("Your password has been updated. Sign in with your new password.");
+    }
+    if (searchParams.get("error") === "account_blocked") {
+      setError(SIGN_IN_NOT_ALLOWED_ERROR);
     }
     if (searchParams.get("error") === "unauthorized_role") {
       const role = searchParams.get("role") ?? "";

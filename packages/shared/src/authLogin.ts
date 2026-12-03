@@ -18,6 +18,15 @@ export const INVALID_LOGIN_IDENTIFIER_ERROR =
 export const PHONE_LOGIN_NOT_FOUND_ERROR =
   "No account found for that mobile number.";
 
+/** Shown for unknown, disabled, and pending-signup accounts. */
+export const SIGN_IN_NOT_ALLOWED_ERROR =
+  "This account cannot sign in. Contact your admin.";
+
+/** Only an active, registered account may receive a code or a session. */
+export function canSignIn(status: string | null | undefined): boolean {
+  return status === "active";
+}
+
 export type LoginIdentifier =
   | { kind: "email"; email: string }
   | { kind: "phone"; phone: string }
@@ -92,7 +101,7 @@ export function findLoginEmailForPhone(
 
   const matches = users.filter(
     (user) =>
-      user.status !== "disabled" &&
+      canSignIn(user.status) &&
       user.phone &&
       user.email &&
       toLocalIndianMobile(user.phone) === local,

@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { backendFetch } from "../services/backendApi";
 import { sendEmailOtp, signInWithPassword, signOut, verifyEmailOtp } from "../services/cognitoSession";
-import { assertActiveAccount, resolvePasswordLoginEmail } from "../services/auth";
+import { assertActiveAccount, assertCanSignIn, resolvePasswordLoginEmail } from "../services/auth";
 import {
   OTP_EMAIL_REQUIRED_ERROR,
   canAccessMobileApp,
@@ -84,6 +84,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       const loginEmail = await resolvePasswordLoginEmail(email);
+      await assertCanSignIn(loginEmail);
       const user = await signInWithPassword(loginEmail, password);
 
       if (await rejectWebOnlyAccount(user.id)) return;
@@ -116,6 +117,7 @@ export default function LoginScreen() {
         Alert.alert("No email inbox", OTP_EMAIL_REQUIRED_ERROR);
         return;
       }
+      await assertCanSignIn(loginEmail);
       const session = await sendEmailOtp(loginEmail);
       setEmail(loginEmail);
       setOtpSession(session);
@@ -142,7 +144,9 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      const user = await verifyEmailOtp(email.trim().toLowerCase(), otp, otpSession);
+      const loginEmail = email.trim().toLowerCase();
+      await assertCanSignIn(loginEmail);
+      const user = await verifyEmailOtp(loginEmail, otp, otpSession);
       if (await rejectWebOnlyAccount(user.id)) return;
       if (!(await assertActiveAccount(user.id))) {
         Alert.alert(

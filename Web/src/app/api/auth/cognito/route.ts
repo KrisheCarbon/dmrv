@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { SIGN_IN_NOT_ALLOWED_ERROR } from "@krishecarbon/shared";
 import { attachPortalSession } from "@/lib/cognitoCookies";
+import { accountCanSignIn, sessionIsActive } from "@/lib/signInGate";
 
 type CognitoError = { __type?: string; message?: string };
 type CognitoSuccess = {
@@ -44,6 +46,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Enter your email and password." }, { status: 400 });
   }
 
+  if (!(await accountCanSignIn(email))) {
+    return NextResponse.json({ message: SIGN_IN_NOT_ALLOWED_ERROR }, { status: 403 });
+  }
+
   const upstream = await fetch(`https://cognito-idp.${config.region}.amazonaws.com/`, {
     method: "POST",
     headers: {
@@ -70,6 +76,10 @@ export async function POST(request: Request) {
       { message: failureMessage((result as CognitoError) ?? {}) },
       { status: 401 },
     );
+  }
+
+  if (!(await sessionIsActive(idToken))) {
+    return NextResponse.json({ message: SIGN_IN_NOT_ALLOWED_ERROR }, { status: 403 });
   }
 
   const authentication =

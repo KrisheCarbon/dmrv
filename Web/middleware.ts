@@ -144,18 +144,18 @@ async function cognitoGate(req: NextRequest, session: PortalSession): Promise<Ne
     return redirect;
   }
 
-  if (profile.status === "pending_auth") {
-    const redirect = NextResponse.redirect(new URL("/signup", req.url));
-    if (session.refreshed) writeAuthCookies(redirect, session);
+  if (profile.status !== "active") {
+    const url = new URL("/auth", req.url);
+    url.searchParams.set("error", "account_blocked");
+    const redirect = NextResponse.redirect(url);
+    clearAuthCookies(redirect);
     return redirect;
   }
 
-  if (profile.status === "disabled" || !canAccessWebPortal(profile.role)) {
+  if (!canAccessWebPortal(profile.role)) {
     const url = new URL("/auth", req.url);
-    if (profile.status !== "disabled") {
-      url.searchParams.set("error", "unauthorized_role");
-      url.searchParams.set("role", profile.role);
-    }
+    url.searchParams.set("error", "unauthorized_role");
+    url.searchParams.set("role", profile.role);
     const redirect = NextResponse.redirect(url);
     clearAuthCookies(redirect);
     return redirect;

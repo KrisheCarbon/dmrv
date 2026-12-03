@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import {
   OTP_EMAIL_REQUIRED_ERROR,
+  SIGN_IN_NOT_ALLOWED_ERROR,
   isPhoneLoginEmail,
   parseLoginIdentifier,
 } from "@krishecarbon/shared";
 import { CognitoRequestError, sendEmailOtp, verifyEmailOtp } from "@/lib/cognitoApi";
 import { attachPortalSession } from "@/lib/cognitoCookies";
+import { accountCanSignIn, sessionIsActive } from "@/lib/signInGate";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
@@ -26,6 +28,10 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!(await accountCanSignIn(email))) {
+    return NextResponse.json({ message: SIGN_IN_NOT_ALLOWED_ERROR }, { status: 403 });
+  }
+
   try {
     if (!body?.code) {
       const session = await sendEmailOtp(email);
@@ -41,6 +47,9 @@ export async function POST(request: Request) {
     }
 
     const session = await verifyEmailOtp(email, body.code.trim(), challenge);
+    if (!(await sessionIsActive(session.idToken))) {
+      return NextResponse.json({ message: SIGN_IN_NOT_ALLOWED_ERROR }, { status: 403 });
+    }
     const response = NextResponse.json({ ok: true });
     attachPortalSession(response, session);
     return response;

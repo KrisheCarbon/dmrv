@@ -8,6 +8,7 @@ import {
 import { lookupLoginEmailByPhone } from "@/app/auth/actions";
 import { CognitoRequestError, confirmForgotPassword } from "@/lib/cognitoApi";
 import { sendPasswordResetEmail } from "@/lib/passwordReset";
+import { accountCanSignIn } from "@/lib/signInGate";
 
 async function resolveResetEmail(identifier: string): Promise<
   { email: string } | { error: string } | { missing: true }
@@ -37,6 +38,7 @@ export async function requestPasswordReset(
   const resolved = await resolveResetEmail(identifier);
   if ("error" in resolved) return { error: resolved.error };
   if ("missing" in resolved) return {};
+  if (!(await accountCanSignIn(resolved.email))) return {};
 
   const error = await sendPasswordResetEmail(resolved.email);
   if (error) {
@@ -67,6 +69,9 @@ export async function confirmPasswordReset(
   const resolved = await resolveResetEmail(identifier);
   if ("error" in resolved) return { error: resolved.error };
   if ("missing" in resolved) {
+    return { error: "That code doesn't match. Request a new one." };
+  }
+  if (!(await accountCanSignIn(resolved.email))) {
     return { error: "That code doesn't match. Request a new one." };
   }
 
