@@ -637,9 +637,6 @@ export class MixingEntriesService {
       generated_batch_code: row.batch_number,
     }));
     await this.assertBagsWithinProduced(scanned, runs);
-    if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
-      throw new BadRequestException('Enter the buyer name and contact for this delivery.');
-    }
     const labels = new Set(
       scanned.map((bag) => bag.production_batch_label).filter((label): label is string => Boolean(label)),
     );
@@ -651,8 +648,8 @@ export class MixingEntriesService {
     return {
       columns: {
         biochar_kg: deliveredKg,
-        buyer_name: payload.buyer_name.trim(),
-        buyer_contact: payload.buyer_contact.trim(),
+        buyer_name: payload.buyer_name?.trim() || null,
+        buyer_contact: payload.buyer_contact?.trim() || null,
         production_batch_id: productionBatchId,
         production_batch_code: [...labels][0] ?? null,
       },
@@ -667,8 +664,8 @@ export class MixingEntriesService {
     columns: {
       bag_code: string | null;
       biochar_kg: number;
-      buyer_name: string;
-      buyer_contact: string;
+      buyer_name: string | null;
+      buyer_contact: string | null;
       production_batch_id: string;
       production_batch_code: string | null;
     };
@@ -734,8 +731,8 @@ export class MixingEntriesService {
       columns: {
         bag_code: scanned.length ? null : bagCode,
         biochar_kg: Number(deliveredKg),
-        buyer_name: payload.buyer_name?.trim() ?? '',
-        buyer_contact: payload.buyer_contact?.trim() ?? '',
+        buyer_name: payload.buyer_name?.trim() || null,
+        buyer_contact: payload.buyer_contact?.trim() || null,
         production_batch_id: productionBatchId,
         production_batch_code:
           (production.data as { batch_code?: string } | null)?.batch_code ??

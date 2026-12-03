@@ -25,9 +25,18 @@ function mergeDraft<T>(initial: T, parsed: unknown): T {
   return parsed as T;
 }
 
+function json(value: unknown): string {
+  return JSON.stringify(value);
+}
+
 /**
  * Keeps a form's in-progress values on device so Back / leaving the screen
  * does not wipe what the user already entered.
+ *
+ * A draft is written only after the form differs from its starting value.
+ * Opening a blank form, or loading a record the operator has not changed,
+ * does not leave a draft. Call `adoptBaseline` after filling the form from
+ * a saved record so that load is the starting point, not an edit.
  */
 export function usePersistedForm<T>(
   name: string,
@@ -39,6 +48,7 @@ export function usePersistedForm<T>(
   hydrated: boolean;
   restoredFromDraft: boolean;
   clearDraft: () => Promise<void>;
+  adoptBaseline: (next: T) => void;
 } {
   const enabled = options?.enabled ?? true;
   const debounceMs = options?.debounceMs ?? 250;
@@ -53,6 +63,7 @@ export function usePersistedForm<T>(
   const valueRef = useRef(value);
   valueRef.current = value;
   const skipSaveRef = useRef(true);
+  const baselineRef = useRef("");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -72,17 +83,25 @@ export function usePersistedForm<T>(
       try {
         const raw = await AsyncStorage.getItem(key);
         if (cancelled) return;
+        const initialJson = json(initialRef.current);
+        baselineRef.current = initialJson;
         if (raw) {
           try {
-            const parsed = JSON.parse(raw);
-            setValue(mergeDraft(initialRef.current, parsed));
-            setRestoredFromDraft(true);
+            const merged = mergeDraft(initialRef.current, JSON.parse(raw));
+            if (json(merged) === initialJson) {
+              await AsyncStorage.removeItem(key);
+              setValue(initialRef.current);
+              setRestoredFromDraft(false);
+            } else {
+              setValue(merged);
+              setRestoredFromDraft(true);
+            }
           } catch {
-            setValue(mergeDraft(initialRef.current, {}));
+            setValue(initialRef.current);
             setRestoredFromDraft(false);
           }
         } else {
-          setValue(mergeDraft(initialRef.current, {}));
+          setValue(initialRef.current);
           setRestoredFromDraft(false);
         }
       } catch {
@@ -103,7 +122,20 @@ export function usePersistedForm<T>(
   const flush = useCallback(
     (next: T) => {
       if (!enabled) return;
-      AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
+      const serialized = json(next);
+      if (!baselineRef.current || serialized === baselineRef.current) {
+        AsyncStorage.removeItem(key).catch(() => {});
+        return;
+      }
+      AsyncStorage.setItem(key, serialized).catch(() => {});
+    },
+    [enabled, key],
+  );
+
+  const adoptBaseline = useCallback(
+    (next: T) => {
+      baselineRef.current = json(next);
+      if (enabled) AsyncStorage.removeItem(key).catch(() => {});
     },
     [enabled, key],
   );
@@ -125,9 +157,9 @@ export function usePersistedForm<T>(
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (skipSaveRef.current || !enabled) return;
-      AsyncStorage.setItem(key, JSON.stringify(valueRef.current)).catch(() => {});
+      flush(valueRef.current);
     };
-  }, [key, enabled]);
+  }, [key, enabled, flush]);
 
   const clearDraft = useCallback(async () => {
     skipSaveRef.current = true;
@@ -135,5 +167,5 @@ export function usePersistedForm<T>(
     await AsyncStorage.removeItem(key);
   }, [key]);
 
-  return { value, setValue, hydrated, restoredFromDraft, clearDraft };
+  return { value, setValue, hydrated, restoredFromDraft, clearDraft, adoptBaseline };
 }

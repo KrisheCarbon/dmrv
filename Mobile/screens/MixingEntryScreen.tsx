@@ -737,20 +737,6 @@ export default function MixingEntryScreen({ navigation, route }) {
               onPress={() => void handleScanDeliveryBag()}
             />
           ) : null}
-          <FormInput
-            label="Buyer or user *"
-            placeholder="Who received the biochar"
-            value={entry.buyerName ?? ""}
-            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
-            editable={isEditable}
-          />
-          <FormInput
-            label="Buyer contact *"
-            placeholder="Phone or other contact"
-            value={entry.buyerContact ?? ""}
-            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
-            editable={isEditable}
-          />
         </View>
         ) : null}
 

@@ -129,12 +129,6 @@ export function rainbowDeliveryProblems(input: {
   if (input.biocharKg == null || Number.isNaN(kg) || kg <= 0) {
     problems.push("Enter how many kilograms of biochar were delivered.");
   }
-  if (!input.buyerName?.trim()) {
-    problems.push("Enter the buyer or user who received the biochar.");
-  }
-  if (!input.buyerContact?.trim()) {
-    problems.push("Enter the buyer's phone or contact.");
-  }
   if (!input.address?.trim()) {
     problems.push("A delivery needs an address.");
   }

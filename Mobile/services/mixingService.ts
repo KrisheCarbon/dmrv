@@ -487,17 +487,6 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   if (!mobileMix && view.pyrolysisLinks.length === 0) {
     errors.push("The scanned bags are not linked to a kiln run.");
   }
-  if (
-    !mobileMix &&
-    !view.pyrolysisLinks.some((link) => link.protocol === "rainbow")
-  ) {
-    if (!view.buyerName?.trim()) {
-      errors.push("Enter the buyer or user who received the biochar.");
-    }
-    if (!view.buyerContact?.trim()) {
-      errors.push("Enter the buyer's phone or contact.");
-    }
-  }
   if (!view.biocharPhotoLocalUri) errors.push("Biochar photo is required.");
   if (!view.materialType) errors.push("Select mixing material.");
   if (view.materialToBiocharRatio == null || Number.isNaN(view.materialToBiocharRatio)) {

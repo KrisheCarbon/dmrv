@@ -141,6 +141,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
     hydrated,
     restoredFromDraft,
     clearDraft,
+    adoptBaseline,
   } = usePersistedForm(farmerId ? `edit-farmer:${farmerId}` : "new-farmer", EMPTY_FORM);
 
   function setField(key: string, value: string | number | boolean | null) {
@@ -212,8 +213,9 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
         setExistingCrops(crops);
         if (restoredFromDraft) return;
         const first = crops[0];
-        setForm((prev) => ({
-          ...prev,
+        setForm((prev) => {
+          const next = {
+            ...prev,
           farmer_name: farmer.farmer_name ?? "",
           father_spouse_name: farmer.father_spouse_name ?? "",
           agri_id: farmer.agri_id ?? "",
@@ -247,7 +249,10 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
           prior_biochar_acreage: farmer.prior_biochar_acreage
             ? String(farmer.prior_biochar_acreage)
             : "",
-        }));
+          };
+          adoptBaseline(next);
+          return next;
+        });
       } catch (err) {
         Alert.alert("Error", err instanceof Error ? err.message : String(err), [
           { text: "OK", onPress: () => navigation.goBack() },
@@ -259,7 +264,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
     return () => {
       cancelled = true;
     };
-  }, [farmerId, navigation, hydrated, restoredFromDraft, setForm]);
+  }, [farmerId, navigation, hydrated, restoredFromDraft, setForm, adoptBaseline]);
 
   async function captureGps() {
     try {

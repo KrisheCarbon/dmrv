@@ -83,15 +83,6 @@ const BASE_MODULES = [
     kilnUse: "mobile"
   },
   {
-    id: "transport",
-    title: "Transport",
-    desc: "Send packed hub bags out from the site",
-    active: true,
-    screen: "BagTransport",
-    roles: ["admin", "manager", "supervisor", "climapreneur"],
-    kilnUse: "hub"
-  },
-  {
     id: "mixing",
     title: "Mixing",
     desc: "Record mixing & application details",

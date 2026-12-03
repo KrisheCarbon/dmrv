@@ -130,6 +130,7 @@ export default function FieldFormScreen({ route, navigation }) {
     hydrated,
     restoredFromDraft,
     clearDraft,
+    adoptBaseline,
   } = usePersistedForm<FieldFormDraft>(
     fieldId ? `field-form:${fieldId}` : "field-form:new",
     {
@@ -243,28 +244,32 @@ export default function FieldFormScreen({ route, navigation }) {
   const loadExisting = useCallback(async () => {
     if (!fieldId || restoredFromDraft) return;
     const f = await getFieldById(fieldId);
-    setSelectedFarmerId(f.farmerId);
     const points = parseBoundaryGeojson(f.boundaryGeojson);
     const centroid = polygonCentroid(points);
-    setField({
-      ownershipType: f.ownershipType,
-      landReference: f.landReference || "",
-      leaseStart: f.leaseStart || "",
-      leaseEnd: f.leaseEnd || "",
-      latitude: centroid?.latitude ?? f.latitude,
-      longitude: centroid?.longitude ?? f.longitude,
-      calculatedArea: f.calculatedArea != null ? String(f.calculatedArea) : "",
-      waterSource: f.waterSource || "Rainfed",
-      photos: f.photos || [],
-      notes: f.notes || "",
-      cropName: f.cropName || (CROP_OPTIONS[0] as string),
-      season: normalizeFieldSeason(f.season),
-      sowingDate: f.sowingDate || "",
-      harvestDate: f.harvestDate || "",
-      cropPhotos: f.cropPhotos || [],
-    });
-    setBoundaryPoints(points);
-  }, [fieldId, restoredFromDraft]);
+    const next: FieldFormDraft = {
+      selectedFarmerId: f.farmerId,
+      boundaryPoints: points,
+      field: {
+        ownershipType: f.ownershipType,
+        landReference: f.landReference || "",
+        leaseStart: f.leaseStart || "",
+        leaseEnd: f.leaseEnd || "",
+        latitude: centroid?.latitude ?? f.latitude,
+        longitude: centroid?.longitude ?? f.longitude,
+        calculatedArea: f.calculatedArea != null ? String(f.calculatedArea) : "",
+        waterSource: f.waterSource || "Rainfed",
+        photos: f.photos || [],
+        notes: f.notes || "",
+        cropName: f.cropName || (CROP_OPTIONS[0] as string),
+        season: normalizeFieldSeason(f.season),
+        sowingDate: f.sowingDate || "",
+        harvestDate: f.harvestDate || "",
+        cropPhotos: f.cropPhotos || [],
+      },
+    };
+    adoptBaseline(next);
+    setDraft(next);
+  }, [fieldId, restoredFromDraft, adoptBaseline, setDraft]);
 
   useEffect(() => {
     if (!hydrated) return;

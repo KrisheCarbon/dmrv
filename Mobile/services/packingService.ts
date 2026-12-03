@@ -181,6 +181,25 @@ export async function updatePackedBagLocal(id: string, patch: PackedBagUpdate) {
   await db.runAsync(sql, args);
 }
 
+/** True once the operator has entered something. Opening the form alone does not count. */
+export function packedBagHasContent(bag: PackedBiocharBag): boolean {
+  return Boolean(
+    bag.qrCode?.trim() ||
+      bag.weightKg != null ||
+      bag.productionBatchLabel?.trim() ||
+      bag.pyrolysisBatchLocalId ||
+      bag.pyrolysisBatchServerId ||
+      bag.kontikkiCode?.trim() ||
+      bag.batchNumber?.trim() ||
+      bag.qrPhotoLocalUri ||
+      bag.qrPhotoUrl ||
+      bag.packPhotoLocalUri ||
+      bag.packPhotoUrl ||
+      bag.weighPhotoLocalUri ||
+      bag.weighPhotoUrl,
+  );
+}
+
 export function packedBagReady(bag: PackedBiocharBag): boolean {
   return isPackedBagComplete({
     qr_code: bag.qrCode,

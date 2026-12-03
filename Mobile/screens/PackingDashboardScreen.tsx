@@ -12,7 +12,12 @@ import { ScreenShell } from "../components/ScreenHeader";
 import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
-import { listPackedBags, packedBagReady } from "../services/packingService";
+import {
+  deletePackedDraft,
+  listPackedBags,
+  packedBagHasContent,
+  packedBagReady,
+} from "../services/packingService";
 import { directoryKilnUses } from "../services/phoneDirectory";
 import { processSyncQueue, retryFailedPackedBagSyncs } from "../services/syncService";
 import type { PackedBiocharBag } from "../database/types";
@@ -30,7 +35,25 @@ export default function PackingDashboardScreen({ navigation }) {
     setCanEnter((profile?.role ?? "") !== "supervisor");
     const uses = await directoryKilnUses().catch(() => null);
     setMobileOnly(Boolean(uses?.mobile && !uses.hub));
-    setBags(uses?.mobile && !uses.hub ? [] : await listPackedBags(user.id));
+    if (uses?.mobile && !uses.hub) {
+      setBags([]);
+      return;
+    }
+    const rows = await listPackedBags(user.id);
+    const kept: PackedBiocharBag[] = [];
+    for (const bag of rows) {
+      if (
+        bag.status === "draft" &&
+        !bag.serverId &&
+        bag.uploadStatus === "local" &&
+        !packedBagHasContent(bag)
+      ) {
+        await deletePackedDraft(bag.id).catch(() => {});
+        continue;
+      }
+      kept.push(bag);
+    }
+    setBags(kept);
   }, []);
 
   React.useEffect(() => {

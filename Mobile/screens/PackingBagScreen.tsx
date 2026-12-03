@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import { normalizeBagQrCode, type FieldPhotoMetadata } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
@@ -16,6 +16,7 @@ import {
   deletePackedDraft,
   getPackedBag,
   listPackableRuns,
+  packedBagHasContent,
   packedBagReady,
   parseBagMetadata,
   submitPackedBag,
@@ -26,6 +27,7 @@ import { readQrCodeFromPhoto } from "../utils/readQrCode";
 
 export default function PackingBagScreen({ navigation, route }) {
   const bagId = route.params?.bagId as string;
+  const leavingRef = useRef(false);
   const [bag, setBag] = useState<PackedBiocharBag | null>(null);
   const [runs, setRuns] = useState<PackableRun[]>([]);
   const [weightText, setWeightText] = useState("");
@@ -43,6 +45,32 @@ export default function PackingBagScreen({ navigation, route }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (leavingRef.current) return;
+      event.preventDefault();
+      leavingRef.current = true;
+      void (async () => {
+        try {
+          const current = await getPackedBag(bagId);
+          if (
+            current &&
+            current.status === "draft" &&
+            !current.serverId &&
+            current.uploadStatus === "local" &&
+            !packedBagHasContent(current)
+          ) {
+            await deletePackedDraft(bagId);
+          }
+        } catch (err) {
+          console.warn("[packing] leave save failed:", err);
+        }
+        navigation.dispatch(event.data.action);
+      })();
+    });
+    return unsubscribe;
+  }, [navigation, bagId]);
 
   const locked = bag?.status === "submitted";
 

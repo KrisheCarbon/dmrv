@@ -90,6 +90,7 @@ export default function SoilTestFormScreen({ route, navigation }) {
     hydrated,
     restoredFromDraft,
     clearDraft,
+    adoptBaseline,
   } = usePersistedForm("soil-test", emptySoilForm(paramFarmerId));
   const farmerId = form.selectedFarmerId;
   const role = profile?.role || "";
@@ -154,14 +155,29 @@ export default function SoilTestFormScreen({ route, navigation }) {
     const usable = list.filter(
       (field) => field.status === "active" && hasMappedBoundary(field.boundaryGeojson),
     );
-    setForm((p) => {
-      const kept = p.fieldIds.filter((id) => usable.some((field) => field.id === id));
-      return {
-        ...p,
-        fieldIds: kept.length === 0 && usable.length === 1 ? [usable[0].id] : kept,
+    setForm((current) => {
+      const kept = current.fieldIds.filter((id) => usable.some((field) => field.id === id));
+      const onlyPlot = kept.length === 0 && usable.length === 1;
+      const next = {
+        ...current,
+        fieldIds: onlyPlot ? [usable[0].id] : kept,
       };
+      const entered =
+        Boolean(
+          current.samplePhotoUri ||
+            current.infoSheetPhotoUri ||
+            current.lastCrop.trim() ||
+            current.nextCrop.trim() ||
+            current.sampleLat != null ||
+            current.infoSheetLat != null ||
+            current.sampleSites.some(
+              (site) => site.photo_uri || site.photo_url || site.latitude != null,
+            ),
+        ) || current.fieldIds.length > 0;
+      if (!entered) adoptBaseline(next);
+      return next;
     });
-  }, [farmerId, setForm]);
+  }, [farmerId, setForm, adoptBaseline]);
 
   useEffect(() => {
     if (!hydrated) return;
