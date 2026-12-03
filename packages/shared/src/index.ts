@@ -606,9 +606,14 @@ export {
   PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
   PYROLYSIS_TEMPERATURE_CREDIT_BLOCK,
   dippedAfterCreditCrossing,
+  quenchStartMs,
   temperatureCreditFlag,
 } from "./pyrolysisTemperature";
-export type { TemperatureCreditReading, TemperatureCreditFlag } from "./pyrolysisTemperature";
+export type {
+  TemperatureCreditReading,
+  TemperatureCreditFlag,
+  TemperatureDipOptions,
+} from "./pyrolysisTemperature";
 export {
   CAPTURE_PLACE_DECIMALS,
   DHASH_HEIGHT,

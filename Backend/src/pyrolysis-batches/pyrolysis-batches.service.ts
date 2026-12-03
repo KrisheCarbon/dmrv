@@ -18,6 +18,7 @@ import {
   isPyrolysisBatchStatusPhotoKey,
   isPyrolysisBatchStatusSectionKey,
   dippedAfterCreditCrossing,
+  quenchStartMs,
   temperatureCreditFlag,
   type TemperatureCreditFlag,
   type MixingEntryReviewStatus,
@@ -199,6 +200,8 @@ const BATCH_LIST_SELECT = `
   pyrolysis_saved_at,
   yield_saved_at,
   sample_saved_at,
+  stage_quenching_captured_at,
+  stage_quenching_photo_metadata,
   moisture_reading_1,
   moisture_reading_2,
   moisture_reading_3,
@@ -533,6 +536,10 @@ export class PyrolysisBatchesService {
         production_saved_at,
         yield_saved_at,
         sample_saved_at,
+        quench_start_photo_metadata,
+        quench_end_photo_metadata,
+        quench_video_metadata,
+        quench_photos,
         rainbow_pyrolysis_sessions!inner (
           id,
           status,
@@ -1104,6 +1111,25 @@ export class PyrolysisBatchesService {
     return typeof value === 'string' ? value : null;
   }
 
+  /** First quench photo or video. Temperature after this is cool-down. */
+  private quenchStartsAtMs(row: Record<string, unknown>): number | null {
+    const instants: Array<string | null> = [
+      this.capturedAt(row.quench_start_photo_metadata),
+      this.capturedAt(row.quench_end_photo_metadata),
+      this.capturedAt(row.quench_video_metadata),
+      this.capturedAt(row.stage_quenching_photo_metadata),
+      typeof row.stage_quenching_captured_at === 'string' ? row.stage_quenching_captured_at : null,
+    ];
+    if (Array.isArray(row.quench_photos)) {
+      for (const item of row.quench_photos) {
+        if (item && typeof item === 'object') {
+          instants.push(this.capturedAt((item as Record<string, unknown>).photo_metadata));
+        }
+      }
+    }
+    return quenchStartMs(instants);
+  }
+
   /** Temperature credit flag for one kiln-run row. Used by credit assessment. */
   async temperatureCreditForRow(row: Record<string, unknown>): Promise<TemperatureCreditFlag> {
     const kontikkiId = String(row.kontikki_id ?? '');
@@ -1191,9 +1217,10 @@ export class PyrolysisBatchesService {
       candidates.set(item.id as string, item);
     }
 
+    const quenchStartsAtMs = this.quenchStartsAtMs(row);
     const logs: PyrolysisSensorLog[] = [];
     for (const candidate of candidates.values()) {
-      const log = await this.sensorLogIfOverlaps(candidate, window, marginMs);
+      const log = await this.sensorLogIfOverlaps(candidate, window, marginMs, quenchStartsAtMs);
       if (log) logs.push(log);
     }
 
@@ -1221,6 +1248,7 @@ export class PyrolysisBatchesService {
     candidate: Record<string, unknown>,
     window: { startMs: number; endMs: number },
     marginMs: number,
+    quenchStartsAtMs: number | null,
   ): Promise<PyrolysisSensorLog | null> {
     const readings = await this.kilnReadingsForBatch(candidate.id as string);
     const sensorTimes = readings
@@ -1271,8 +1299,12 @@ export class PyrolysisBatchesService {
       };
     });
 
+    const timesMs = mapped.map((reading) => Date.parse(reading.recorded_at));
     const traces = (["top_c", "middle_c", "bottom_c", "temperature"] as const).map((key) =>
-      dippedAfterCreditCrossing(mapped.map((reading) => reading[key])),
+      dippedAfterCreditCrossing(
+        mapped.map((reading) => reading[key]),
+        { timesMs, quenchStartsAtMs },
+      ),
     );
     const crossed = traces.filter((trace) => trace.crossed);
     const dips = crossed.filter((trace) => trace.dipped);

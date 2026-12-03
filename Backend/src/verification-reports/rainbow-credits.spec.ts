@@ -146,6 +146,37 @@ describe('dippedAfterCreditCrossing', () => {
     expect(dip.dipped).toBe(true);
     expect(dip.lowest_c).toBe(348);
   });
+
+  it('leaves out the cool-down when the kiln does not come back above 350°C', () => {
+    const cooldown = dippedAfterCreditCrossing([80, 360, 410, 390, 200, 40]);
+    expect(cooldown.crossed).toBe(true);
+    expect(cooldown.dipped).toBe(false);
+    expect(cooldown.lowest_c).toBe(360);
+  });
+
+  it('flags a dip during pyrolysis and ignores the cool-down after it', () => {
+    const dip = dippedAfterCreditCrossing([80, 360, 410, 348, 390, 200, 40]);
+    expect(dip.dipped).toBe(true);
+    expect(dip.lowest_c).toBe(348);
+  });
+
+  it('stops at the first quench time so a tick back up during quenching is not a recovery', () => {
+    const quenchAt = Date.parse('2026-06-01T12:00:00.000Z');
+    const minute = 60 * 1000;
+    const duringQuench = dippedAfterCreditCrossing([360, 410, 340, 390], {
+      timesMs: [quenchAt - 4 * minute, quenchAt - 3 * minute, quenchAt - minute, quenchAt + minute],
+      quenchStartsAtMs: quenchAt,
+    });
+    expect(duringQuench.dipped).toBe(false);
+    expect(duringQuench.lowest_c).toBe(360);
+
+    const beforeQuench = dippedAfterCreditCrossing([360, 340, 390, 200], {
+      timesMs: [quenchAt - 5 * minute, quenchAt - 4 * minute, quenchAt - 2 * minute, quenchAt + minute],
+      quenchStartsAtMs: quenchAt,
+    });
+    expect(beforeQuench.dipped).toBe(true);
+    expect(beforeQuench.lowest_c).toBe(340);
+  });
 });
 
 describe('temperatureCreditFlag', () => {

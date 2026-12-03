@@ -13,7 +13,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { dippedAfterCreditCrossing, PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
+import {
+  dippedAfterCreditCrossing,
+  PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
+  quenchStartMs,
+} from "@krishecarbon/shared";
 import { getKontikki } from "../../network/kontikkis/actions";
 import { getProductionHardwareReadings, type SensorCoverage } from "../sensor-data/liveActions";
 import { analyseTemperatureTrace, type SensorAnalysis } from "./sensorAnalysis";
@@ -273,8 +277,15 @@ export default function ProductionHardwareChart({
   }
 
   const canChart = Boolean(hardwareId && sensorWindow && !error && model.points.length > 0 && model.series.length > 0);
+  const quenchStartsAtMs = quenchStartMs(
+    marks.filter((mark) => mark.role === "quench").map((mark) => mark.at),
+  );
+  const timesMs = model.points.map((point) => point.x);
   const traces = model.series.map((series) =>
-    dippedAfterCreditCrossing(model.points.map((point) => point[series.key])),
+    dippedAfterCreditCrossing(
+      model.points.map((point) => point[series.key]),
+      { timesMs, quenchStartsAtMs },
+    ),
   );
   const dips = traces.filter((trace) => trace.dipped);
   const dipValues = dips
@@ -301,8 +312,8 @@ export default function ProductionHardwareChart({
           </p>
           {lowestDip != null ? (
             <p className="mt-2 text-sm font-medium text-status-warning">
-              After reaching {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C, the temperature dipped below it.
-              Lowest dip: {lowestDip.toFixed(1)}°C.
+              During pyrolysis, after reaching {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C, the temperature dipped below it and came back.
+              Lowest dip: {lowestDip.toFixed(1)}°C. The cool-down is not counted.
             </p>
           ) : null}
           {incomplete ? (

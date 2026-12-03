@@ -15,34 +15,83 @@ export interface TemperatureCreditFlag {
   message: string | null;
 }
 
+export interface TemperatureDipOptions {
+  /** Epoch milliseconds for each value, in the same order as `values`. */
+  timesMs?: Array<number | null | undefined>;
+  /**
+   * First quench photo or quench video. Readings at or after this instant
+   * are cool-down, including a probe that ticks back up while water is applied.
+   */
+  quenchStartsAtMs?: number | null;
+}
+
+/** Earliest quench photo or quench video. That instant is the start of cool-down. */
+export function quenchStartMs(
+  instants: Array<string | number | null | undefined>,
+): number | null {
+  let earliest: number | null = null;
+  for (const value of instants) {
+    const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+    if (!Number.isFinite(ms)) continue;
+    earliest = earliest == null ? ms : Math.min(earliest, ms);
+  }
+  return earliest;
+}
+
 /**
- * Heat-up under 350°C is not a dip. Once a probe reaches 350°C, a later
- * reading under 350°C is.
+ * Heat-up under 350°C is not a dip. A later fall under 350°C counts only when
+ * the probe comes back to 350°C or above before quenching. The last fall that
+ * stays under 350°C is the cool-down and is left out.
  */
 export function dippedAfterCreditCrossing(
   values: Array<number | null | undefined>,
+  options?: TemperatureDipOptions,
 ): { crossed: boolean; dipped: boolean; lowest_c: number | null } {
-  let crossed = false;
-  let lowestAfter: number | null = null;
-  let dip: number | null = null;
-  for (const value of values) {
+  const quenchAt = options?.quenchStartsAtMs;
+  const hasQuench = quenchAt != null && Number.isFinite(quenchAt);
+  const times = options?.timesMs;
+  const series: Array<{ value: number; at: number | null }> = [];
+
+  for (let index = 0; index < values.length; index += 1) {
+    const at = times?.[index];
+    const atMs = at != null && Number.isFinite(at) ? at : null;
+    if (hasQuench && (atMs == null || atMs >= quenchAt)) continue;
+    const value = values[index];
     if (value == null || !Number.isFinite(value) || value < -40 || value > 1300) continue;
+    series.push({ value, at: atMs });
+  }
+
+  if (hasQuench) {
+    series.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
+  }
+
+  let crossed = false;
+  let lowestDuring = null as number | null;
+  let dip = null as number | null;
+  let pending = null as number | null;
+
+  for (const sample of series) {
+    const value = sample.value;
     if (!crossed) {
       if (value >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
         crossed = true;
-        lowestAfter = value;
+        lowestDuring = value;
       }
       continue;
     }
-    lowestAfter = lowestAfter == null ? value : Math.min(lowestAfter, value);
-    if (value < PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
-      dip = dip == null ? value : Math.min(dip, value);
+    if (value >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
+      if (pending != null) dip = dip == null ? pending : Math.min(dip, pending);
+      pending = null;
+      lowestDuring = lowestDuring == null ? value : Math.min(lowestDuring, value);
+      continue;
     }
+    pending = pending == null ? value : Math.min(pending, value);
   }
-  return { crossed, dipped: dip != null, lowest_c: dip ?? lowestAfter };
+
+  return { crossed, dipped: dip != null, lowest_c: dip ?? lowestDuring };
 }
 
-/** A run is flagged when a probe fell back under 350°C after reaching it. */
+/** A run is flagged when a probe fell back under 350°C during pyrolysis and then recovered. */
 export function temperatureCreditFlag(
   logs: TemperatureCreditReading[],
 ): TemperatureCreditFlag {
