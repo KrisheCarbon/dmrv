@@ -437,6 +437,65 @@ export async function setMixingPyrolysisLinks(
   });
 }
 
+export type MobileRunsForFarmer = {
+  runs: SelectablePyrolysisBatch[];
+  unsyncedCount: number;
+  mixedRegistries: boolean;
+};
+
+/** Finished mobile kiln runs for this farmer that are not already on another mix. */
+export async function listUnmixedMobileRunsForFarmer(
+  farmId: string,
+  currentEntryId: string,
+): Promise<MobileRunsForFarmer> {
+  const db = await getDb();
+  const uses = await directoryKilnUses();
+  const claimed = await db.getAllAsync<{ pyrolysis_batch_server_id: string }>(
+    `SELECT pyrolysis_batch_server_id FROM mixing_pyrolysis_links WHERE mixing_entry_id != ?`,
+    [currentEntryId],
+  );
+  const claimedIds = new Set(claimed.map((row) => row.pyrolysis_batch_server_id));
+  const rows = await db.getAllAsync<{
+    server_id: string | null;
+    id: string;
+    kontikki_id: string;
+    kontikki_code: string;
+    batch_number: string | null;
+    zone_name: string | null;
+    protocol: "csi" | "rainbow";
+  }>(
+    `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, zone_name, 'csi' AS protocol
+     FROM pyrolysis_batches
+     WHERE submission_status = 'submitted' AND source_farm_id = ?
+     UNION ALL
+     SELECT server_id, id, kontikki_id, kontikki_code, batch_number, zone_name, 'rainbow' AS protocol
+     FROM rainbow_pyrolysis_batches
+     WHERE submission_status = 'submitted' AND source_farm_id = ?`,
+    [farmId, farmId],
+  );
+  const mobileRows = rows.filter((row) => uses.useByKontikki.get(row.kontikki_id) === "mobile");
+  const unsyncedCount = mobileRows.filter((row) => !row.server_id).length;
+  const runs = mobileRows.flatMap((row) => {
+    if (!row.server_id || claimedIds.has(row.server_id)) return [];
+    const batch: SelectablePyrolysisBatch = {
+      id: row.server_id,
+      batch_number: row.batch_number,
+      kontikki_id: row.kontikki_id,
+      kontikki_code: row.kontikki_code,
+      zone_name: row.zone_name,
+      protocol: row.protocol,
+      source: "local",
+      localBatchId: row.id,
+    };
+    return [batch];
+  });
+  const protocols = new Set(runs.map((run) => run.protocol));
+  if (protocols.size > 1) {
+    return { runs: [], unsyncedCount, mixedRegistries: true };
+  }
+  return { runs, unsyncedCount, mixedRegistries: false };
+}
+
 export async function listMobileKilnRunFarmers(): Promise<
   Array<{ id: string; farmer_name: string }>
 > {
@@ -481,6 +540,9 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
     errors.push("Capture mixing location (GPS or map).");
   }
   const mobileMix = view.kilnUse === "mobile";
+  if (mobileMix && view.pyrolysisLinks.length === 0) {
+    errors.push("This farmer has no finished kiln run left to mix.");
+  }
   if (!mobileMix && view.bagScans.length === 0) {
     errors.push("Scan the QR on each packed biochar bag.");
   }
@@ -682,6 +744,9 @@ export async function syncMixingEntry(entry: MixingEntry) {
   }
 
   const mobileMix = view.kilnUse === "mobile";
+  if (mobileMix && view.pyrolysisLinks.length === 0) {
+    throw new Error("Choose a farmer with a finished kiln run that has not been mixed.");
+  }
   if (!mobileMix && view.pyrolysisLinks.length === 0) {
     throw new Error("At least one pyrolysis batch must be linked before sync.");
   }
@@ -722,7 +787,7 @@ export async function syncMixingEntry(entry: MixingEntry) {
     buyer_contact: mobileMix ? null : view.buyerContact,
     kiln_use: mobileMix ? "mobile" : null,
     pyrolysis_batch_ids: mobileMix
-      ? []
+      ? [...new Set(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId))]
       : view.bagScans.some((scan) => scan.pyrolysisBatchServerId)
         ? [
             ...new Set(
@@ -746,6 +811,7 @@ export async function syncMixingEntry(entry: MixingEntry) {
       server_id = ?, status = ?, sync_status = ?, sync_error = NULL,
       review_status = ?, reviewer_notes = ?,
       biochar_photo_url = ?, substrate_photo_url = ?, mixing_photo_url = ?,
+      biochar_kg = ?,
       updated_at = ?
      WHERE id = ?`,
     [
@@ -757,6 +823,7 @@ export async function syncMixingEntry(entry: MixingEntry) {
       uploadedPhotos.biochar_photo_url ?? fresh.biocharPhotoUrl,
       uploadedPhotos.substrate_photo_url ?? fresh.substratePhotoUrl,
       uploadedPhotos.mixing_photo_url ?? fresh.mixingPhotoUrl,
+      created.biochar_kg ?? fresh.biocharKg,
       Date.now(),
       entry.id,
     ],

@@ -173,7 +173,10 @@ export interface CreateMixingEntryPayload {
   biochar_kg?: number | null;
   buyer_name?: string | null;
   buyer_contact?: string | null;
-  /** Mobile mixes have no batch QR. The photos are the record. */
+  /**
+   * Mobile mixes claim every finished, not-yet-mixed kiln run for the farmer.
+   * Those run ids are pyrolysis_batch_ids. The photos are the mix record.
+   */
   kiln_use?: 'hub' | 'mobile' | null;
   pyrolysis_batch_ids: string[];
 }

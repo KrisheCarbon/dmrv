@@ -39,6 +39,7 @@ import {
   fetchAvailablePyrolysisBatches,
   getApplicationEntry,
   listHubMixesForApplication,
+  listMobileMixesForApplication,
   loadApplicationFarmers,
   refreshApplicationReviewStatuses,
   removeApplicationBagLink,
@@ -73,6 +74,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const [entry, setEntry] = useState<ApplicationEntryView | null>(null);
   const [farmers, setFarmers] = useState<ApplicationFarmerOption[]>([]);
   const [hubMixes, setHubMixes] = useState<HubMixForApplication[]>([]);
+  const [mobileMixes, setMobileMixes] = useState<HubMixForApplication[]>([]);
   const [producedBatches, setProducedBatches] = useState<SelectablePyrolysisBatch[]>([]);
   const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
   const [useByKontikki, setUseByKontikki] = useState<Map<string, "hub" | "mobile">>(
@@ -109,17 +111,20 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         : kilnUses?.hub && kilnUses.mobile
           ? pathChoice
           : null;
+  const mixesForPath = applyPath === "mobile" ? mobileMixes : hubMixes;
   const farmerOptions = useMemo(() => {
-    const mixedFarmerIds = new Set(hubMixes.map((mix) => mix.farmId));
+    const mixedFarmerIds = new Set(mixesForPath.map((mix) => mix.farmId));
     const source =
-      applyPath === "hub" ? farmers.filter((farmer) => mixedFarmerIds.has(farmer.id)) : farmers;
+      applyPath === "hub" || applyPath === "mobile"
+        ? farmers.filter((farmer) => mixedFarmerIds.has(farmer.id))
+        : farmers;
     return source.map((farmer) => ({
       value: farmer.id,
       label: farmer.farmer_name,
       hint: [farmer.village, farmer.cluster_name].filter(Boolean).join(" · "),
     }));
-  }, [applyPath, farmers, hubMixes]);
-  const mixesForFarmer = hubMixes.filter((mix) => mix.farmId === entry?.farmId);
+  }, [applyPath, farmers, mixesForPath]);
+  const mixesForFarmer = mixesForPath.filter((mix) => mix.farmId === entry?.farmId);
   const mediaPreviewUri = useMemo(() => {
     if (!entry?.mediaLocalUri && !entry?.mediaUrl) return null;
     if (entry.mediaType === "photo") {
@@ -164,17 +169,19 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const [loadedFarmers, batches, uses, mixes] = await Promise.all([
+        const [loadedFarmers, batches, uses, mixes, mobileReady] = await Promise.all([
           loadApplicationFarmers(),
           fetchAvailablePyrolysisBatches(),
           directoryKilnUses(),
           listHubMixesForApplication(entryId),
+          listMobileMixesForApplication(entryId),
         ]);
 
         if (cancelled) return;
 
         setFarmers(loadedFarmers);
         setHubMixes(mixes);
+        setMobileMixes(mobileReady);
         setProducedBatches(batches);
         setKilnUses({ hub: uses.hub, mobile: uses.mobile });
         setUseByKontikki(uses.useByKontikki);
@@ -267,7 +274,9 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   function handleFarmerChange(farmerId: string) {
     const farmer = farmers.find((item) => item.id === farmerId);
-    const mixes = hubMixes.filter((mix) => mix.farmId === farmerId);
+    const mixes = (applyPath === "mobile" ? mobileMixes : hubMixes).filter(
+      (mix) => mix.farmId === farmerId,
+    );
     queueAutoSave({
       farmId: farmerId || null,
       farmName: farmer?.farmer_name ?? null,
@@ -277,7 +286,8 @@ export default function ApplicationEntryScreen({ navigation, route }) {
       mediaType: null,
       mediaLocalUri: null,
       mediaMetadata: null,
-      mixingEntryId: applyPath === "hub" && mixes.length === 1 ? mixes[0].id : null,
+      mixingEntryId:
+        (applyPath === "hub" || applyPath === "mobile") && mixes.length === 1 ? mixes[0].id : null,
     });
   }
 
@@ -788,7 +798,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             searchable
             searchPlaceholder="Search farmer or village"
           />
-          {applyPath === "hub" && mixesForFarmer.length > 1 ? (
+          {(applyPath === "hub" || applyPath === "mobile") && mixesForFarmer.length > 1 ? (
             <FormPicker
               label="Mixed biochar *"
               value={entry.mixingEntryId ?? ""}
@@ -797,7 +807,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
                 label: mix.farmName || "Mixed biochar",
                 hint: [
                   mix.biocharKg != null ? `${mix.biocharKg} kg` : null,
-                  `${mix.bagCount} bags`,
+                  applyPath === "mobile" ? `${mix.runCount} kiln runs` : `${mix.bagCount} bags`,
                 ]
                   .filter(Boolean)
                   .join(" · "),
@@ -806,11 +816,14 @@ export default function ApplicationEntryScreen({ navigation, route }) {
               enabled={isEditable}
             />
           ) : null}
-          {applyPath === "hub" && mixesForFarmer.length === 1 ? (
+          {(applyPath === "hub" || applyPath === "mobile") && mixesForFarmer.length === 1 ? (
             <Text style={styles.metaLine}>
               Mixed biochar
               {mixesForFarmer[0].biocharKg != null ? `, ${mixesForFarmer[0].biocharKg} kg` : ""}
-              {`, ${mixesForFarmer[0].bagCount} bags`}.
+              {applyPath === "mobile"
+                ? `, ${mixesForFarmer[0].runCount} kiln runs`
+                : `, ${mixesForFarmer[0].bagCount} bags`}
+              .
             </Text>
           ) : null}
           <FormPicker
@@ -826,7 +839,9 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             {farmerOptions.length === 0
               ? applyPath === "hub"
                 ? "No mixed biochar is ready to apply. Mix packed bags for a farmer first."
-                : "No onboarded farm with a mapped boundary is on this phone. Draw the farm plot, then connect once so it can be selected."
+                : applyPath === "mobile"
+                  ? "No mobile mix is ready to apply. Mix this farmer's kiln runs first."
+                  : "No onboarded farm with a mapped boundary is on this phone. Draw the farm plot, then connect once so it can be selected."
               : selectedField
                 ? `This farm is ${formatApplicationAcres(selectedField.area_acres)}.`
                 : "Select the farmer, then the farm plot."}

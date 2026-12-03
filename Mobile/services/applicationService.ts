@@ -498,8 +498,12 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   if (view.applicationBoundary.length < 3) {
     errors.push("Draw where the biochar was applied on the farm.");
   }
-  if (view.kilnUse === "hub" && !view.mixingEntryId) {
-    errors.push("Choose a farmer who already has mixed biochar.");
+  if ((view.kilnUse === "hub" || view.kilnUse === "mobile") && !view.mixingEntryId) {
+    errors.push(
+      view.kilnUse === "mobile"
+        ? "Choose a farmer whose kiln runs have been mixed."
+        : "Choose a farmer who already has mixed biochar.",
+    );
   }
   if (
     view.kilnUse !== "mobile" &&
@@ -655,9 +659,13 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
 
   let mixingServerId: string | null = null;
   let mixingRegistry: "csi" | "rainbow" | null = null;
-  if (view.kilnUse === "hub") {
+  if (view.kilnUse === "hub" || view.kilnUse === "mobile") {
     if (!view.mixingEntryId) {
-      throw new Error("Choose a farmer who already has mixed biochar.");
+      throw new Error(
+        view.kilnUse === "mobile"
+          ? "Choose a farmer whose kiln runs have been mixed."
+          : "Choose a farmer who already has mixed biochar.",
+      );
     }
     const mix = await db.getFirstAsync<{
       server_id: string | null;
@@ -761,6 +769,7 @@ export type HubMixForApplication = {
   biocharKg: number | null;
   startedAt: string;
   bagCount: number;
+  runCount: number;
 };
 
 /** Submitted hub mixes that still have packed bags and have not been applied. */
@@ -808,6 +817,51 @@ export async function listHubMixesForApplication(
         biocharKg: row.biochar_kg,
         startedAt: row.started_at,
         bagCount,
+        runCount: 0,
+      },
+    ];
+  });
+}
+
+/** Submitted mobile mixes that claim kiln runs and have not been applied. */
+export async function listMobileMixesForApplication(
+  currentApplicationId: string,
+): Promise<HubMixForApplication[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    id: string;
+    server_id: string | null;
+    farm_id: string;
+    farm_name: string | null;
+    biochar_kg: number | null;
+    started_at: string;
+    run_count: number;
+  }>(
+    `SELECT e.id, e.server_id, e.farm_id, e.farm_name, e.biochar_kg, e.started_at,
+            (SELECT COUNT(*) FROM mixing_pyrolysis_links l WHERE l.mixing_entry_id = e.id) AS run_count
+     FROM mixing_entries e
+     WHERE e.farm_id IS NOT NULL
+       AND e.status IN ('submitted', 'synced')
+       AND e.kiln_use = 'mobile'`,
+  );
+  const used = await db.getAllAsync<{ mixing_entry_id: string | null }>(
+    `SELECT mixing_entry_id FROM application_entries
+     WHERE mixing_entry_id IS NOT NULL AND id != ?`,
+    [currentApplicationId],
+  );
+  const usedIds = new Set(used.map((row) => row.mixing_entry_id).filter(Boolean));
+  return rows.flatMap((row) => {
+    if (usedIds.has(row.id) || row.run_count < 1) return [];
+    return [
+      {
+        id: row.id,
+        serverId: row.server_id,
+        farmId: row.farm_id,
+        farmName: row.farm_name,
+        biocharKg: row.biochar_kg,
+        startedAt: row.started_at,
+        bagCount: 0,
+        runCount: row.run_count,
       },
     ];
   });

@@ -627,7 +627,7 @@ export class ApplicationEntriesService {
   private async loadMixForApplication(payload: CreateApplicationEntryPayload): Promise<{
     id: string;
     registry: 'csi' | 'rainbow';
-    deliveredKg: number;
+    deliveredKg: number | null;
     productionBatchId: string | null;
     productionBatchCode: string | null;
     links: Array<{ pyrolysis_batch_id: string; kontikki_code: string | null; batch_number: string | null }>;
@@ -658,7 +658,14 @@ export class ApplicationEntriesService {
       .select('weight_kg, production_batch_id, production_batch_label, pyrolysis_batch_id, kontikki_code, batch_number')
       .eq('mixing_entry_id', id);
     if (bagError) throw new BadRequestException(bagError.message);
-    if (!bags?.length) {
+    const linkTable = registry === 'csi' ? 'csi_mixing_pyrolysis_links' : 'rainbow_mixing_pyrolysis_links';
+    const { data: runLinks, error: runError } = await this.db
+      .from(linkTable)
+      .select('pyrolysis_batch_id, kontikki_code, batch_number, mobile_claim')
+      .eq('mixing_entry_id', id)
+      .eq('mobile_claim', true);
+    if (runError) throw new BadRequestException(runError.message);
+    if (!bags?.length && !(runLinks ?? []).length) {
       throw new BadRequestException('This mix has no packed biochar bags.');
     }
     const { data: used, error: usedError } = await this.db
@@ -671,11 +678,17 @@ export class ApplicationEntriesService {
     if ((used ?? []).length > 0) {
       throw new BadRequestException('This mixed biochar has already been applied.');
     }
-    const deliveredKg = data.biochar_kg == null
-      ? bags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0)
-      : Number(data.biochar_kg);
+    const packedBags = bags ?? [];
+    const deliveredKg = packedBags.length
+      ? data.biochar_kg == null
+        ? packedBags.reduce((sum, bag) => sum + Number(bag.weight_kg), 0)
+        : Number(data.biochar_kg)
+      : data.biochar_kg == null
+        ? null
+        : Number(data.biochar_kg);
     const links = new Map<string, { pyrolysis_batch_id: string; kontikki_code: string | null; batch_number: string | null }>();
-    for (const bag of bags) {
+    const linkSource = packedBags.length ? packedBags : (runLinks ?? []);
+    for (const bag of linkSource) {
       const batchId = bag.pyrolysis_batch_id as string | null;
       if (!batchId || links.has(batchId)) continue;
       links.set(batchId, {
@@ -691,7 +704,7 @@ export class ApplicationEntriesService {
       productionBatchId: (data.production_batch_id as string | null) ?? null,
       productionBatchCode:
         (data.production_batch_code as string | null) ??
-        (bags.find((bag) => bag.production_batch_label)?.production_batch_label as string | undefined) ??
+        (packedBags.find((bag) => bag.production_batch_label)?.production_batch_label as string | undefined) ??
         null,
       links: [...links.values()],
     };

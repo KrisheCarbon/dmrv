@@ -101,7 +101,8 @@ function entrySelect(tables: MixTables, portal: boolean): string {
     substrate_photo_metadata,
     mixing_photo_url,
     mixing_photo_metadata,
-    ${tables.registry === 'rainbow' ? `bag_code, biochar_kg, buyer_name, buyer_contact, production_batch_id, production_batch_code,` : ''}
+    biochar_kg,
+    ${tables.registry === 'rainbow' ? `bag_code, buyer_name, buyer_contact, production_batch_id, production_batch_code,` : ''}
     status,
     created_at,
     updated_at,
@@ -270,30 +271,32 @@ export class MixingEntriesService {
     this.validateCreatePayload(payload);
 
     const batchIdsIn = payload.pyrolysis_batch_ids ?? [];
-    const mobileMix = payload.kiln_use === 'mobile' && batchIdsIn.length === 0;
+    const mobileMix = payload.kiln_use === 'mobile';
     if (mobileMix) {
+      if (!batchIdsIn.length) {
+        throw new BadRequestException(
+          'Choose a farmer with a finished kiln run that has not been mixed.',
+        );
+      }
       if (!payload.biochar_photo_url || !payload.substrate_photo_url || !payload.mixing_photo_url) {
         throw new BadRequestException('Photograph the biochar, the material, and the mix.');
       }
     }
 
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
-    const split = mobileMix
-      ? { csiIds: [] as string[], rainbowIds: [] as string[] }
-      : await this.assertPyrolysisBatchesAllowed(batchIdsIn, allowedKontikkiIds);
+    const split = await this.assertPyrolysisBatchesAllowed(batchIdsIn, allowedKontikkiIds);
     if (split.csiIds.length > 0 && split.rainbowIds.length > 0) {
       throw new BadRequestException(
         'CSI and Rainbow batches are stored separately. Mix them in two entries.',
       );
     }
 
-    const tables = mobileMix
-      ? await this.tableForMobileMix(user)
-      : split.rainbowIds.length > 0
-        ? RAINBOW_MIX
-        : CSI_MIX;
+    const tables = split.rainbowIds.length > 0 ? RAINBOW_MIX : CSI_MIX;
     const batchIds = tables.registry === 'rainbow' ? split.rainbowIds : split.csiIds;
-    if (tables.registry === 'rainbow' && !mobileMix) {
+    if (mobileMix) {
+      await this.assertMobileKilnRuns(tables, payload.farm_id, batchIds);
+    }
+    if (tables.registry === 'rainbow') {
       if (!isRainbowMixVolumeAllowed(payload.material_to_biochar_ratio)) {
         throw new BadRequestException(
           'Rainbow soil mixes must be under half biochar by volume. Use 2:1 or 3:1 material to biochar.',
@@ -315,8 +318,14 @@ export class MixingEntriesService {
       tables.registry === 'rainbow'
         ? await this.fetchRainbowLinkMeta(batchIds)
         : await this.fetchLinkMeta(batchIds);
+    const mobileMassKg =
+      mobileMix && tables.registry === 'rainbow' ? await this.rainbowVolumeMassKg(batchIds) : null;
     const delivery = mobileMix
-      ? { columns: {} as Record<string, unknown>, bags: [] as RainbowDeliveryBag[], bagTable: null as string | null }
+      ? {
+          columns: { biochar_kg: mobileMassKg } as Record<string, unknown>,
+          bags: [] as RainbowDeliveryBag[],
+          bagTable: null as string | null,
+        }
       : tables.registry === 'rainbow'
         ? {
             ...(await this.rainbowDeliveryColumns(payload, batchIds)),
@@ -372,6 +381,19 @@ export class MixingEntriesService {
           ),
         ]
       : batchIds;
+    if (!mobileMix && linkedBatchIds.length > 0) {
+      const { data: claimed, error: claimedError } = await this.db
+        .from(tables.links)
+        .select('pyrolysis_batch_id')
+        .in('pyrolysis_batch_id', linkedBatchIds)
+        .eq('mobile_claim', true);
+      if (claimedError || (claimed ?? []).length > 0) {
+        await this.db.from(tables.entries).delete().eq('id', entry.id);
+        throw new BadRequestException(
+          claimedError?.message ?? 'One or more of these kiln runs were already mixed on the farm.',
+        );
+      }
+    }
     const linkRows = linkedBatchIds.map((batchId) => {
       const meta = linkMeta.get(batchId);
       return {
@@ -380,12 +402,16 @@ export class MixingEntriesService {
         kontikki_code: meta?.kontikki_code ?? null,
         batch_number: meta?.batch_number ?? null,
         zone_name: meta?.zone_name ?? null,
+        mobile_claim: mobileMix,
       };
     });
     if (linkRows.length > 0) {
       const { error: linkError } = await this.db.from(tables.links).insert(linkRows);
       if (linkError) {
         await this.db.from(tables.entries).delete().eq('id', entry.id);
+        if (linkError.code === '23505') {
+          throw new BadRequestException('One or more of these kiln runs have already been mixed.');
+        }
         throw new BadRequestException(linkError.message);
       }
     }
@@ -510,20 +536,120 @@ export class MixingEntriesService {
       throw new BadRequestException('Valid material_type is required.');
     }
 
-    if (!payload.pyrolysis_batch_ids?.length && payload.kiln_use !== 'mobile') {
+    if (!payload.pyrolysis_batch_ids?.length) {
       throw new BadRequestException('At least one pyrolysis batch must be linked.');
     }
   }
 
-  /** A mobile mix has no kiln-run QR, so the table follows the mobile kilns on the zone. */
-  private async tableForMobileMix(user: AuthenticatedUser) {
-    const overview = await this.mobileNetworkService.getOverview(user);
-    const mobileKilns = overview.kontikkis.filter((kiln) => kiln.use_model === 'mobile');
-    const registries = new Set(
-      mobileKilns.map((kiln) => kiln.zone?.registry).filter((registry) => registry),
+  /** Mobile mixes take the whole kiln run, and only runs for the chosen farmer. */
+  private async assertMobileKilnRuns(
+    tables: MixTables,
+    farmId: string | null | undefined,
+    batchIds: string[],
+  ) {
+    if (!farmId) {
+      throw new BadRequestException('Choose the farmer these kiln runs belong to.');
+    }
+    const session =
+      tables.registry === 'rainbow'
+        ? 'rainbow_pyrolysis_sessions!inner (status)'
+        : 'csi_pyrolysis_sessions!inner (status)';
+    const { data, error } = await this.db
+      .from(tables.batches)
+      .select(`id, source_farm_id, kontikki_id, ${session}`)
+      .in('id', batchIds);
+    if (error) throw new BadRequestException(error.message);
+    if ((data ?? []).length !== batchIds.length) {
+      throw new BadRequestException('One or more kiln runs were not found.');
+    }
+
+    const kilnIds = [...new Set((data ?? []).map((row) => String(row.kontikki_id)))];
+    const { data: kilns, error: kilnError } = await this.db
+      .from('kontikkis')
+      .select('id, use_model')
+      .in('id', kilnIds);
+    if (kilnError) throw new BadRequestException(kilnError.message);
+    const useById = new Map((kilns ?? []).map((kiln) => [String(kiln.id), kiln.use_model]));
+
+    for (const row of data ?? []) {
+      if (String(row.source_farm_id ?? '') !== farmId) {
+        throw new BadRequestException('Every kiln run in this mix must be for the selected farmer.');
+      }
+      if (useById.get(String(row.kontikki_id)) !== 'mobile') {
+        throw new BadRequestException('This mix can only include mobile kiln runs.');
+      }
+    }
+
+    const { data: used, error: usedError } = await this.db
+      .from(tables.links)
+      .select('pyrolysis_batch_id')
+      .in('pyrolysis_batch_id', batchIds);
+    if (usedError) throw new BadRequestException(usedError.message);
+    if ((used ?? []).length > 0) {
+      throw new BadRequestException('One or more of these kiln runs have already been mixed.');
+    }
+  }
+
+  /**
+   * Volume method: kiln capacity × volume % × feedstock bulk density.
+   * Null when any claimed run is missing one of those, so a partial sum
+   * is not stored as the amount applied.
+   */
+  private async rainbowVolumeMassKg(batchIds: string[]): Promise<number | null> {
+    const { data, error } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id, volume_percent, feedstock_id, kontikki_id')
+      .in('id', batchIds);
+    if (error) throw new BadRequestException(error.message);
+    const runs = data ?? [];
+    if (runs.length !== batchIds.length) return null;
+
+    const kilnIds = [...new Set(runs.map((run) => String(run.kontikki_id)))];
+    const feedstockIds = [
+      ...new Set(runs.map((run) => run.feedstock_id as string | null).filter((id): id is string => Boolean(id))),
+    ];
+    const { data: kilns, error: kilnError } = await this.db
+      .from('kontikkis')
+      .select('id, capacity')
+      .in('id', kilnIds);
+    if (kilnError) throw new BadRequestException(kilnError.message);
+    const capacityByKiln = new Map(
+      (kilns ?? []).map((kiln) => [String(kiln.id), kiln.capacity as number | null]),
     );
-    if (registries.size === 1 && registries.has('rainbow')) return RAINBOW_MIX;
-    return CSI_MIX;
+
+    const densityByFeedstock = new Map<string, number>();
+    if (feedstockIds.length > 0) {
+      const { data: feeds, error: feedError } = await this.db
+        .from('feedstocks')
+        .select('id, biochar_bulk_density_kg_m3')
+        .in('id', feedstockIds);
+      if (feedError) throw new BadRequestException(feedError.message);
+      for (const feed of feeds ?? []) {
+        if (feed.biochar_bulk_density_kg_m3 != null) {
+          densityByFeedstock.set(String(feed.id), Number(feed.biochar_bulk_density_kg_m3));
+        }
+      }
+    }
+
+    let sum = 0;
+    for (const run of runs) {
+      const volumePercent = run.volume_percent != null ? Number(run.volume_percent) : null;
+      const capacity = capacityByKiln.get(String(run.kontikki_id));
+      const capacityLiters = capacity != null && Number.isFinite(Number(capacity)) ? Number(capacity) : null;
+      const density = run.feedstock_id ? densityByFeedstock.get(String(run.feedstock_id)) : null;
+      if (
+        volumePercent == null ||
+        !Number.isFinite(volumePercent) ||
+        capacityLiters == null ||
+        density == null ||
+        !Number.isFinite(density)
+      ) {
+        return null;
+      }
+      const volumeLiters = (capacityLiters * volumePercent) / 100;
+      sum += volumeLiters * (density / 1000);
+    }
+    return Math.round(sum * 1000) / 1000;
   }
 
   private async getAllowedKontikkiIds(user: AuthenticatedUser): Promise<Set<string>> {
