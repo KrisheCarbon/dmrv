@@ -9,11 +9,6 @@ import { buildSearchIndex } from "@/lib/searchIndex";
 export type FeedstockSavePayload = {
   biomass_type: string;
   zone_id: string;
-  biochar_bulk_density_kg_m3: number;
-  density_run_1_kg_m3?: number | null;
-  density_run_2_kg_m3?: number | null;
-  density_run_3_kg_m3?: number | null;
-  density_video_url?: string | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus;
@@ -105,7 +100,6 @@ export function feedstockSearchIndex(feedstock: FeedstockDetail): string {
     feedstock.zone_id,
     feedstock.lab_status,
     formatLabStatus(feedstock.lab_status),
-    feedstock.biochar_bulk_density_kg_m3,
     feedstock.carbon_content_percent,
     feedstock.hc_ratio,
     feedstock.biomass_preparation_instruction,

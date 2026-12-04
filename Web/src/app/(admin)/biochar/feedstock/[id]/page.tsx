@@ -191,27 +191,6 @@ export default function FeedstockDetailsPage() {
               "—"
             )}
           </DetailRow>
-          <DetailRow label="Density run 1">
-            {data.density_run_1_kg_m3 == null ? "—" : `${data.density_run_1_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Density run 2">
-            {data.density_run_2_kg_m3 == null ? "—" : `${data.density_run_2_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Density run 3">
-            {data.density_run_3_kg_m3 == null ? "—" : `${data.density_run_3_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Average dry bulk density">
-            {data.biochar_bulk_density_kg_m3} kg/m³
-          </DetailRow>
-          <DetailRow label="Measurement video">
-            {data.density_video_url ? (
-              <a href={data.density_video_url} className="text-brand-dark hover:underline">
-                Google Drive
-              </a>
-            ) : (
-              "—"
-            )}
-          </DetailRow>
           {showCsi ? (
             <>
               <DetailRow label="Carbon content">

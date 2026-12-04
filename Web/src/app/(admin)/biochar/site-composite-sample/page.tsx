@@ -70,7 +70,7 @@ export default function SiteCompositeSamplePage() {
     <div className="space-y-6">
       <PageHeader
         title="Site composite sample"
-        description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, calculated from the feedstock bulk density, or 6 months after production started."
+        description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, using each kiln's dry bulk density, or 6 months after production started."
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view site composite samples.</p>

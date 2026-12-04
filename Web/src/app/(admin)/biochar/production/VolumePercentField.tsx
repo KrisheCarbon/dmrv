@@ -88,11 +88,12 @@ export default function VolumePercentField({
         {formatAmount(batch.estimated_biochar_mass_kg, "kg")}
       </p>
       <p className="text-xs text-neutral-500">
-        Kiln capacity {formatAmount(batch.kontikki_capacity_liters, "L")}. Average dry bulk
-        density {formatAmount(batch.biochar_bulk_density_kg_m3, "kg/m³")}, from the three readings
-        entered on the feedstock. Mass is the recorded volume times that average.
+        Kiln capacity {formatAmount(batch.kontikki_capacity_liters, "L")}. Dry bulk
+        density {formatAmount(batch.biochar_bulk_density_kg_m3, "kg/m³")}, the mean of this
+        kiln&apos;s three runs minus one standard deviation. Mass is the recorded volume times
+        that density.
         {missingCapacity ? " This kontikki has no capacity, so the volume stays blank." : ""}
-        {missingDensity ? " This feedstock has no bulk density, so the mass stays blank." : ""}
+        {missingDensity ? " This kontikki has no bulk density yet, so the mass stays blank." : ""}
       </p>
       {error ? <p className="text-xs text-red-700">{error}</p> : null}
     </div>

@@ -24,11 +24,7 @@ export interface FeedstockRecord {
   id: string;
   biomass_type: string;
   zone_id: string;
-  biochar_bulk_density_kg_m3: number;
-  density_run_1_kg_m3?: number | null;
-  density_run_2_kg_m3?: number | null;
-  density_run_3_kg_m3?: number | null;
-  density_video_url?: string | null;
+  biochar_bulk_density_kg_m3?: number | null;
   carbon_content_percent: number;
   hc_ratio: number;
   lab_status: FeedstockLabStatus;
@@ -61,11 +57,6 @@ export interface FeedstockRecord {
 export interface CreateFeedstockPayload {
   biomass_type: string;
   zone_id: string;
-  biochar_bulk_density_kg_m3: number;
-  density_run_1_kg_m3?: number | null;
-  density_run_2_kg_m3?: number | null;
-  density_run_3_kg_m3?: number | null;
-  density_video_url?: string | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus;
@@ -85,7 +76,6 @@ const FEEDSTOCK_LIST_SELECT = `
   id,
   biomass_type,
   zone_id,
-  biochar_bulk_density_kg_m3,
   carbon_content_percent,
   hc_ratio,
   lab_status,
@@ -171,13 +161,12 @@ export class FeedstocksService {
   ): Promise<FeedstockRecord> {
     this.assertCanManage(user);
     const registry = await this.registryFor(payload.zone_id);
-    const prepared = this.withDensityReadings(payload, registry);
-    this.validatePayload(prepared, false, registry);
+    this.validatePayload(payload, false, registry);
 
     const { data, error } = await this.db
       .from('feedstocks')
       .insert({
-        ...prepared,
+        ...this.withoutDensity(payload),
         created_by: user.id,
         updated_at: new Date().toISOString(),
       })
@@ -188,9 +177,7 @@ export class FeedstocksService {
       throw new BadRequestException(error.message);
     }
 
-    const created = await this.findById(user, data.id);
-    await this.copyDensityToOpenBatches(created);
-    return created;
+    return this.findById(user, data.id);
   }
 
   async update(
@@ -203,15 +190,7 @@ export class FeedstocksService {
 
     if (Object.keys(payload).length > 0) {
       const registry = await this.registryFor(existing.zone_id);
-      const prepared = this.withDensityReadings({ ...existing, ...payload }, registry);
-      const next = {
-        ...payload,
-        biochar_bulk_density_kg_m3: prepared.biochar_bulk_density_kg_m3,
-        density_run_1_kg_m3: prepared.density_run_1_kg_m3,
-        density_run_2_kg_m3: prepared.density_run_2_kg_m3,
-        density_run_3_kg_m3: prepared.density_run_3_kg_m3,
-        density_video_url: prepared.density_video_url,
-      };
+      const next = this.withoutDensity(payload);
       this.validatePayload(next, true, registry);
       if (registry !== 'rainbow') this.assertLabReportPresent(existing, next);
       const { error } = await this.db
@@ -228,9 +207,7 @@ export class FeedstocksService {
       }
     }
 
-    const saved = await this.findById(user, id);
-    await this.copyDensityToOpenBatches(saved);
-    return saved;
+    return this.findById(user, id);
   }
 
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
@@ -251,83 +228,16 @@ export class FeedstocksService {
     }
   }
 
-  private withDensityReadings<T extends CreateFeedstockPayload | UpdateFeedstockPayload>(
+  private withoutDensity<T extends CreateFeedstockPayload | UpdateFeedstockPayload>(
     payload: T,
-    registry: string | null,
   ): T {
-    const runs = [
-      payload.density_run_1_kg_m3,
-      payload.density_run_2_kg_m3,
-      payload.density_run_3_kg_m3,
-    ];
-    if (runs.every((value) => value == null)) return payload;
-    if (runs.some((value) => value == null || value < 100 || value > 700)) {
-      throw new BadRequestException(
-        'Enter three dry bulk density readings, each between 100 and 700 kg/m³.',
-      );
-    }
-    const average =
-      Math.round((((runs[0] as number) + (runs[1] as number) + (runs[2] as number)) / 3) * 100) /
-      100;
-    return {
-      ...payload,
-      biochar_bulk_density_kg_m3: average,
-      density_video_url: this.driveLink(payload.density_video_url, registry === 'rainbow'),
-    };
-  }
-
-  private driveLink(value: string | null | undefined, required: boolean): string | null {
-    const trimmed = value?.trim() ?? '';
-    if (!trimmed) {
-      if (required) {
-        throw new BadRequestException(
-          'Paste the Google Drive link to the density measurement video.',
-        );
-      }
-      return null;
-    }
-    let url: URL;
-    try {
-      url = new URL(trimmed);
-    } catch {
-      throw new BadRequestException('The measurement video link must be a Google Drive link.');
-    }
-    const host = url.hostname.replace(/^www\./, '');
-    if (url.protocol !== 'https:' || (host !== 'drive.google.com' && host !== 'docs.google.com')) {
-      throw new BadRequestException('The measurement video link must be a Google Drive link.');
-    }
-    return url.toString();
-  }
-
-  private async copyDensityToOpenBatches(feedstock: FeedstockRecord): Promise<void> {
-    if (
-      feedstock.density_run_1_kg_m3 == null ||
-      feedstock.density_run_2_kg_m3 == null ||
-      feedstock.density_run_3_kg_m3 == null
-    ) {
-      return;
-    }
-    const { data, error } = await this.db
-      .from('rainbow_production_batches')
-      .select('id, feedstock_name')
-      .is('ended_on', null);
-    if (error) throw new BadRequestException(error.message);
-    const name = feedstock.biomass_type.trim().toLowerCase();
-    const ids = (data ?? [])
-      .filter((row) => String(row.feedstock_name ?? '').trim().toLowerCase() === name)
-      .map((row) => String(row.id));
-    if (!ids.length) return;
-    const { error: updateError } = await this.db
-      .from('rainbow_production_batches')
-      .update({
-        density_run_1_kg_m3: feedstock.density_run_1_kg_m3,
-        density_run_2_kg_m3: feedstock.density_run_2_kg_m3,
-        density_run_3_kg_m3: feedstock.density_run_3_kg_m3,
-        density_average_kg_m3: feedstock.biochar_bulk_density_kg_m3,
-        density_video_url: feedstock.density_video_url ?? null,
-      })
-      .in('id', ids);
-    if (updateError) throw new BadRequestException(updateError.message);
+    const next = { ...payload } as T & Record<string, unknown>;
+    delete next.biochar_bulk_density_kg_m3;
+    delete next.density_run_1_kg_m3;
+    delete next.density_run_2_kg_m3;
+    delete next.density_run_3_kg_m3;
+    delete next.density_video_url;
+    return next;
   }
 
   private async registryFor(zoneId?: string | null): Promise<string | null> {
@@ -357,16 +267,6 @@ export class FeedstocksService {
       if (!payload.zone_id) {
         throw new BadRequestException('Zone is required.');
       }
-    }
-
-    if (
-      payload.biochar_bulk_density_kg_m3 !== undefined &&
-      (payload.biochar_bulk_density_kg_m3 < 100 ||
-        payload.biochar_bulk_density_kg_m3 > 700)
-    ) {
-      throw new BadRequestException(
-        'Biochar bulk density must be between 100 and 700 kg/m³.',
-      );
     }
 
     if (

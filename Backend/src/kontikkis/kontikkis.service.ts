@@ -9,6 +9,7 @@ import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessNetwork,
   canViewNetwork,
+  conservativeDryBulkDensity,
   isDmrvViewer,
   isKilnUse,
   nextKilnUseHistory,
@@ -48,6 +49,12 @@ export interface KontikkiRecord {
   bottom_diameter_cm: number | null;
   depth_cm: number | null;
   capacity: number | null;
+  density_run_1_kg_m3?: number | null;
+  density_run_2_kg_m3?: number | null;
+  density_run_3_kg_m3?: number | null;
+  density_video_url?: string | null;
+  density_measured_on?: string | null;
+  biochar_bulk_density_kg_m3?: number | null;
   top_photo_url: string | null;
   side_photo_url: string | null;
   top_photo_urls?: string[] | null;
@@ -75,6 +82,11 @@ export interface CreateKontikkiPayload {
   bottom_diameter_cm: number;
   depth_cm: number;
   capacity: number;
+  density_run_1_kg_m3?: number | null;
+  density_run_2_kg_m3?: number | null;
+  density_run_3_kg_m3?: number | null;
+  density_video_url?: string | null;
+  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
@@ -93,6 +105,11 @@ export interface UpdateKontikkiPayload {
   bottom_diameter_cm?: number;
   depth_cm?: number;
   capacity?: number;
+  density_run_1_kg_m3?: number | null;
+  density_run_2_kg_m3?: number | null;
+  density_run_3_kg_m3?: number | null;
+  density_video_url?: string | null;
+  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
@@ -118,6 +135,7 @@ const KONTIKKI_LIST_SELECT = `
   module_id,
   status,
   capacity,
+  biochar_bulk_density_kg_m3,
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
@@ -154,6 +172,12 @@ const KONTIKKI_DETAIL_SELECT = `
   bottom_diameter_cm,
   depth_cm,
   capacity,
+  density_run_1_kg_m3,
+  density_run_2_kg_m3,
+  density_run_3_kg_m3,
+  density_video_url,
+  density_measured_on,
+  biochar_bulk_density_kg_m3,
   top_photo_urls,
   bottom_photo_urls,
   top_photo_url,
@@ -268,8 +292,20 @@ export class KontikkisService {
       use_model,
       kontikki_name,
       zone_site_id,
+      density_run_1_kg_m3,
+      density_run_2_kg_m3,
+      density_run_3_kg_m3,
+      density_video_url,
+      density_measured_on,
       ...row
     } = payload;
+    const density = this.readDensity({
+      density_run_1_kg_m3,
+      density_run_2_kg_m3,
+      density_run_3_kg_m3,
+      density_video_url,
+      density_measured_on,
+    });
     const useModel = this.requireUseModel(use_model);
     await this.assertUseAllowed(payload.zone_id, useModel);
     const siteId = await this.resolveSite(
@@ -296,6 +332,7 @@ export class KontikkisService {
         plan_pdf_url: plan_pdf_url ?? null,
         use_model: useModel,
         use_history: nextKilnUseHistory([], useModel, openedAt),
+        ...density,
       })
       .select('id')
       .single();
@@ -328,6 +365,7 @@ export class KontikkisService {
       }
     }
 
+    if (density.biochar_bulk_density_kg_m3 != null) await this.refreshBiocharTonnes();
     return this.findById(user, data.id);
   }
 
@@ -346,8 +384,32 @@ export class KontikkisService {
       use_model,
       kontikki_name,
       zone_site_id,
+      density_run_1_kg_m3,
+      density_run_2_kg_m3,
+      density_run_3_kg_m3,
+      density_video_url,
+      density_measured_on,
       ...row
     } = payload;
+    const densityTouched = [
+      density_run_1_kg_m3,
+      density_run_2_kg_m3,
+      density_run_3_kg_m3,
+      density_video_url,
+      density_measured_on,
+    ].some((value) => value !== undefined);
+    if (densityTouched) {
+      Object.assign(
+        row,
+        this.readDensity({
+          density_run_1_kg_m3,
+          density_run_2_kg_m3,
+          density_run_3_kg_m3,
+          density_video_url,
+          density_measured_on,
+        }),
+      );
+    }
 
     if (row.kontikki_code !== undefined) {
       const nextCode = row.kontikki_code.trim();
@@ -449,6 +511,7 @@ export class KontikkisService {
       );
     }
 
+    if (densityTouched) await this.refreshBiocharTonnes();
     return this.findById(user, id);
   }
 
@@ -481,6 +544,86 @@ export class KontikkisService {
     if (deleteError) {
       throw new BadRequestException(deleteError.message);
     }
+  }
+
+  private readDensity(input: {
+    density_run_1_kg_m3?: number | null;
+    density_run_2_kg_m3?: number | null;
+    density_run_3_kg_m3?: number | null;
+    density_video_url?: string | null;
+    density_measured_on?: string | null;
+  }): {
+    density_run_1_kg_m3: number | null;
+    density_run_2_kg_m3: number | null;
+    density_run_3_kg_m3: number | null;
+    density_video_url: string | null;
+    density_measured_on: string | null;
+    biochar_bulk_density_kg_m3: number | null;
+  } {
+    const runs = [
+      input.density_run_1_kg_m3,
+      input.density_run_2_kg_m3,
+      input.density_run_3_kg_m3,
+    ];
+    const video = input.density_video_url?.trim() ?? '';
+    const measured = input.density_measured_on?.trim().slice(0, 10) ?? '';
+    const blank = runs.every((value) => value == null) && !video && !measured;
+    if (blank) {
+      return {
+        density_run_1_kg_m3: null,
+        density_run_2_kg_m3: null,
+        density_run_3_kg_m3: null,
+        density_video_url: null,
+        density_measured_on: null,
+        biochar_bulk_density_kg_m3: null,
+      };
+    }
+
+    const numbers = runs.map((value) => Number(value));
+    const result = conservativeDryBulkDensity(numbers);
+    if (!result) {
+      throw new BadRequestException(
+        'Enter three dry bulk density readings, each between 100 and 700 kg/m³. Their mean minus one standard deviation must stay above zero.',
+      );
+    }
+    const videoUrl = this.driveLink(video);
+    if (!videoUrl) {
+      throw new BadRequestException(
+        'Paste the Google Drive link to the videos of the three density measurements.',
+      );
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(measured) || Number.isNaN(Date.parse(measured))) {
+      throw new BadRequestException('Enter the date these three kiln runs were measured.');
+    }
+
+    return {
+      density_run_1_kg_m3: numbers[0],
+      density_run_2_kg_m3: numbers[1],
+      density_run_3_kg_m3: numbers[2],
+      density_video_url: videoUrl,
+      density_measured_on: measured,
+      biochar_bulk_density_kg_m3: result.density,
+    };
+  }
+
+  private driveLink(value: string): string | null {
+    if (!value) return null;
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return null;
+    }
+    const host = url.hostname.replace(/^www\./, '');
+    if (url.protocol !== 'https:' || (host !== 'drive.google.com' && host !== 'docs.google.com')) {
+      return null;
+    }
+    return url.toString();
+  }
+
+  private async refreshBiocharTonnes(): Promise<void> {
+    const { error } = await this.db.rpc('refresh_due_rainbow_production_batches');
+    if (error) throw new BadRequestException(error.message);
   }
 
   private requireUseModel(value: unknown): KilnUse {

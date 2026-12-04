@@ -376,7 +376,12 @@ export class RainbowRecordsService {
       (row) => Number(row.period_year) === year,
     );
     const kilns = new Set(methaneThisYear.map((row) => String(row.kontikki_id)));
-    const feedstockDensity = await this.feedstockDensity(feedstockId);
+    const densityByKiln = new Map(
+      (kontikkis as Record<string, unknown>[]).map((row) => [
+        String(row.id),
+        numberOrNull(row.biochar_bulk_density_kg_m3),
+      ]),
+    );
     const capacityByKiln = new Map(
       (kontikkis as Record<string, unknown>[]).map((row) => [
         String(row.id),
@@ -392,7 +397,7 @@ export class RainbowRecordsService {
           producedAt: (row.created_at as string) ?? null,
           dryTonnes: dryBiocharTonnes(
             volumeLiters(numberOrNull(row.volume_percent), capacityByKiln.get(String(row.kontikki_id)) ?? null),
-            feedstockDensity,
+            densityByKiln.get(String(row.kontikki_id)) ?? null,
           ),
         })),
       }).message,
@@ -529,12 +534,6 @@ export class RainbowRecordsService {
           numberOrNull(row.volume_percent),
           density.capacity.get(String(row.kontikki_id)) ?? null,
         );
-        const batchDensity = row.production_batch_id
-          ? density.batch.get(String(row.production_batch_id)) ?? null
-          : null;
-        const feedstockDensity = row.feedstock_id
-          ? density.feedstock.get(String(row.feedstock_id)) ?? null
-          : null;
         return {
         id: String(row.id),
         feedstockId: (row.feedstock_id as string) ?? null,
@@ -543,7 +542,7 @@ export class RainbowRecordsService {
         feedstockKg: numberOrNull(row.feedstock_quantity),
         yieldPercent: numberOrNull(row.yield_percent),
         volumeLiters: volume,
-        densityKgPerM3: batchDensity ?? feedstockDensity,
+        densityKgPerM3: density.kiln.get(String(row.kontikki_id)) ?? null,
         producedAt: (row.created_at as string) ?? null,
         organicCarbonPercent: null,
         hcorg: null,
@@ -665,7 +664,7 @@ export class RainbowRecordsService {
   private async loadKontikkis() {
     const { data, error } = await this.db
       .from('kontikkis')
-      .select('id, kontikki_code, capacity')
+      .select('id, kontikki_code, capacity, biochar_bulk_density_kg_m3')
       .order('kontikki_code');
     if (error) throw new BadRequestException(error.message);
     return data ?? [];
@@ -696,45 +695,21 @@ export class RainbowRecordsService {
     return data ?? [];
   }
 
-  private async feedstockDensity(feedstockId: string): Promise<number | null> {
-    const { data, error } = await this.db
-      .from('feedstocks')
-      .select('biochar_bulk_density_kg_m3')
-      .eq('id', feedstockId)
-      .maybeSingle();
-    if (error) throw new BadRequestException(error.message);
-    return numberOrNull(data?.biochar_bulk_density_kg_m3);
-  }
-
   private async densityLookups(): Promise<{
-    feedstock: Map<string, number>;
-    batch: Map<string, number>;
+    kiln: Map<string, number>;
     capacity: Map<string, number>;
   }> {
-    const [feedstocks, batches, kilns] = await Promise.all([
-      this.db.from('feedstocks').select('id, biochar_bulk_density_kg_m3').is('deleted_at', null),
-      this.db.from('rainbow_production_batches').select('id, density_average_kg_m3'),
-      this.db.from('kontikkis').select('id, capacity'),
-    ]);
-    if (feedstocks.error) throw new BadRequestException(feedstocks.error.message);
-    if (batches.error) throw new BadRequestException(batches.error.message);
+    const kilns = await this.db.from('kontikkis').select('id, capacity, biochar_bulk_density_kg_m3');
     if (kilns.error) throw new BadRequestException(kilns.error.message);
-    const feedstock = new Map<string, number>();
-    for (const row of feedstocks.data ?? []) {
-      const density = numberOrNull(row.biochar_bulk_density_kg_m3);
-      if (density != null) feedstock.set(String(row.id), density);
-    }
-    const batch = new Map<string, number>();
-    for (const row of batches.data ?? []) {
-      const density = numberOrNull(row.density_average_kg_m3);
-      if (density != null) batch.set(String(row.id), density);
-    }
+    const kiln = new Map<string, number>();
     const capacity = new Map<string, number>();
     for (const row of kilns.data ?? []) {
+      const density = numberOrNull(row.biochar_bulk_density_kg_m3);
+      if (density != null) kiln.set(String(row.id), density);
       const liters = numberOrNull(row.capacity);
       if (liters != null) capacity.set(String(row.id), liters);
     }
-    return { feedstock, batch, capacity };
+    return { kiln, capacity };
   }
 }
 

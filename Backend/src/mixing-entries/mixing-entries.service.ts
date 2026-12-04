@@ -591,52 +591,43 @@ export class MixingEntriesService {
   }
 
   /**
-   * Volume method: kiln capacity × volume % × feedstock bulk density.
+   * Volume method: kiln capacity × volume % × that kiln's dry bulk density.
    * Null when any claimed run is missing one of those, so a partial sum
    * is not stored as the amount applied.
    */
   private async rainbowVolumeMassKg(batchIds: string[]): Promise<number | null> {
     const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('id, volume_percent, feedstock_id, kontikki_id')
+      .select('id, volume_percent, kontikki_id')
       .in('id', batchIds);
     if (error) throw new BadRequestException(error.message);
     const runs = data ?? [];
     if (runs.length !== batchIds.length) return null;
 
     const kilnIds = [...new Set(runs.map((run) => String(run.kontikki_id)))];
-    const feedstockIds = [
-      ...new Set(runs.map((run) => run.feedstock_id as string | null).filter((id): id is string => Boolean(id))),
-    ];
     const { data: kilns, error: kilnError } = await this.db
       .from('kontikkis')
-      .select('id, capacity')
+      .select('id, capacity, biochar_bulk_density_kg_m3')
       .in('id', kilnIds);
     if (kilnError) throw new BadRequestException(kilnError.message);
-    const capacityByKiln = new Map(
-      (kilns ?? []).map((kiln) => [String(kiln.id), kiln.capacity as number | null]),
+    const kilnById = new Map(
+      (kilns ?? []).map((kiln) => [
+        String(kiln.id),
+        {
+          capacity: kiln.capacity as number | null,
+          density: kiln.biochar_bulk_density_kg_m3 as number | null,
+        },
+      ]),
     );
-
-    const densityByFeedstock = new Map<string, number>();
-    if (feedstockIds.length > 0) {
-      const { data: feeds, error: feedError } = await this.db
-        .from('feedstocks')
-        .select('id, biochar_bulk_density_kg_m3')
-        .in('id', feedstockIds);
-      if (feedError) throw new BadRequestException(feedError.message);
-      for (const feed of feeds ?? []) {
-        if (feed.biochar_bulk_density_kg_m3 != null) {
-          densityByFeedstock.set(String(feed.id), Number(feed.biochar_bulk_density_kg_m3));
-        }
-      }
-    }
 
     let sum = 0;
     for (const run of runs) {
       const volumePercent = run.volume_percent != null ? Number(run.volume_percent) : null;
-      const capacity = capacityByKiln.get(String(run.kontikki_id));
-      const capacityLiters = capacity != null && Number.isFinite(Number(capacity)) ? Number(capacity) : null;
-      const density = run.feedstock_id ? densityByFeedstock.get(String(run.feedstock_id)) : null;
+      const kiln = kilnById.get(String(run.kontikki_id));
+      const capacityLiters =
+        kiln?.capacity != null && Number.isFinite(Number(kiln.capacity)) ? Number(kiln.capacity) : null;
+      const density =
+        kiln?.density != null && Number.isFinite(Number(kiln.density)) ? Number(kiln.density) : null;
       if (
         volumePercent == null ||
         !Number.isFinite(volumePercent) ||

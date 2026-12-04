@@ -40,6 +40,10 @@ export default function KontikkisPage() {
             zone: resolveZoneName(k),
             zone_id: zone?.id ?? k.zone_id ?? null,
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
+            bulk_density:
+              k.biochar_bulk_density_kg_m3 == null
+                ? "Not measured"
+                : `${k.biochar_bulk_density_kg_m3} kg/m³`,
             operators: resolveOperatorNames(k),
             status:
               k.status === "inactive"
@@ -76,7 +80,7 @@ export default function KontikkisPage() {
         {readOnly ? null : (
           <Link
             href="/network/kontikkis/new"
-            className="rounded-xl bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+            className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
           >
             + Add kontikki
           </Link>
@@ -112,6 +116,7 @@ export default function KontikkisPage() {
               ),
           },
           { key: "capacity", label: "Capacity" },
+          { key: "bulk_density", label: "Dry bulk density" },
           ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
           { key: "status", label: "Status" },
         ]}

@@ -78,6 +78,12 @@ export interface KontikkiDetail extends Kontikki {
   bottom_diameter_cm?: string | number;
   depth_cm?: string | number;
   capacity?: number | string | null;
+  density_run_1_kg_m3?: number | null;
+  density_run_2_kg_m3?: number | null;
+  density_run_3_kg_m3?: number | null;
+  density_video_url?: string | null;
+  density_measured_on?: string | null;
+  biochar_bulk_density_kg_m3?: number | null;
   top_photo_urls?: string[] | null;
   bottom_photo_urls?: string[] | null;
   top_photo_url?: string;
@@ -100,6 +106,7 @@ export interface KontikkiTableRow extends DbRow {
   zone: string;
   zone_id: string | null;
   capacity: string;
+  bulk_density: string;
   operators: string;
   status: string;
   use_model: string;
@@ -485,11 +492,6 @@ export interface FeedstockDetail extends DbRow {
   id: string;
   biomass_type: string;
   zone_id: string;
-  biochar_bulk_density_kg_m3: number;
-  density_run_1_kg_m3?: number | null;
-  density_run_2_kg_m3?: number | null;
-  density_run_3_kg_m3?: number | null;
-  density_video_url?: string | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus | null;
@@ -515,7 +517,6 @@ export interface FeedstockTableRow extends DbRow {
   zone: string;
   zone_id: string;
   lab_status: string;
-  bulk_density: string;
   carbon_content: string;
 }
 

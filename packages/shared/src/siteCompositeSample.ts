@@ -126,7 +126,7 @@ export function siteCompositeSupervisorNotice(
     const shown = Number.isFinite(tonnes)
       ? tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })
       : "200";
-    return `This batch has reached ${shown} tonnes, using the feedstock bulk density. Take the site composite sample.`;
+    return `This batch has reached ${shown} tonnes, using each kiln's dry bulk density. Take the site composite sample.`;
   }
   const started = startedOn.slice(0, 10);
   return `Six months have passed since this production batch started on ${started}. Take the site composite sample.`;

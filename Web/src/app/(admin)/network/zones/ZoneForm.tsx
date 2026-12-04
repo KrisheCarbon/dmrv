@@ -605,7 +605,7 @@ export default function ZoneForm({
             onChange={(e) => setProductionStartedOn(e.target.value)}
           />
           <p className="text-xs text-neutral-500">
-            The site composite sample is due 6 months after a production batch starts, or at 200 tonnes from the feedstock bulk density.
+            The site composite sample is due 6 months after a production batch starts, or at 200 tonnes from each kiln's dry bulk density.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

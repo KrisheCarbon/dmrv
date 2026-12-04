@@ -132,7 +132,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
         ) : (
           <>
             <Text style={styles.body}>
-              Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, from the feedstock bulk density, or 6 months after it started.
+              Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, from each kiln's dry bulk density, or 6 months after it started.
             </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}

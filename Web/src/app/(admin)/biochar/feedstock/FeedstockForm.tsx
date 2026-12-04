@@ -39,10 +39,6 @@ interface FeedstockFormProps {
 interface FeedstockFormState {
   biomass_type: string;
   zone_id: string;
-  density_run_1_kg_m3: string;
-  density_run_2_kg_m3: string;
-  density_run_3_kg_m3: string;
-  density_video_url: string;
   carbon_content_percent: string;
   hc_ratio: string;
   lab_status: FeedstockLabStatus;
@@ -58,26 +54,6 @@ const inputClass =
   "w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20";
 const labelClass = "text-sm font-medium text-neutral-700";
 
-function isGoogleDriveLink(value: string) {
-  try {
-    const url = new URL(value);
-    const host = url.hostname.replace(/^www\./, "");
-    return url.protocol === "https:" && (host === "drive.google.com" || host === "docs.google.com");
-  } catch {
-    return false;
-  }
-}
-
-function densityAverage(form: FeedstockFormState) {
-  const readings = [
-    Number(form.density_run_1_kg_m3),
-    Number(form.density_run_2_kg_m3),
-    Number(form.density_run_3_kg_m3),
-  ];
-  if (readings.some((value) => !Number.isFinite(value))) return null;
-  return Math.round((readings.reduce((sum, value) => sum + value, 0) / 3) * 100) / 100;
-}
-
 function toDateInput(value?: string | null) {
   if (!value) return "";
   return value.slice(0, 10);
@@ -91,13 +67,6 @@ function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
   return {
     biomass_type: feedstock.biomass_type,
     zone_id: zone?.id ?? feedstock.zone_id ?? "",
-    density_run_1_kg_m3:
-      feedstock.density_run_1_kg_m3 == null ? "" : String(feedstock.density_run_1_kg_m3),
-    density_run_2_kg_m3:
-      feedstock.density_run_2_kg_m3 == null ? "" : String(feedstock.density_run_2_kg_m3),
-    density_run_3_kg_m3:
-      feedstock.density_run_3_kg_m3 == null ? "" : String(feedstock.density_run_3_kg_m3),
-    density_video_url: feedstock.density_video_url ?? "",
     carbon_content_percent:
       feedstock.carbon_content_percent == null
         ? ""
@@ -117,10 +86,6 @@ function emptyFormState(): FeedstockFormState {
   return {
     biomass_type: "",
     zone_id: "",
-    density_run_1_kg_m3: "",
-    density_run_2_kg_m3: "",
-    density_run_3_kg_m3: "",
-    density_video_url: "",
     carbon_content_percent: "",
     hc_ratio: "",
     lab_status: "estimated",
@@ -326,47 +291,11 @@ export default function FeedstockForm({
       return null;
     }
 
-    const raw = [
-      form.density_run_1_kg_m3,
-      form.density_run_2_kg_m3,
-      form.density_run_3_kg_m3,
-    ];
-    const readings = raw.map(Number);
-    if (
-      raw.some(
-        (text, index) =>
-          !text ||
-          Number.isNaN(readings[index]) ||
-          readings[index] < 100 ||
-          readings[index] > 700,
-      )
-    ) {
-      setError("Enter three dry bulk density readings, each between 100 and 700 kg/m³.");
-      return null;
-    }
-    const bulkDensity = Math.round((readings.reduce((sum, value) => sum + value, 0) / 3) * 100) / 100;
-    const video = form.density_video_url.trim();
     const registry = zones.find((zone) => zone.id === form.zone_id)?.registry;
-    if (video && !isGoogleDriveLink(video)) {
-      setError("The measurement video link must be a Google Drive link.");
-      return null;
-    }
-    if (registry === "rainbow" && !video) {
-      setError("Paste the Google Drive link to the density measurement video.");
-      return null;
-    }
-    const density = {
-      biochar_bulk_density_kg_m3: bulkDensity,
-      density_run_1_kg_m3: readings[0],
-      density_run_2_kg_m3: readings[1],
-      density_run_3_kg_m3: readings[2],
-      density_video_url: video || null,
-    };
     if (registry === "rainbow") {
       return {
         biomass_type: form.biomass_type.trim(),
         zone_id: form.zone_id,
-        ...density,
         biomass_preparation_instruction:
           form.biomass_preparation_instruction.trim() || null,
       };
@@ -404,7 +333,6 @@ export default function FeedstockForm({
     return {
       biomass_type: form.biomass_type.trim(),
       zone_id: form.zone_id,
-      ...density,
       carbon_content_percent: carbonContent,
       hc_ratio: hcRatio,
       lab_status: form.lab_status,
@@ -588,56 +516,16 @@ export default function FeedstockForm({
         </div>
         {rainbowOnly || registry === "both" ? (
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-            Rainbow lab samples, pollutant tests, and methane are saved on this feedstock after you create it. One organic-carbon and H/Corg sample covers 200 tonnes or 6 months. Pollutants are once a year.
+            Rainbow lab samples, pollutant tests, and methane are saved on this feedstock after you create it. One organic-carbon and H/Corg sample covers 200 tonnes or 6 months. Pollutants are once a year. Dry bulk density is entered on each kontikki.
           </p>
         ) : null}
       </section>
 
-      <section className={sectionClass}>
-        <h3 className="text-lg font-semibold text-neutral-950">
-          Biochar characteristics
-        </h3>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {(
-            [
-              ["density_run_1_kg_m3", "Density run 1 (kg/m³) *"],
-              ["density_run_2_kg_m3", "Density run 2 (kg/m³) *"],
-              ["density_run_3_kg_m3", "Density run 3 (kg/m³) *"],
-            ] as const
-          ).map(([key, label]) => (
-              <div className="space-y-1.5" key={key}>
-                <label className={labelClass}>{label}</label>
-                <input
-                  type="number"
-                  min={100}
-                  max={700}
-                  step="0.01"
-                  className={inputClass}
-                  value={form[key]}
-                  onChange={(e) => updateField(key, e.target.value)}
-                  placeholder="100–700"
-                />
-              </div>
-            ))}
-        </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Average {densityAverage(form) == null ? "—" : `${densityAverage(form)} kg/m³`}. Each run&apos;s biochar quantity is its recorded volume times this average. Upload the measurement video to Google Drive and paste the link.
-        </p>
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            Measurement video link{registry === "rainbow" ? " *" : ""}
-          </label>
-          <input
-            type="url"
-            className={inputClass}
-            value={form.density_video_url}
-            onChange={(e) => updateField("density_video_url", e.target.value)}
-            placeholder="https://drive.google.com/..."
-          />
-        </div>
-          {rainbowOnly ? null : (
-            <>
+      {rainbowOnly ? null : (
+        <section className={sectionClass}>
+          <h3 className="text-lg font-semibold text-neutral-950">
+            Biochar characteristics
+          </h3>
               <div className="space-y-1.5">
                 <label className={labelClass}>Carbon content (%) *</label>
                 <input
@@ -667,9 +555,8 @@ export default function FeedstockForm({
                   CSI catalog value. Rainbow uses a separate lab sample on this feedstock.
                 </p>
               </div>
-            </>
-          )}
-      </section>
+        </section>
+      )}
 
       {rainbowOnly ? null : <section className={sectionClass}>
         <h3 className="text-lg font-semibold text-neutral-950">

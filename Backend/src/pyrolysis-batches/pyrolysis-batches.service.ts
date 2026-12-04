@@ -624,6 +624,7 @@ export class PyrolysisBatchesService {
         kontikkis (
           id,
           capacity,
+          biochar_bulk_density_kg_m3,
           module_id,
           zone_id,
           zone:zones (
@@ -645,7 +646,11 @@ export class PyrolysisBatchesService {
     const batch = this.mapBatch(data);
     const sensor_logs = await this.sensorLogsForPyrolysis(data.kontikki_id as string, data);
     const run_proof = await this.rainbowRunProof(id, data);
-    const quantity = await this.rainbowQuantityEstimate(data, kontikki?.capacity);
+    const quantity = this.rainbowQuantityEstimate(
+      data,
+      kontikki?.capacity,
+      kontikki?.biochar_bulk_density_kg_m3,
+    );
 
     return {
       ...batch,
@@ -944,32 +949,22 @@ export class PyrolysisBatchesService {
     };
   }
 
-  private async rainbowQuantityEstimate(
+  private rainbowQuantityEstimate(
     row: Record<string, unknown>,
     capacity: unknown,
-  ): Promise<Pick<
+    kilnDensity: unknown,
+  ): Pick<
     PyrolysisBatchDetail,
     | 'volume_percent'
     | 'kontikki_capacity_liters'
     | 'biochar_bulk_density_kg_m3'
     | 'estimated_biochar_volume_liters'
     | 'estimated_biochar_mass_kg'
-  >> {
+  > {
     const volumePercent = row.volume_percent != null ? Number(row.volume_percent) : null;
     const capacityLiters = capacity != null && Number.isFinite(Number(capacity)) ? Number(capacity) : null;
-    let density: number | null = null;
-    const feedstockId = row.feedstock_id as string | null;
-    if (feedstockId) {
-      const { data, error } = await this.db
-        .from('feedstocks')
-        .select('biochar_bulk_density_kg_m3')
-        .eq('id', feedstockId)
-        .maybeSingle();
-      if (error) throw new BadRequestException(error.message);
-      if (data?.biochar_bulk_density_kg_m3 != null) {
-        density = Number(data.biochar_bulk_density_kg_m3);
-      }
-    }
+    const density =
+      kilnDensity != null && Number.isFinite(Number(kilnDensity)) ? Number(kilnDensity) : null;
 
     const volumeLiters =
       volumePercent != null && capacityLiters != null

@@ -15,6 +15,11 @@ export interface KontikkiSavePayload {
   bottom_diameter_cm: number;
   depth_cm: number;
   capacity: number;
+  density_run_1_kg_m3?: number | null;
+  density_run_2_kg_m3?: number | null;
+  density_run_3_kg_m3?: number | null;
+  density_video_url?: string | null;
+  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];

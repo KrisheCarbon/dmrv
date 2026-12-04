@@ -42,7 +42,44 @@ export function fperm100(hcorg: number, soilTempC: number): number | null {
   return value > 0 ? value : null;
 }
 
-/** Tonnes from recorded kiln volume and the batch average dry bulk density. */
+/** Each kiln is measured on three separate runs. Readings stay in this range. */
+export const BULK_DENSITY_RUNS = 3;
+export const BULK_DENSITY_MIN_KG_M3 = 100;
+export const BULK_DENSITY_MAX_KG_M3 = 700;
+
+/**
+ * Dry bulk density used for a kiln: mean of the three runs, minus one
+ * sample standard deviation. A lower value is the conservative mass.
+ */
+export function conservativeDryBulkDensity(readings: number[]): {
+  mean: number;
+  standardDeviation: number;
+  density: number;
+} | null {
+  if (readings.length !== BULK_DENSITY_RUNS) return null;
+  if (
+    readings.some(
+      (value) =>
+        !Number.isFinite(value) ||
+        value < BULK_DENSITY_MIN_KG_M3 ||
+        value > BULK_DENSITY_MAX_KG_M3,
+    )
+  ) {
+    return null;
+  }
+  const mean = readings.reduce((sum, value) => sum + value, 0) / readings.length;
+  const standardDeviation = sampleStandardDeviation(readings);
+  if (standardDeviation == null) return null;
+  const density = Math.round((mean - standardDeviation) * 100) / 100;
+  if (!(density > 0)) return null;
+  return {
+    mean: Math.round(mean * 100) / 100,
+    standardDeviation: Math.round(standardDeviation * 100) / 100,
+    density,
+  };
+}
+
+/** Tonnes from recorded kiln volume and that kiln's dry bulk density. */
 export function dryBiocharTonnes(
   volumeLiters: number | null,
   densityKgPerM3: number | null,
@@ -83,7 +120,7 @@ export interface RainbowCreditRun {
   yieldPercent: number | null;
   /** Litres of biochar in the kiln: capacity × recorded volume percent. */
   volumeLiters?: number | null;
-  /** Average of the three dry bulk density readings, kg/m³. */
+  /** Mean of the kiln's three runs, minus one standard deviation, kg/m³. */
   densityKgPerM3?: number | null;
   producedAt: string | null;
   organicCarbonPercent: number | null;

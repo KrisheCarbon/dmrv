@@ -88,7 +88,7 @@ export class SiteCompositeSamplesService {
     );
     if (sites.length === 0) {
       throw new BadRequestException(
-        'The site composite sample can be taken after 200 tonnes, from the feedstock bulk density, or 6 months after production started.',
+        "The site composite sample can be taken after 200 tonnes, from each kiln's dry bulk density, or 6 months after production started.",
       );
     }
     const zoneSiteId = this.resolveSite(input.zone_site_id, sites);

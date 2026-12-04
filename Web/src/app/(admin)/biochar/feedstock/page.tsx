@@ -25,7 +25,6 @@ type FeedstockListRow = {
   zone_id: string;
   lab_status: string;
   lab_status_raw: FeedstockLabStatus | null;
-  bulk_density: string;
   carbon_content: string;
   search_index: string;
 };
@@ -61,7 +60,6 @@ export default function FeedstockPage() {
             zone_id: zone?.id ?? feedstock.zone_id,
             lab_status: formatLabStatus(feedstock.lab_status),
             lab_status_raw: feedstock.lab_status ?? null,
-            bulk_density: `${feedstock.biochar_bulk_density_kg_m3} kg/m³`,
             carbon_content:
               feedstock.carbon_content_percent == null
                 ? "—"
@@ -162,7 +160,6 @@ export default function FeedstockPage() {
         columns={[
           { key: "biomass_type", label: "Biomass type" },
           { key: "zone", label: "Zone" },
-          { key: "bulk_density", label: "Bulk density" },
           { key: "carbon_content", label: "Carbon content" },
           { key: "lab_status", label: "Lab status" },
         ]}

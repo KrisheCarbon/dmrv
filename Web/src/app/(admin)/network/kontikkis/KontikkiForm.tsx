@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import KontikkiZoneOperatorFields from "./KontikkiZoneOperatorFields";
 import { createKontikki, updateKontikki } from "./actions";
 import { extractOperatorIds } from "./kontikkiOperators";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/uploadKontikkiAssets";
 import { getErrorMessage } from "@/lib/errors";
 import { calcKontikkiCapacityLiters } from "./kontikkiLib";
+import { conservativeDryBulkDensity } from "@krishecarbon/shared";
 import type { KontikkiDetail, KontikkiStatus } from "@/types";
 
 interface KontikkiFormProps {
@@ -52,6 +53,11 @@ interface KontikkiFormState {
   top_diameter_cm: string;
   bottom_diameter_cm: string;
   depth_cm: string;
+  density_run_1_kg_m3: string;
+  density_run_2_kg_m3: string;
+  density_run_3_kg_m3: string;
+  density_video_url: string;
+  density_measured_on: string;
   topPhotos: PhotoGalleryState;
   bottomPhotos: PhotoGalleryState;
   designDocPath: string | null;
@@ -95,6 +101,14 @@ function toFormState(
     top_diameter_cm: String(data?.top_diameter_cm ?? ""),
     bottom_diameter_cm: String(data?.bottom_diameter_cm ?? ""),
     depth_cm: String(data?.depth_cm ?? ""),
+    density_run_1_kg_m3:
+      data?.density_run_1_kg_m3 == null ? "" : String(data.density_run_1_kg_m3),
+    density_run_2_kg_m3:
+      data?.density_run_2_kg_m3 == null ? "" : String(data.density_run_2_kg_m3),
+    density_run_3_kg_m3:
+      data?.density_run_3_kg_m3 == null ? "" : String(data.density_run_3_kg_m3),
+    density_video_url: data?.density_video_url ?? "",
+    density_measured_on: data?.density_measured_on?.slice(0, 10) ?? "",
     topPhotos: emptyGallery(
       normalizeKontikkiPhotoPaths(data?.top_photo_urls, data?.top_photo_url),
     ),
@@ -112,6 +126,58 @@ function toFormState(
 
 function activeSavedPaths(gallery: PhotoGalleryState): string[] {
   return gallery.savedPaths.filter((path) => !gallery.removedPaths.includes(path));
+}
+
+function isGoogleDriveLink(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/^www\./, "");
+    return url.protocol === "https:" && (host === "drive.google.com" || host === "docs.google.com");
+  } catch {
+    return false;
+  }
+}
+
+function densityPayload(form: KontikkiFormState): {
+  density_run_1_kg_m3: number | null;
+  density_run_2_kg_m3: number | null;
+  density_run_3_kg_m3: number | null;
+  density_video_url: string | null;
+  density_measured_on: string | null;
+} | string {
+  const texts = [
+    form.density_run_1_kg_m3.trim(),
+    form.density_run_2_kg_m3.trim(),
+    form.density_run_3_kg_m3.trim(),
+  ];
+  const video = form.density_video_url.trim();
+  const measured = form.density_measured_on.trim();
+  if (texts.every((text) => !text) && !video && !measured) {
+    return {
+      density_run_1_kg_m3: null,
+      density_run_2_kg_m3: null,
+      density_run_3_kg_m3: null,
+      density_video_url: null,
+      density_measured_on: null,
+    };
+  }
+  const readings = texts.map(Number);
+  if (!conservativeDryBulkDensity(readings)) {
+    return "Enter three dry bulk density readings, each between 100 and 700 kg/m³. Their mean minus one standard deviation must stay above zero.";
+  }
+  if (!isGoogleDriveLink(video)) {
+    return "Paste the Google Drive link to the videos of the three density measurements.";
+  }
+  if (!measured) {
+    return "Enter the date these three kiln runs were measured.";
+  }
+  return {
+    density_run_1_kg_m3: readings[0],
+    density_run_2_kg_m3: readings[1],
+    density_run_3_kg_m3: readings[2],
+    density_video_url: video,
+    density_measured_on: measured,
+  };
 }
 
 function totalPhotoCount(gallery: PhotoGalleryState): number {
@@ -352,6 +418,12 @@ export default function KontikkiForm({
       return;
     }
 
+    const density = densityPayload(form);
+    if (typeof density === "string") {
+      setError(density);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -381,6 +453,7 @@ export default function KontikkiForm({
         bottom_diameter_cm: Number(form.bottom_diameter_cm),
         depth_cm: Number(form.depth_cm),
         capacity,
+        ...density,
       };
 
       if (isEdit && data?.id) {
@@ -631,6 +704,8 @@ export default function KontikkiForm({
         </div>
       </div>
 
+      <DryBulkDensityFields form={form} setForm={setForm} />
+
       <PhotoUploadSection
         title="Top view picture *"
         hint="A measurement of the diameter must be visible in the picture."
@@ -740,5 +815,92 @@ export default function KontikkiForm({
         </button>
       </div>
     </div>
+  );
+}
+
+function DryBulkDensityFields({
+  form,
+  setForm,
+}: {
+  form: KontikkiFormState;
+  setForm: Dispatch<SetStateAction<KontikkiFormState>>;
+}) {
+  const readings = [
+    Number(form.density_run_1_kg_m3),
+    Number(form.density_run_2_kg_m3),
+    Number(form.density_run_3_kg_m3),
+  ];
+  const result = conservativeDryBulkDensity(readings);
+  const labelClass = "text-sm font-medium text-neutral-700";
+
+  return (
+    <section className="space-y-4 border-t border-neutral-100 pt-6">
+      <div>
+        <h3 className="text-lg font-semibold text-neutral-950">Dry bulk density</h3>
+        <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
+          The kiln supervisor weighs bone-dry biochar from three separate runs of this kiln.
+          Paste the Google Drive link to those videos, and enter the three densities and the
+          measurement date. After you save, the density used for every batch on this kiln is
+          the mean minus one standard deviation. Hub sites and mobile site composite piles
+          reach 200 tonnes, or the 6 month mark, with that density.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {(
+          [
+            ["density_run_1_kg_m3", "Run 1 (kg/m³)"],
+            ["density_run_2_kg_m3", "Run 2 (kg/m³)"],
+            ["density_run_3_kg_m3", "Run 3 (kg/m³)"],
+          ] as const
+        ).map(([key, label]) => (
+          <div className="space-y-1.5" key={key}>
+            <label className={labelClass}>{label}</label>
+            <input
+              type="number"
+              min={100}
+              max={700}
+              step="0.01"
+              className={inputClass}
+              value={form[key]}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, [key]: event.target.value }))
+              }
+              placeholder="100–700"
+            />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className={labelClass}>Measurement date</label>
+          <input
+            type="date"
+            className={inputClass}
+            value={form.density_measured_on}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, density_measured_on: event.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className={labelClass}>Videos (Google Drive)</label>
+          <input
+            type="url"
+            className={inputClass}
+            value={form.density_video_url}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, density_video_url: event.target.value }))
+            }
+            placeholder="https://drive.google.com/..."
+          />
+        </div>
+      </div>
+      <p className="text-sm text-neutral-900">
+        Dry bulk density for this kiln:{" "}
+        {result == null
+          ? "—"
+          : `${result.density} kg/m³ (mean ${result.mean} minus standard deviation ${result.standardDeviation})`}
+      </p>
+    </section>
   );
 }
