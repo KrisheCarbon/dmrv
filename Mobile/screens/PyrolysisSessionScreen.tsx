@@ -72,6 +72,14 @@ function KontikkiCard({
                 { key: "info", label: `Info ${row.infoCompleted ? "✓" : "·"}` },
                 { key: "moisture", label: `Moisture ${row.moistureCompleted ? "✓" : "·"}` },
                 { key: "loads", label: `Loads ${row.productionCompleted ? "✓" : "·"}` },
+                {
+                  key: "volume",
+                  label: `Level ${
+                    row.payload.volume_level_photo_local_uri || row.payload.volume_level_photo_url
+                      ? "✓"
+                      : "·"
+                  }`,
+                },
                 ...(row.payload.source_farm_id
                   ? [{ key: "yield", label: `Ground ${row.yieldCompleted ? "✓" : "·"}` }]
                   : []),

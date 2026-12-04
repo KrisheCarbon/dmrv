@@ -946,7 +946,6 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     flame_curtain_photo_metadata: parseMetadata(draft.batch.flameCurtainPhotoMetadataJson),
     volume_level_photo_url: draft.batch.volumeLevelPhotoUrl,
     volume_level_photo_metadata: parseMetadata(draft.batch.volumeLevelPhotoMetadataJson),
-    volume_percent: draft.batch.volumePercent,
     quench_start_photo_url: draft.batch.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
     quench_end_photo_url: draft.batch.quenchEndPhotoUrl,

@@ -1088,7 +1088,6 @@ export class PyrolysisSessionsService {
       'flame_curtain_photo_metadata',
       'volume_level_photo_url',
       'volume_level_photo_metadata',
-      'volume_percent',
       'quench_start_photo_url',
       'quench_start_photo_metadata',
       'quench_end_photo_url',
@@ -1181,7 +1180,7 @@ export class PyrolysisSessionsService {
       );
       if (!ok) {
         throw new BadRequestException(
-          'Finish the moisture photos first, then photograph every layer. After the last layer, photograph the flame curtain, then the biochar level and how full the kiln is, then record quenching.',
+          'Finish the moisture photos first, then photograph every layer. After the last layer, photograph the flame curtain, then the biochar level, then record quenching.',
         );
       }
     }
