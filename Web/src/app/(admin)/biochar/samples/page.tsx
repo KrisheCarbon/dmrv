@@ -235,17 +235,27 @@ function BatchOverview({
             {site.run_count.toLocaleString("en-IN")} kiln runs
           </span>
           <span className="text-xs font-medium text-brand-dark">
-            {site.sample ? "Synced" : "Sample not taken"}
+            {site.sample?.sample_qr_code
+              ? `QR ${site.sample.sample_qr_code}`
+              : site.sample
+                ? "Collected, no QR"
+                : "Sample not taken"}
           </span>
         </button>
       ))}
-      <button
-        type="button"
-        onClick={onCreateFinal}
-        className="flex min-h-14 w-full items-center justify-center rounded-xl bg-brand-dark px-4 text-base font-medium text-white"
-      >
-        Create final sample
-      </button>
+      {batch.sites.every((site) => site.sample?.sample_qr_code) ? (
+        <button
+          type="button"
+          onClick={onCreateFinal}
+          className="flex min-h-14 w-full items-center justify-center rounded-xl bg-brand-dark px-4 text-base font-medium text-white"
+        >
+          Create final sample
+        </button>
+      ) : (
+        <p className="text-sm text-text-secondary">
+          Store a QR on every site sample before the final sample can be checked.
+        </p>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ export async function createSiteCompositeSample(payload: {
   collected_at: string;
   latitude: number;
   longitude: number;
+  sample_qr_code: string;
   photos: SiteCompositeSamplePhotoInput[];
 }) {
   return backendQuery<SiteCompositeBatchCard>("/site-composite-samples", {

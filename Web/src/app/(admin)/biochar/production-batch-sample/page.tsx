@@ -5,14 +5,17 @@ import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
+import { readQrFromImage } from "@/lib/readQrFromImage";
 import {
   PRODUCTION_BATCH_SAMPLE_BUCKET,
   PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
+  matchSiteSampleQrs,
   productionBatchSampleStatusLabel,
   type ProductionBatchSampleDetail,
   type ProductionBatchSampleSummary,
+  type ProductionBatchSiteProgress,
   type UserRole,
 } from "@krishecarbon/shared";
 import {
@@ -209,6 +212,9 @@ function BatchDetail({
                 ? `Collected by ${site.collector_name} · ${site.run_count.toLocaleString("en-IN")} kiln runs`
                 : `Not collected · ${site.run_count.toLocaleString("en-IN")} kiln runs`}
             </p>
+            <p className="text-base font-medium text-brand-dark">
+              {site.sample_qr_code ? `QR ${site.sample_qr_code}` : "QR not stored"}
+            </p>
             {site.photos.map((photo) =>
               photo.signed_url ? (
                 <a
@@ -225,6 +231,8 @@ function BatchDetail({
           </article>
         ))}
       </section>
+
+      <SiteQrCheck sites={detail.sites} />
 
       {detail.sample ? (
         <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
@@ -278,12 +286,74 @@ function BatchDetail({
         </section>
       ) : (
         <p className="text-sm text-text-secondary">
-          {detail.single_site
-            ? "When the site sample is collected, scan its QR and store the packet from the phone."
-            : "When every site sample is collected, combine them and take the lab packet from the phone."}
+          {detail.sites.every((site) => site.sample_qr_code)
+            ? "Every site QR is stored. Scan those codes above. They must match before this final sample is valid."
+            : "The final sample stays closed until every site sample has a stored QR."}
         </p>
       )}
     </div>
+  );
+}
+
+function SiteQrCheck({ sites }: { sites: ProductionBatchSiteProgress[] }) {
+  const [scans, setScans] = useState<Record<string, string>>({});
+  const [reading, setReading] = useState<string | null>(null);
+  const started = sites.some((site) => (scans[site.site_key] ?? "").trim().length > 0);
+  const result = matchSiteSampleQrs(
+    sites.map((site) => scans[site.site_key] ?? ""),
+    sites.map((site) => site.sample_qr_code ?? ""),
+  );
+
+  async function scan(siteKey: string, file: File | undefined) {
+    if (!file) return;
+    setReading(siteKey);
+    const code = await readQrFromImage(file);
+    setReading(null);
+    if (code) setScans((current) => ({ ...current, [siteKey]: code }));
+  }
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
+      <h2 className="text-lg font-medium text-brand-dark">Validate site QRs</h2>
+      <p className="text-sm text-text-secondary">
+        Scan each site packet. The code must match the QR stored with that site sample.
+      </p>
+      {sites.map((site) => (
+        <div key={site.site_key} className="space-y-1">
+          <p className="text-base font-medium text-brand-dark">{site.site_name}</p>
+          <p className="text-sm text-text-secondary">
+            {site.sample_qr_code ? `Stored QR ${site.sample_qr_code}` : "This site has no stored QR."}
+          </p>
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-brand-dark">Scan {site.site_name}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              className="block min-h-12 w-full text-sm"
+              onChange={(event) => {
+                void scan(site.site_key, event.target.files?.[0]);
+              }}
+            />
+          </label>
+          <input
+            value={scans[site.site_key] ?? ""}
+            onChange={(event) =>
+              setScans((current) => ({ ...current, [site.site_key]: event.target.value }))
+            }
+            placeholder="Scanned QR"
+            autoComplete="off"
+            className="block min-h-12 w-full rounded-xl border border-border px-3 text-base"
+          />
+          {reading === site.site_key ? <p className="text-sm text-text-secondary">Reading the QR…</p> : null}
+        </div>
+      ))}
+      {result.ok ? (
+        <p className="text-sm font-medium text-brand-dark">Site QRs match. This final sample is valid.</p>
+      ) : started ? (
+        <p className="text-sm text-status-error">{result.error}</p>
+      ) : null}
+    </section>
   );
 }
 

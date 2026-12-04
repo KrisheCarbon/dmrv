@@ -10,11 +10,13 @@ import {
   SITE_COMPOSITE_SAMPLE_STEPS,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
+  readSampleQrCode,
   type SiteCompositeBatchCard,
   type SiteCompositeSampleStep,
   type UserRole,
 } from "@krishecarbon/shared";
 import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
+import { readQrFromImage } from "@/lib/readQrFromImage";
 import { createSiteCompositeSample, listSiteCompositeSamples } from "./actions";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -103,6 +105,7 @@ export default function SiteCompositeSamplePage({
               { label: "Collected", key: "collected" },
               { label: "Collected by", key: "collector" },
               { label: "Remainder kg", key: "remainder" },
+              { label: "QR id", key: "qr" },
               { label: "Photos", key: "photos" },
             ]}
             rows={rows.map((row) => ({
@@ -119,6 +122,7 @@ export default function SiteCompositeSamplePage({
               collected: row.sample ? formatDay(row.sample.collected_at) : null,
               collector: row.sample?.collector_name ?? null,
               remainder: row.sample?.remainder_kg ?? null,
+              qr: row.sample?.sample_qr_code ?? null,
               photos: row.sample?.photos.length ?? 0,
             }))}
           />
@@ -170,7 +174,11 @@ export default function SiteCompositeSamplePage({
                 {formatDay(row.started_on)} – {formatDay(row.ended_on)}
               </span>
               <span className="text-xs font-medium text-brand-dark">
-                {row.sample ? "Synced" : "Sample not taken"}
+                {row.sample?.sample_qr_code
+                  ? `QR ${row.sample.sample_qr_code}`
+                  : row.sample
+                    ? "Collected, no QR"
+                    : "Sample not taken"}
               </span>
             </button>
           ))}
@@ -194,12 +202,29 @@ function BatchDetail({
   onSaved: () => void;
 }) {
   const [files, setFiles] = useState<Partial<Record<SiteCompositeSampleStep, File>>>({});
+  const [qrCode, setQrCode] = useState("");
+  const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  async function scanPacket(file: File | undefined) {
+    if (!file) return;
+    setScanning(true);
+    setError("");
+    const code = await readQrFromImage(file);
+    setScanning(false);
+    if (code) setQrCode(code);
+    else setError("No QR in that photo. Hold the sticker steady and scan again.");
+  }
+
   async function save() {
+    const qr = readSampleQrCode(qrCode);
+    if (!qr.ok) {
+      setError(qr.error);
+      return;
+    }
     if (SITE_COMPOSITE_SAMPLE_STEPS.some((step) => !files[step.key])) {
-      setError("Add a photo for each step.");
+      setError("Add the mixed pile photo and the photo of the QR on the packet.");
       return;
     }
     setSaving(true);
@@ -235,6 +260,7 @@ function BatchDetail({
         collected_at: capturedAt,
         latitude: position.latitude,
         longitude: position.longitude,
+        sample_qr_code: qr.value,
         photos,
       });
       if (saved.error || !saved.data) {
@@ -266,7 +292,10 @@ function BatchDetail({
 
       {card.sample ? (
         <div className="space-y-4">
-          <p className="text-sm font-medium text-brand-dark">Synced · {card.sample.collector_name}</p>
+          <p className="text-sm font-medium text-brand-dark">
+            Synced · {card.sample.collector_name}
+            {card.sample.sample_qr_code ? ` · QR ${card.sample.sample_qr_code}` : ""}
+          </p>
           {card.sample.photos.map((photo) => (
             <figure key={photo.step} className="space-y-2">
               <figcaption className="text-sm font-medium text-brand-dark">{photo.label}</figcaption>
@@ -295,29 +324,59 @@ function BatchDetail({
           }}
         >
           <p className="text-sm text-text-secondary">
-            Photograph each mixing step for this site. On a phone, each photo keeps its own GPS and time. Here, the browser location is stored with the photos. When every site in the zone has a sample, they are combined into the production batch sample.
+            Photograph the mixed pile. Scan the QR, then photograph the QR attached on the packet. The scan is stored as the sample id, and the final sample is checked against it.
           </p>
-          {SITE_COMPOSITE_SAMPLE_STEPS.map((step) => (
-            <label key={step.key} className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">{step.label}</span>
-              <span className="block text-sm text-text-secondary">{step.detail}</span>
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-brand-dark">Mixed pile</span>
+            <span className="block text-sm text-text-secondary">Photograph the mixed site pile.</span>
+            <input
+              type="file"
+              accept={SITE_COMPOSITE_SAMPLE_PHOTO_TYPES.join(",")}
+              required
+              className="block min-h-12 w-full text-sm"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                setFiles((current) => ({ ...current, pile: file }));
+              }}
+            />
+          </label>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-brand-dark">Scan QR</p>
+            <p className="text-sm text-text-secondary">The scan is stored as the sample id.</p>
+            <label className="inline-flex min-h-12 cursor-pointer items-center rounded-xl border border-brand-dark bg-brand-surface px-4 text-base font-medium text-brand-dark">
+              {scanning ? "Reading the QR…" : "Scan QR"}
               <input
                 type="file"
                 accept={SITE_COMPOSITE_SAMPLE_PHOTO_TYPES.join(",")}
-                required
-                className="block min-h-12 w-full text-sm"
+                capture="environment"
+                className="sr-only"
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  setFiles((current) => ({ ...current, [step.key]: file }));
+                  void scanPacket(event.target.files?.[0]);
                 }}
               />
             </label>
-          ))}
+            {qrCode ? <p className="text-base font-medium text-brand-dark">ID {qrCode}</p> : null}
+          </div>
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-brand-dark">Photo of QR on the packet</span>
+            <span className="block text-sm text-text-secondary">Photograph the QR attached on the packet.</span>
+            <input
+              type="file"
+              accept={SITE_COMPOSITE_SAMPLE_PHOTO_TYPES.join(",")}
+              capture="environment"
+              required
+              className="block min-h-12 w-full text-sm"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                setFiles((current) => ({ ...current, packet: file }));
+              }}
+            />
+          </label>
           {error ? <p className="text-sm text-status-error">{error}</p> : null}
           <button
             type="submit"
             disabled={saving}
-            className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white disabled:opacity-50"
+            className="flex min-h-14 w-full items-center justify-center rounded-xl bg-brand-dark px-4 text-base font-medium text-white disabled:opacity-50"
           >
             {saving ? "Saving…" : "Save sample"}
           </button>

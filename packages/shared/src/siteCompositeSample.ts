@@ -21,8 +21,8 @@ export const SITE_COMPOSITE_SAMPLE_STEPS = [
   },
   {
     key: "packet",
-    label: "Packet with QR",
-    detail: "Photograph the packet with the QR on it.",
+    label: "Photo of QR on the packet",
+    detail: "Photograph the QR attached on the packet.",
   },
 ] as const;
 
