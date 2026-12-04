@@ -160,6 +160,7 @@ function BatchDetail({
   const [matchedSites, setMatchedSites] = useState<Record<string, string>>({});
   const [qrCode, setQrCode] = useState("");
   const [capturing, setCapturing] = useState<string | null>(null);
+  const [scanningFinal, setScanningFinal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -167,22 +168,6 @@ function BatchDetail({
     setMessage("");
     setCapturing(step);
     try {
-      if (step === "packet") {
-        let code = "";
-        const photo = await captureAndSaveFieldPhoto({
-          preciseLocation: true,
-          inspectRaw: async (uri) => {
-            const value = await readQrCodeFromPhoto(uri);
-            if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
-            code = value;
-          },
-        });
-        if (!photo || !code) return;
-        setQrCode(code);
-        setDraft((current) => ({ ...current, packet: { uri: photo.uri, metadata: photo.metadata } }));
-        setMessage(`Final QR stored: ${code}`);
-        return;
-      }
       const photo = await captureFieldPhotoFromCamera({ preciseLocation: true });
       if (!photo) return;
       setDraft((current) => ({ ...current, [step]: { uri: photo.uri, metadata: photo.metadata } }));
@@ -194,6 +179,33 @@ function BatchDetail({
       setMessage(err instanceof Error ? err.message : "The photo could not be taken.");
     } finally {
       setCapturing(null);
+    }
+  }
+
+  async function scanFinalQr() {
+    setMessage("");
+    setScanningFinal(true);
+    try {
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        preciseLocation: true,
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
+      setQrCode(code);
+      setMessage(`QR stored: ${code}`);
+    } catch (err) {
+      if (err instanceof LocationUnavailableError) {
+        setMessage(err.message);
+        return;
+      }
+      setMessage(err instanceof Error ? err.message : "The QR could not be scanned.");
+    } finally {
+      setScanningFinal(false);
     }
   }
 
@@ -319,7 +331,7 @@ function BatchDetail({
       ) : null}
       {ready ? (
         <View>
-          <Text style={styles.body}>Scan each site QR. Photograph the mix and the packet QR.</Text>
+          <Text style={styles.body}>Scan each site QR. Scan the final QR, then photograph the packet with the QR on it.</Text>
           {(detail?.sites ?? []).map((site) => (
             <View key={site.site_key} style={styles.step}>
               <Text style={styles.stepDetail}>
@@ -334,24 +346,37 @@ function BatchDetail({
             </View>
           ))}
           {steps.map((step) => (
-            <View key={step.key} style={styles.step}>
-              <Text style={styles.stepDetail}>{step.detail}</Text>
-              <PyrolysisPhotoSlot
-                label={step.label}
-                required
-                localUri={draft[step.key]?.uri}
-                metadata={draft[step.key]?.metadata}
-                capturing={capturing === step.key}
-                captureLabel={step.key === "packet" ? "Scan QR" : "Take photo"}
-                onCapture={() => void capture(step.key)}
-                onRemove={() => {
-                  if (step.key === "packet") setQrCode("");
-                  setDraft((current) => ({ ...current, [step.key]: undefined }));
-                }}
-              />
+            <View key={step.key}>
+              {step.key === "packet" ? (
+                <View style={styles.step}>
+                  <Text style={styles.stepDetail}>Scan the QR. The scan is stored as the sample id.</Text>
+                  <PrimaryButton
+                    title="Scan QR"
+                    variant="outline"
+                    onPress={() => void scanFinalQr()}
+                    loading={scanningFinal}
+                  />
+                  {qrCode ? <Text style={styles.status}>ID {qrCode}</Text> : null}
+                </View>
+              ) : null}
+              <View style={styles.step}>
+                <Text style={styles.stepDetail}>{step.detail}</Text>
+                <PyrolysisPhotoSlot
+                  label={step.label}
+                  required
+                  localUri={draft[step.key]?.uri}
+                  metadata={draft[step.key]?.metadata}
+                  capturing={capturing === step.key}
+                  captureLabel="Take photo"
+                  onCapture={() => void capture(step.key)}
+                  onRemove={() => {
+                    setDraft((current) => ({ ...current, [step.key]: undefined }));
+                  }}
+                />
+              </View>
             </View>
           ))}
-          <PrimaryButton title="Submit final sample" onPress={() => void save()} loading={saving} />
+          <PrimaryButton title="Save sample" onPress={() => void save()} loading={saving} />
         </View>
       ) : null}
       {sample && !saved ? (

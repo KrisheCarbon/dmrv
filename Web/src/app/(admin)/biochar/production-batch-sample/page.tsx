@@ -7,18 +7,22 @@ import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
 import { readQrFromImage } from "@/lib/readQrFromImage";
 import {
+  FINAL_SAMPLE_STEPS,
   PRODUCTION_BATCH_SAMPLE_BUCKET,
   PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
+  PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
   matchSiteSampleQrs,
   productionBatchSampleStatusLabel,
+  readSampleQrCode,
   type ProductionBatchSampleDetail,
   type ProductionBatchSampleSummary,
   type ProductionBatchSiteProgress,
   type UserRole,
 } from "@krishecarbon/shared";
 import {
+  createProductionBatchSample,
   listProductionBatchSamples,
   loadProductionBatchSample,
   receiveProductionBatchSample,
@@ -188,6 +192,7 @@ function BatchDetail({
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const [siteScans, setSiteScans] = useState<Record<string, string>>({});
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-brand-dark">
@@ -232,7 +237,9 @@ function BatchDetail({
         ))}
       </section>
 
-      <SiteQrCheck sites={detail.sites} />
+      {!detail.sample ? (
+        <SiteQrCheck sites={detail.sites} scans={siteScans} onScans={setSiteScans} />
+      ) : null}
 
       {detail.sample ? (
         <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
@@ -285,18 +292,27 @@ function BatchDetail({
           )}
         </section>
       ) : (
-        <p className="text-sm text-text-secondary">
-          {detail.sites.every((site) => site.sample_qr_code)
-            ? "Every site QR is stored. Scan those codes above. They must match before this final sample is valid."
-            : "The final sample stays closed until every site sample has a stored QR."}
-        </p>
+        canCollect && detail.sites.every((site) => site.sample_qr_code) ? (
+          <FinalPacketForm detail={detail} siteScans={siteScans} onSaved={onChanged} />
+        ) : (
+          <p className="text-sm text-text-secondary">
+            The final sample stays closed until every site sample has a stored QR.
+          </p>
+        )
       )}
     </div>
   );
 }
 
-function SiteQrCheck({ sites }: { sites: ProductionBatchSiteProgress[] }) {
-  const [scans, setScans] = useState<Record<string, string>>({});
+function SiteQrCheck({
+  sites,
+  scans,
+  onScans,
+}: {
+  sites: ProductionBatchSiteProgress[];
+  scans: Record<string, string>;
+  onScans: (scans: Record<string, string>) => void;
+}) {
   const [reading, setReading] = useState<string | null>(null);
   const started = sites.some((site) => (scans[site.site_key] ?? "").trim().length > 0);
   const result = matchSiteSampleQrs(
@@ -309,7 +325,7 @@ function SiteQrCheck({ sites }: { sites: ProductionBatchSiteProgress[] }) {
     setReading(siteKey);
     const code = await readQrFromImage(file);
     setReading(null);
-    if (code) setScans((current) => ({ ...current, [siteKey]: code }));
+    if (code) onScans({ ...scans, [siteKey]: code });
   }
 
   return (
@@ -338,9 +354,7 @@ function SiteQrCheck({ sites }: { sites: ProductionBatchSiteProgress[] }) {
           </label>
           <input
             value={scans[site.site_key] ?? ""}
-            onChange={(event) =>
-              setScans((current) => ({ ...current, [site.site_key]: event.target.value }))
-            }
+            onChange={(event) => onScans({ ...scans, [site.site_key]: event.target.value })}
             placeholder="Scanned QR"
             autoComplete="off"
             className="block min-h-12 w-full rounded-xl border border-border px-3 text-base"
@@ -355,6 +369,178 @@ function SiteQrCheck({ sites }: { sites: ProductionBatchSiteProgress[] }) {
       ) : null}
     </section>
   );
+}
+
+function FinalPacketForm({
+  detail,
+  siteScans,
+  onSaved,
+}: {
+  detail: ProductionBatchSampleDetail;
+  siteScans: Record<string, string>;
+  onSaved: () => void;
+}) {
+  const [files, setFiles] = useState<Partial<Record<"mixed" | "packet", File>>>({});
+  const [qrCode, setQrCode] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function scanPacket(file: File | undefined) {
+    if (!file) return;
+    setScanning(true);
+    setError("");
+    const code = await readQrFromImage(file);
+    setScanning(false);
+    if (code) setQrCode(code);
+    else setError("No QR in that photo. Hold the sticker steady and scan again.");
+  }
+
+  async function save() {
+    const matched = matchSiteSampleQrs(
+      detail.sites.map((site) => siteScans[site.site_key] ?? ""),
+      detail.sites.map((site) => site.sample_qr_code ?? ""),
+    );
+    if (!matched.ok) {
+      setError(matched.error);
+      return;
+    }
+    const qr = readSampleQrCode(qrCode);
+    if (!qr.ok) {
+      setError(qr.error);
+      return;
+    }
+    if (FINAL_SAMPLE_STEPS.some((step) => !files[step.key])) {
+      setError("Add the mixed pile photo and the photo of the packet with the QR.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const position = await readPosition();
+      const capturedAt = new Date().toISOString();
+      const photos = [];
+      for (const step of FINAL_SAMPLE_STEPS) {
+        const file = files[step.key];
+        if (!file) continue;
+        const uploaded = await uploadOpsFiles(
+          PRODUCTION_BATCH_SAMPLE_BUCKET,
+          step.key,
+          [file],
+          PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES,
+        );
+        const stored = uploaded[0];
+        if (!stored) throw new Error(`The ${step.label} photo did not upload.`);
+        photos.push({
+          step: step.key,
+          path: stored.path,
+          file_name: stored.file_name,
+          content_type: stored.content_type,
+          captured_at: capturedAt,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        });
+      }
+      const saved = await createProductionBatchSample({
+        production_batch_id: detail.production_batch_id,
+        collected_at: capturedAt,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        sample_qr_code: qr.value,
+        site_qr_codes: matched.value,
+        photos,
+      });
+      if (saved.error || !saved.data) throw new Error(saved.error || "The sample could not be saved.");
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The sample could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      className="space-y-4 rounded-2xl border border-border bg-white p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <h2 className="text-lg font-medium text-brand-dark">Final packet</h2>
+      <p className="text-sm text-text-secondary">
+        Scan the QR, then photograph the packet with the QR on it. The scan is stored as the sample id.
+      </p>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium text-brand-dark">Mixed pile</span>
+        <span className="block text-sm text-text-secondary">Photograph the pile made from the site samples.</span>
+        <input
+          type="file"
+          accept={PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES.join(",")}
+          required
+          className="block min-h-12 w-full text-sm"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            setFiles((current) => ({ ...current, mixed: file }));
+          }}
+        />
+      </label>
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-brand-dark">Scan QR</p>
+        <p className="text-sm text-text-secondary">The scan is stored as the sample id.</p>
+        <label className="inline-flex min-h-12 cursor-pointer items-center rounded-xl border border-brand-dark bg-brand-surface px-4 text-base font-medium text-brand-dark">
+          {scanning ? "Reading the QR…" : "Scan QR"}
+          <input
+            type="file"
+            accept={PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES.join(",")}
+            capture="environment"
+            className="sr-only"
+            onChange={(event) => {
+              void scanPacket(event.target.files?.[0]);
+            }}
+          />
+        </label>
+        {qrCode ? <p className="text-base font-medium text-brand-dark">ID {qrCode}</p> : null}
+      </div>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium text-brand-dark">Photo of the packet with QR</span>
+        <span className="block text-sm text-text-secondary">Photograph the packet with the QR on it.</span>
+        <input
+          type="file"
+          accept={PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES.join(",")}
+          capture="environment"
+          required
+          className="block min-h-12 w-full text-sm"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            setFiles((current) => ({ ...current, packet: file }));
+          }}
+        />
+      </label>
+      {error ? <p className="text-sm text-status-error">{error}</p> : null}
+      <button
+        type="submit"
+        disabled={saving}
+        className="flex min-h-14 w-full items-center justify-center rounded-xl bg-brand-dark px-4 text-base font-medium text-white disabled:opacity-50"
+      >
+        {saving ? "Saving…" : "Save sample"}
+      </button>
+    </form>
+  );
+}
+
+function readPosition(): Promise<{ latitude: number; longitude: number }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This browser has no location. Take the sample on the phone."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+      () => reject(new Error("Allow location, or take the sample on the phone.")),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  });
 }
 
 function ReceiveButton({ sampleId, onSaved }: { sampleId: string; onSaved: () => void }) {

@@ -32,8 +32,8 @@ export const FINAL_SAMPLE_STEPS = [
   },
   {
     key: "packet",
-    label: "Packet with QR",
-    detail: "Photograph the final packet with the QR on it.",
+    label: "Photo of the packet with QR",
+    detail: "Photograph the packet with the QR on it.",
   },
 ] as const;
 

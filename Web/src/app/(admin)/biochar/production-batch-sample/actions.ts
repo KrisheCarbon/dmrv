@@ -3,6 +3,7 @@
 import { backendQuery } from "@/lib/backendApi";
 import type {
   ProductionBatchSampleDetail,
+  ProductionBatchSamplePhotoInput,
   ProductionBatchSampleSummary,
   StoredDocumentInput,
 } from "@krishecarbon/shared";
@@ -13,6 +14,21 @@ export async function listProductionBatchSamples() {
 
 export async function loadProductionBatchSample(productionBatchId: string) {
   return backendQuery<ProductionBatchSampleDetail>(`/production-batch-samples/${productionBatchId}`);
+}
+
+export async function createProductionBatchSample(payload: {
+  production_batch_id: string;
+  collected_at: string;
+  latitude: number;
+  longitude: number;
+  sample_qr_code: string;
+  site_qr_codes: string[];
+  photos: ProductionBatchSamplePhotoInput[];
+}) {
+  return backendQuery<ProductionBatchSampleDetail>("/production-batch-samples", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function receiveProductionBatchSample(sampleId: string) {
