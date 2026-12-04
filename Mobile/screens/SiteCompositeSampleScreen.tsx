@@ -256,9 +256,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
           />
         ) : (
           <>
-            <Text style={styles.body}>
-              Production batches assigned to you. A batch closes at 200 tonnes, counting every site, or 6 months after it started. Open a batch to take one site composite sample from each site, then create the final sample.
-            </Text>
+            <Text style={styles.body}>Closing at 200 t. Limit 205 t.</Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {!loading && batches.length === 0 ? (
@@ -373,9 +371,7 @@ function BatchSample({
       <Text style={styles.meta}>
         {formatTonnes(card.dry_biochar_tonnes)} from {formatRuns(card.run_count)} kiln runs. Closed on {card.close_reason}, {formatDay(card.ended_on)}.
       </Text>
-      <Text style={styles.body}>
-        Photograph the mixed pile, then photograph the packet and scan its QR. This QR is the site sample id.
-      </Text>
+      <Text style={styles.body}>Photograph the pile. Scan the packet QR. That QR is the sample id.</Text>
 
       {card.sample ? (
         <View>
@@ -456,6 +452,7 @@ function BatchSample({
                 localUri={draft[step.key]?.uri}
                 metadata={draft[step.key]?.metadata}
                 capturing={capturing === step.key}
+                captureLabel={step.key === "packet" ? "Scan QR" : "Take photo"}
                 onCapture={() => void capture(step.key)}
                 onRemove={() => {
                   if (step.key === "packet") setSampleQr("");
@@ -464,6 +461,7 @@ function BatchSample({
               />
             </View>
           ))}
+          {sampleQr ? <Text style={styles.status}>ID {sampleQr}</Text> : null}
           {message ? <Text style={styles.error}>{message}</Text> : null}
           <PrimaryButton title="Save sample" onPress={() => void save()} loading={saving} />
         </View>

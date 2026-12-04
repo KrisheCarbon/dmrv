@@ -84,7 +84,7 @@ export default function SiteCompositeSamplePage({
       <PageHeader
         level={embedded ? "section" : "page"}
         title="Site composite sample"
-        description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, using each kiln's dry bulk density, or 6 months after production started."
+        description="Photograph the pile. Scan the packet QR. That QR is the sample id."
         action={
           <DownloadExcelButton
             filename="site-composite-samples.xlsx"

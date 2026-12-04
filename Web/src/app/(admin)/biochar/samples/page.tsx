@@ -130,7 +130,7 @@ export default function SamplesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Sample"
-        description="Production batches assigned to you. Open a batch to take one site composite sample from each site, then create the final sample."
+        description="Closing at 200 t. Limit 205 t."
       />
       {view.name === "batch" ? (
         <button

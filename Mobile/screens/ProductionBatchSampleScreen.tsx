@@ -319,9 +319,7 @@ function BatchDetail({
       ) : null}
       {ready ? (
         <View>
-          <Text style={styles.body}>
-            Scan each site sample QR. It has to match the QR stored for that site. Then photograph the mixed pile and the final packet.
-          </Text>
+          <Text style={styles.body}>Scan each site QR. Photograph the mix and the packet QR.</Text>
           {(detail?.sites ?? []).map((site) => (
             <View key={site.site_key} style={styles.step}>
               <Text style={styles.stepDetail}>
@@ -344,6 +342,7 @@ function BatchDetail({
                 localUri={draft[step.key]?.uri}
                 metadata={draft[step.key]?.metadata}
                 capturing={capturing === step.key}
+                captureLabel={step.key === "packet" ? "Scan QR" : "Take photo"}
                 onCapture={() => void capture(step.key)}
                 onRemove={() => {
                   if (step.key === "packet") setQrCode("");

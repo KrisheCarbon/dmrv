@@ -1,4 +1,4 @@
-import { RAINBOW_LAB_BATCH_TONNES } from "./rainbowCredits";
+import { RAINBOW_LAB_BATCH_TOLERANCE_TONNES, RAINBOW_LAB_BATCH_TONNES } from "./rainbowCredits";
 
 /** Private file bucket for the five Site Composite Sample photos. */
 export const SITE_COMPOSITE_SAMPLE_BUCKET = "site-composite-samples";
@@ -121,20 +121,16 @@ export function productionBatchCloseReason(dryTonnes: number): SiteCompositeSamp
   return "6 months";
 }
 
-/** What the supervisor should do once a production batch is ready for the sample. */
+/** Short close notice. 200 t starts the close. 205 t is the limit. */
 export function siteCompositeSupervisorNotice(
   reason: SiteCompositeSampleCloseReason,
-  startedOn: string,
-  tonnes: number,
+  _startedOn: string,
+  _tonnes: number,
 ): string {
   if (reason === "200 tonnes") {
-    const shown = Number.isFinite(tonnes)
-      ? tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })
-      : "200";
-    return `This batch has reached ${shown} tonnes, using each kiln's dry bulk density. Take the site composite sample.`;
+    return `Closing at ${RAINBOW_LAB_BATCH_TONNES} t. Limit ${RAINBOW_LAB_BATCH_TOLERANCE_TONNES} t.`;
   }
-  const started = startedOn.slice(0, 10);
-  return `Six months have passed since this production batch started on ${started}. Take the site composite sample.`;
+  return "Closing. 6 months.";
 }
 
 export function readSiteCompositeSamplePhotos(value: unknown): ReadResult<SiteCompositeSamplePhotoInput[]> {
