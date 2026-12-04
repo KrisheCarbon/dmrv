@@ -5,6 +5,7 @@ interface PageHeaderProps {
   description?: string;
   badge?: string;
   action?: ReactNode;
+  level?: "page" | "section";
 }
 
 export default function PageHeader({
@@ -12,12 +13,14 @@ export default function PageHeader({
   description,
   badge,
   action,
+  level = "page",
 }: PageHeaderProps) {
+  const Heading = level === "section" ? "h2" : "h1";
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="space-y-1.5">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl Sbold text-gray-900 tracking-tight">{title}</h1>
+          <Heading className={level === "section" ? "text-lg font-medium text-brand-dark" : "text-2xl font-bold text-brand-dark tracking-tight"}>{title}</Heading>
           {badge ? (
             <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 border border-amber-200">
               {badge}
@@ -25,7 +28,7 @@ export default function PageHeader({
           ) : null}
         </div>
         {description ? (
-          <p className="text-sm text-gray-500 max-w-2xl">{description}</p>
+          <p className="max-w-2xl text-sm text-text-secondary">{description}</p>
         ) : null}
       </div>
       {action ? <div className="flex-shrink-0">{action}</div> : null}

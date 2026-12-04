@@ -246,7 +246,7 @@ export default function PyrolysisDashboardScreen({ navigation }) {
   return (
     <ScreenShell>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Pyrolysis</Text>
+        <Text style={styles.headerTitle}>Kiln runs</Text>
         {canEnter ? (
           <TouchableOpacity
             style={styles.addBtn}

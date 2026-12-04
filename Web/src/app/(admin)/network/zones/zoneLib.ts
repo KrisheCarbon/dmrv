@@ -175,10 +175,8 @@ export function validateZoneCore(input: {
   contactName: string;
   email: string;
   mobileNumber: string;
-  productionStartedOn: string;
   zoneLocation: LocationValue | null;
   affiliation: AffiliationFields;
-  operationModel: ZoneSiteModel | "";
   registry: ZoneRegistry | "";
 }): string | null {
   if (!input.name.trim()) return "Zone name is required.";
@@ -186,20 +184,11 @@ export function validateZoneCore(input: {
   if (!input.email.trim()) return "Email is required.";
   if (!input.mobileNumber.trim()) return "Mobile number is required.";
   if (!input.registry) return "Select a registry: CSI or Rainbow.";
-  if (
-    (input.registry === "rainbow" || input.registry === "both") &&
-    !input.productionStartedOn
-  ) {
-    return "Production start date is required for Rainbow.";
-  }
   if (!isLocationComplete(input.zoneLocation)) {
     return "Zone location is required.";
   }
   if (!isAffiliationComplete(input.affiliation)) {
     return "Affiliation is required.";
-  }
-  if (!input.operationModel) {
-    return "Select an operating model: Hub, Mobile, or Both.";
   }
   return null;
 }
@@ -400,7 +389,7 @@ export interface ZoneSavePayload {
   email?: string | null;
   mobile_number?: string | null;
   production_started_on?: string | null;
-  operation_model: ZoneSiteModel;
+  operation_model?: ZoneSiteModel;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -444,9 +433,8 @@ export function buildZoneSavePayload(input: {
   contactName: string;
   email: string;
   mobileNumber: string;
-  productionStartedOn: string;
   affiliation: AffiliationFields;
-  operationModel: ZoneSiteModel;
+  operationModel: ZoneSiteModel | "";
   confirmedSites: ZoneSiteDraft[];
   supervisorIds: string[];
   hubClusterIds: string[];
@@ -466,24 +454,20 @@ export function buildZoneSavePayload(input: {
     contact_name: input.contactName.trim(),
     email: input.email.trim(),
     mobile_number: input.mobileNumber.trim(),
-    production_started_on: input.productionStartedOn || null,
-    operation_model: input.operationModel,
     supervisor_ids: input.supervisorIds,
-    cluster_assignments: [
+    ...affiliationToDb(input.affiliation),
+  };
+
+  if (input.operationModel) {
+    payload.operation_model = input.operationModel;
+    payload.cluster_assignments = [
       ...(input.operationModel === "mobile" ? [] : uniqueIds(input.hubClusterIds)).map(
         (cluster_id) => ({ cluster_id, model: "hub" as const }),
       ),
       ...(input.operationModel === "hub" ? [] : uniqueIds(input.mobileClusterIds)).map(
         (cluster_id) => ({ cluster_id, model: "mobile" as const }),
       ),
-    ],
-    ...affiliationToDb(input.affiliation),
-  };
-
-  if (input.operationModel === "mobile") {
-    payload.sites = [];
-  } else if (input.confirmedSites.length > 0) {
-    payload.sites = input.confirmedSites.map(siteDraftToPayload);
+    ];
   }
   if (input.contractUrl !== undefined) payload.contract_url = input.contractUrl;
   if (input.trainingCertUrl !== undefined) {

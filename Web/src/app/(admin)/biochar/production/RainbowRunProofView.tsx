@@ -206,7 +206,7 @@ export default function RainbowRunProofView({
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
         <p className="mt-1 text-sm text-neutral-900">
-          The field photo of the biochar surface, taken before quenching. Enter how full the kiln is under the photo. The quantity is that fill times the kontikki capacity times its dry bulk density.
+          This photo is the pile for the kiln run: the biochar surface, taken before quenching. Enter how full the kiln is under the photo. The quantity is that fill times the kontikki capacity times its dry bulk density.
         </p>
         <div className="mt-3 grid gap-3">
           <ProofPhoto

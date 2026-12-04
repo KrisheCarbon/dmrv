@@ -1938,7 +1938,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                   <PyrolysisPhotoSlot
                     label="Biochar level in the kiln"
                     required
-                    hint="Before any water. Show the biochar surface against the kiln wall."
+                    hint="This photo is the pile. Take it before any water, with the biochar surface against the kiln wall."
                     localUri={infoDraft.volume_level_photo_local_uri}
                     remoteUrl={infoDraft.volume_level_photo_url}
                     metadata={infoDraft.volume_level_photo_metadata}

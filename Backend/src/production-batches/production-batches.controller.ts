@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { AuthGuard } from '../auth/auth.guard';
 import {
   ProductionBatchesService,
+  type AddBatchSitePayload,
   type AssignKilnPayload,
   type CreateProductionBatchPayload,
   type DensityPayload,
@@ -49,6 +50,15 @@ export class ProductionBatchesController {
     @Body() body: SetModelPayload,
   ) {
     return this.batches.setModel(user, id, body);
+  }
+
+  @Post(':id/sites')
+  addSite(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: AddBatchSitePayload,
+  ) {
+    return this.batches.addSite(user, id, body);
   }
 
   @Patch(':id/places')

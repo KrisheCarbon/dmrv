@@ -43,6 +43,7 @@ export interface PyrolysisBatchListItem {
   generated_batch_code?: string | null;
   kontikki_id: string;
   kontikki_code: string;
+  kiln_use: 'hub' | 'mobile' | null;
   session_id: string;
   session_status: PyrolysisSessionStatus;
   operator_id: string;
@@ -157,6 +158,7 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   zone_id?: string | null;
   zone_name: string;
   protocol: 'csi' | 'rainbow';
+  kiln_use: 'hub' | 'mobile' | null;
   kiln_photo_url?: string | null;
   kiln_photo_captured_at?: string | null;
   /** Kontikki hardware id, for example Krishe-kiln-01-862288084397726. */
@@ -233,6 +235,7 @@ const BATCH_LIST_SELECT = `
   ),
   kontikkis (
     id,
+    use_model,
     zone_id,
     zone:zones (
       id,
@@ -266,6 +269,7 @@ const BATCH_DETAIL_SELECT = `
   ),
   kontikkis (
     id,
+    use_model,
     module_id,
     zone_id,
     zone:zones (
@@ -572,6 +576,7 @@ export class PyrolysisBatchesService {
         ),
         kontikkis (
           id,
+          use_model,
           zone_id,
           zone:zones (
             id,
@@ -596,6 +601,7 @@ export class PyrolysisBatchesService {
         generated_batch_code: (row.generated_batch_code as string) ?? null,
         kontikki_id: row.kontikki_id as string,
         kontikki_code: row.kontikki_code as string,
+        kiln_use: this.kilnUse(kontikki?.use_model),
         session_id: row.session_id as string,
         session_status: session?.status as PyrolysisSessionStatus,
         operator_id: session?.operator_id as string,
@@ -647,6 +653,7 @@ export class PyrolysisBatchesService {
         ),
         kontikkis (
           id,
+          use_model,
           capacity,
           biochar_bulk_density_kg_m3,
           module_id,
@@ -688,6 +695,7 @@ export class PyrolysisBatchesService {
       zone_id: (kontikki?.zone_id as string) ?? (data.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? (data.zone_name as string) ?? '—',
       protocol: 'rainbow',
+      kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
       kiln_photo_captured_at: this.capturedAt(data.kiln_photo_metadata),
       hardware_id: (kontikki?.module_id as string | null)?.trim() || null,
@@ -733,6 +741,10 @@ export class PyrolysisBatchesService {
     }
   }
 
+  private kilnUse(value: unknown): 'hub' | 'mobile' | null {
+    return value === 'hub' || value === 'mobile' ? value : null;
+  }
+
   private personName(user: unknown): string {
     return (
       entryPersonName(
@@ -760,6 +772,7 @@ export class PyrolysisBatchesService {
       generated_batch_code: (row.generated_batch_code as string) ?? null,
       kontikki_id: row.kontikki_id as string,
       kontikki_code: row.kontikki_code as string,
+      kiln_use: this.kilnUse(kontikki?.use_model),
       session_id: row.session_id as string,
       session_status: session?.status as PyrolysisSessionStatus,
       operator_id: session?.operator_id as string,
@@ -837,6 +850,7 @@ export class PyrolysisBatchesService {
       zone_id: (kontikki?.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? '—',
       protocol: 'csi',
+      kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: null,
       kiln_photo_captured_at: null,
       hardware_id: (kontikki?.module_id as string | null)?.trim() || null,

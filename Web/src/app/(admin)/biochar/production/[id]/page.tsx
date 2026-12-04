@@ -16,7 +16,7 @@ export default function PyrolysisBatchViewPage() {
         onClick={() => router.push("/biochar/production")}
         className="text-sm text-neutral-500 hover:text-brand-dark"
       >
-        ← Production
+        ← Kiln runs
       </button>
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
         <PyrolysisBatchReviewPanel batchId={id} fullPage />

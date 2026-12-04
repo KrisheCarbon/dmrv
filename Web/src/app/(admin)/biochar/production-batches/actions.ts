@@ -16,6 +16,7 @@ export async function createProductionBatch(payload: {
   zone_id: string;
   feedstock_id: string;
   started_on: string;
+  operation_model: "hub" | "mobile" | "both";
 }) {
   return backendFetch<ProductionBatchDetail>("/production-batches", {
     method: "POST",
@@ -27,6 +28,26 @@ export async function setProductionBatchModel(id: string, operation_model: "hub"
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/model`, {
     method: "PATCH",
     body: JSON.stringify({ operation_model }),
+  });
+}
+
+export async function addProductionBatchSite(
+  id: string,
+  payload: {
+    site_name: string;
+    site_location: { lat: number; lng: number; place_name?: string | null; address?: string | null };
+    boundary_geojson: unknown;
+    site_manager_name: string;
+    site_manager_email: string;
+    site_manager_mobile: string;
+    partner_organization_id?: string | null;
+    is_individual_contributor?: boolean;
+    is_from_krishe?: boolean;
+  },
+) {
+  return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/sites`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

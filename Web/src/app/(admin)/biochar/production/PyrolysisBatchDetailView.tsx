@@ -104,6 +104,9 @@ export default function PyrolysisBatchDetailView({
           </DetailRow>
           <DetailRow label="Record id">{data.id}</DetailRow>
           <DetailRow label="Kontikki">{data.kontikki_code}</DetailRow>
+          <DetailRow label="Line">
+            {data.kiln_use === "mobile" ? "Mobile" : data.kiln_use === "hub" ? "Hub" : "—"}
+          </DetailRow>
           <DetailRow label="Zone">
             {data.zone_id ? (
               <Link

@@ -16,6 +16,7 @@ import {
 } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { normalizeSiteBoundary } from '../zones/site-boundary';
 
 export type BatchOperationModel = 'hub' | 'mobile' | 'both';
 
@@ -23,6 +24,24 @@ export interface CreateProductionBatchPayload {
   zone_id: string;
   feedstock_id: string;
   started_on: string;
+  operation_model: BatchOperationModel;
+}
+
+export interface AddBatchSitePayload {
+  site_name: string;
+  site_location: {
+    lat: number;
+    lng: number;
+    place_name?: string | null;
+    address?: string | null;
+  };
+  boundary_geojson: unknown;
+  site_manager_name: string;
+  site_manager_email: string;
+  site_manager_mobile: string;
+  partner_organization_id?: string | null;
+  is_individual_contributor?: boolean;
+  is_from_krishe?: boolean;
 }
 
 export interface SetModelPayload {
@@ -107,7 +126,12 @@ export interface ProductionBatchSummary {
 export interface ProductionBatchDetail extends ProductionBatchSummary {
   places: ProductionBatchPlaceView[];
   unassigned_kilns: Array<{ id: string; kontikki_code: string; kontikki_name: string }>;
-  zone_sites: Array<{ id: string; site_name: string }>;
+  zone_sites: Array<{
+    id: string;
+    site_name: string;
+    site_manager_name: string | null;
+    site_location: { place_name?: string | null; lat?: number; lng?: number } | null;
+  }>;
 }
 
 export interface KilnFeedstock {
@@ -170,6 +194,10 @@ export class ProductionBatchesService {
     if (!payload.zone_id || !payload.feedstock_id) {
       throw new BadRequestException('Choose the zone and the feedstock.');
     }
+    const model = payload.operation_model;
+    if (model !== 'hub' && model !== 'mobile' && model !== 'both') {
+      throw new BadRequestException('Choose hub, mobile, or hub and mobile.');
+    }
     const { data, error } = await this.db.rpc('create_explicit_production_batch', {
       p_zone_id: payload.zone_id,
       p_feedstock_id: payload.feedstock_id,
@@ -178,6 +206,15 @@ export class ProductionBatchesService {
     if (error) throw new BadRequestException(this.rpcMessage(error.message));
     const id = typeof data === 'string' ? data : null;
     if (!id) throw new BadRequestException('The production batch was not created.');
+    try {
+      await this.applyModel(id, model);
+    } catch (err) {
+      await this.db.from('rainbow_production_batches').delete().eq('id', id);
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException(
+        err instanceof Error ? err.message : 'The production batch was not created.',
+      );
+    }
     return this.findById(user, id);
   }
 
@@ -192,14 +229,74 @@ export class ProductionBatchesService {
     if (model !== 'hub' && model !== 'mobile' && model !== 'both') {
       throw new BadRequestException('Choose hub, mobile, or hub and mobile.');
     }
-    const { error } = await this.db
-      .from('rainbow_production_batches')
-      .update({ operation_model: model })
-      .eq('id', batch.id);
+    await this.applyModel(batch.id, model);
+    return this.findById(user, id);
+  }
+
+  async addSite(
+    user: AuthenticatedUser,
+    id: string,
+    payload: AddBatchSitePayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    const batch = await this.requireOpen(id);
+    if (batch.operation_model !== 'hub' && batch.operation_model !== 'both') {
+      throw new BadRequestException('Add a site when this batch runs as hub or hub and mobile.');
+    }
+    const siteName = payload.site_name?.trim() ?? '';
+    const managerName = payload.site_manager_name?.trim() ?? '';
+    const managerEmail = payload.site_manager_email?.trim() ?? '';
+    const managerMobile = payload.site_manager_mobile?.trim() ?? '';
+    if (!siteName || !managerName || !managerEmail || !managerMobile) {
+      throw new BadRequestException('Enter the site name and the site manager name, email, and mobile.');
+    }
+    const location = payload.site_location;
+    if (!location || !Number.isFinite(Number(location.lat)) || !Number.isFinite(Number(location.lng))) {
+      throw new BadRequestException('Choose the site location.');
+    }
+    const boundary = normalizeSiteBoundary(payload.boundary_geojson);
+    if (!boundary) {
+      throw new BadRequestException('Draw the site boundary. A site needs at least three corners.');
+    }
+    const individual = Boolean(payload.is_individual_contributor);
+    const krishe = Boolean(payload.is_from_krishe);
+    const partnerId = individual || krishe ? null : payload.partner_organization_id?.trim() || null;
+    if (!individual && !krishe && !partnerId) {
+      throw new BadRequestException('Choose the site affiliation.');
+    }
+    const { data, error } = await this.db
+      .from('zone_sites')
+      .insert({
+        zone_id: batch.zone_id,
+        site_name: siteName,
+        site_model: 'hub',
+        site_location: {
+          lat: Number(location.lat),
+          lng: Number(location.lng),
+          place_name: location.place_name ?? null,
+          address: location.address ?? null,
+        },
+        boundary_geojson: boundary,
+        site_manager_name: managerName,
+        site_manager_email: managerEmail,
+        site_manager_mobile: managerMobile,
+        partner_organization_id: partnerId,
+        is_individual_contributor: individual,
+        is_from_krishe: krishe,
+      })
+      .select('id')
+      .single();
     if (error) throw new BadRequestException(error.message);
-    if (model === 'mobile') await this.clearHubPlaces(batch.id);
-    if (model === 'hub') await this.clearMobilePlace(batch.id);
-    if (model === 'mobile' || model === 'both') await this.ensureMobilePlace(batch.id);
+    const siteId = data.id as string;
+    const { error: placeError } = await this.db.from('production_batch_places').insert({
+      production_batch_id: batch.id,
+      kind: 'hub',
+      zone_site_id: siteId,
+    });
+    if (placeError) {
+      await this.db.from('zone_sites').delete().eq('id', siteId);
+      throw new BadRequestException(placeError.message);
+    }
     return this.findById(user, id);
   }
 
@@ -555,16 +652,29 @@ export class ProductionBatchesService {
     });
   }
 
-  private async zoneSites(zoneId: string): Promise<Array<{ id: string; site_name: string }>> {
+  private async applyModel(id: string, model: BatchOperationModel): Promise<void> {
+    const { error } = await this.db
+      .from('rainbow_production_batches')
+      .update({ operation_model: model })
+      .eq('id', id);
+    if (error) throw new BadRequestException(error.message);
+    if (model === 'mobile') await this.clearHubPlaces(id);
+    if (model === 'hub') await this.clearMobilePlace(id);
+    if (model === 'mobile' || model === 'both') await this.ensureMobilePlace(id);
+  }
+
+  private async zoneSites(zoneId: string): Promise<ProductionBatchDetail['zone_sites']> {
     const { data, error } = await this.db
       .from('zone_sites')
-      .select('id, site_name')
+      .select('id, site_name, site_manager_name, site_location')
       .eq('zone_id', zoneId)
       .order('site_name', { ascending: true });
     if (error) throw new BadRequestException(error.message);
     return (data ?? []).map((row) => ({
       id: row.id as string,
       site_name: (row.site_name as string) || 'Site',
+      site_manager_name: (row.site_manager_name as string | null) ?? null,
+      site_location: (row.site_location as ProductionBatchDetail['zone_sites'][number]['site_location']) ?? null,
     }));
   }
 

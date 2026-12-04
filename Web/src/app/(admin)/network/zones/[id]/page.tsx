@@ -5,8 +5,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import DataTable from "@/components/table/DataTable";
-import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
-import { parseBoundaryGeojson } from "@krishecarbon/shared";
 import ZoneDocumentsSection from "../ZoneDocumentsSection";
 import { deleteZone, getZone } from "../actions";
 import { unwrapQuery } from "@/lib/queryResult";
@@ -14,10 +12,8 @@ import {
   affiliationFromZone,
   formatZoneClass,
   formatZoneRegistry,
-  formatSiteModel,
   resolveAffiliationLabel,
   resolveKontikkiOperators,
-  resolveSiteAffiliation,
 } from "../zoneLib";
 import type { ZoneDetail } from "@/types";
 
@@ -121,7 +117,6 @@ export default function ZoneViewPage() {
   }
 
   const zoneLocation = data.zone_location;
-  const sites = data.zone_sites ?? [];
   const kontikkis = data.kontikkis ?? [];
 
   const supervisors =
@@ -258,19 +253,11 @@ export default function ZoneViewPage() {
 
           <DetailRow label="Mobile number">{data.mobile_number ?? "—"}</DetailRow>
 
-          <DetailRow label="Production start date">
-            {data.production_started_on?.slice(0, 10) ?? "—"}
-          </DetailRow>
-
           <DetailRow label="Affiliation">
             {resolveAffiliationLabel({
               ...affiliationFromZone(data),
               partner_organizations: data.partner_organizations,
             })}
-          </DetailRow>
-
-          <DetailRow label="Operating model">
-            {data.operation_model ? formatSiteModel(data.operation_model) : "—"}
           </DetailRow>
 
           <DetailRow label="Zone location">
@@ -316,80 +303,6 @@ export default function ZoneViewPage() {
             </DetailRow>
           )}
         </dl>
-      </section>
-
-      <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm shadow-neutral-200/40">
-        <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-semibold text-neutral-900">Project sites</h2>
-            <p className="mt-0.5 text-sm text-neutral-500">
-              Fixed project sites for this zone.
-            </p>
-          </div>
-          {readOnly ? null : (
-            <Link
-              href={`/network/zones/${data.id}/edit`}
-              className="inline-flex items-center justify-center rounded-xl border border-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
-            >
-              Add site
-            </Link>
-          )}
-        </div>
-
-        <div className="px-6 py-4">
-          {sites.length === 0 ? (
-            <p className="text-sm text-neutral-500">No project sites yet.</p>
-          ) : (
-            <div className="divide-y divide-neutral-100">
-              {sites.map((site) => {
-                const location = site.site_location;
-
-                return (
-                  <dl key={site.id} className="py-2 first:pt-0 last:pb-0">
-                    <DetailRow label="Site name">
-                      {site.site_name?.trim() || "Unnamed site"}
-                    </DetailRow>
-                    <DetailRow label="Affiliation">
-                      {resolveSiteAffiliation(site)}
-                    </DetailRow>
-                    <DetailRow label="Site location">
-                      {location?.place_name ??
-                        (location
-                          ? `${location.lat}, ${location.lng}`
-                          : "—")}
-                    </DetailRow>
-                    <DetailRow label="Site boundary">
-                      {parseBoundaryGeojson(site.boundary_geojson).length >= 3 ? (
-                        <div className="mt-2 max-w-xl">
-                          <SiteBoundaryMap
-                            readOnly
-                            points={parseBoundaryGeojson(site.boundary_geojson)}
-                          />
-                        </div>
-                      ) : (
-                        "Not drawn yet. Edit this zone and trace the site before the next kiln run."
-                      )}
-                    </DetailRow>
-                    <DetailRow label="Villages">
-                      {(site.zone_site_villages ?? [])
-                        .map((row) => row.cluster_villages?.village_name?.trim())
-                        .filter((name): name is string => Boolean(name))
-                        .join(", ") || "—"}
-                    </DetailRow>
-                    <DetailRow label="Site manager">
-                      {site.site_manager_name ?? "—"}
-                    </DetailRow>
-                    <DetailRow label="Manager contact">
-                      {[site.site_manager_email, site.site_manager_mobile]
-                        .filter(Boolean)
-                        .join(" · ") || "—"}
-                    </DetailRow>
-                  </dl>
-                );
-              })}
-            </div>
-          )}
-        </div>
       </section>
 
       <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm shadow-neutral-200/40">

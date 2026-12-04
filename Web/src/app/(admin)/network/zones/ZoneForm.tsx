@@ -24,7 +24,6 @@ import {
   createEmptySiteDraft,
   EMPTY_AFFILIATION,
   extractSupervisorIds,
-  formatSiteModel,
   splitClusterAssignments,
   validateZoneClusters,
   isSiteComplete,
@@ -32,7 +31,6 @@ import {
   selectValueToAffiliation,
   siteToDraft,
   validateZoneCore,
-  validateZoneSites,
   normalizeOtherDocumentPaths,
 } from "./zoneLib";
 import type { ZoneSavePayload } from "./zoneLib";
@@ -366,8 +364,8 @@ export default function ZoneForm({
       return;
     }
 
-    if (!zoneLocation || !operationModel) {
-      setError("Zone location and operating model are required.");
+    if (!zoneLocation) {
+      setError("Zone location is required.");
       setSaving(false);
       saveInFlight.current = false;
       return;
@@ -378,10 +376,8 @@ export default function ZoneForm({
       contactName,
       email,
       mobileNumber,
-      productionStartedOn,
       zoneLocation,
       affiliation,
-      operationModel,
       registry,
     });
     if (coreError) {
@@ -391,23 +387,23 @@ export default function ZoneForm({
       return;
     }
 
-    const clusterError = validateZoneClusters(
-      operationModel,
-      hubClusterIds,
-      mobileClusterIds,
-    );
-    if (clusterError) {
-      setError(clusterError);
-      setSaving(false);
-      saveInFlight.current = false;
-      return;
-    }
+    const modelForClusters: ZoneSiteModel | "" =
+      hubClusterIds.length > 0 && mobileClusterIds.length > 0
+        ? "both"
+        : hubClusterIds.length > 0
+          ? "hub"
+          : mobileClusterIds.length > 0
+            ? "mobile"
+            : "";
 
-    const sitesToSave = sitesRequired ? pruneSiteVillages(confirmedSites) : [];
-    if (sitesRequired) {
-      const sitesError = validateZoneSites(sitesToSave);
-      if (sitesError) {
-        setError(sitesError);
+    if (modelForClusters) {
+      const clusterError = validateZoneClusters(
+        modelForClusters,
+        hubClusterIds,
+        mobileClusterIds,
+      );
+      if (clusterError) {
+        setError(clusterError);
         setSaving(false);
         saveInFlight.current = false;
         return;
@@ -425,10 +421,9 @@ export default function ZoneForm({
         contactName,
         email,
         mobileNumber,
-        productionStartedOn,
         affiliation,
-        operationModel,
-        confirmedSites: sitesToSave,
+        operationModel: modelForClusters,
+        confirmedSites: [],
         supervisorIds,
         hubClusterIds,
         mobileClusterIds,
@@ -592,22 +587,6 @@ export default function ZoneForm({
           value={contactName}
           onChange={(e) => setContactName(e.target.value)}
         />
-        <div className="space-y-1.5">
-          <label className={labelClass} htmlFor="production-started-on">
-            Production start date
-            {registry === "rainbow" || registry === "both" ? " *" : ""}
-          </label>
-          <input
-            id="production-started-on"
-            type="date"
-            className={inputClass}
-            value={productionStartedOn}
-            onChange={(e) => setProductionStartedOn(e.target.value)}
-          />
-          <p className="text-xs text-neutral-500">
-            The site composite sample is due 6 months after a production batch starts, or at 200 tonnes from each kiln's dry bulk density.
-          </p>
-        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="email"
@@ -638,140 +617,14 @@ export default function ZoneForm({
         </div>
       </section>
 
-      <section
-        ref={operationModelSectionRef}
-        className={`${sectionClass} scroll-mt-6`}
-      >
-        <div>
-          <p className={sectionEyebrowClass}>Model</p>
-          <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Operating model *
-          </h3>
-          <p className="mt-1 text-sm text-neutral-500">
-            Choose how this zone operates. Clusters come next. Hub sites
-            come after the hub clusters are chosen.
-          </p>
-        </div>
-        <div
-          role="radiogroup"
-          aria-label="Operating model"
-          className="grid gap-3 sm:grid-cols-3"
-        >
-          {operationModelOptions.map((option) => {
-            const selected = operationModel === option.value;
-
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => handleOperationModelChange(option.value)}
-                className={`flex min-h-28 flex-col justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${
-                  selected
-                    ? "border-brand-dark-hover bg-white text-neutral-950 shadow-sm ring-2 ring-brand-green/25"
-                    : "border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400"
-                }`}
-              >
-                <span className="flex items-center justify-between gap-3">
-                  <span className="font-semibold">{option.title}</span>
-                  <span
-                    className={`h-3 w-3 rounded-full border ${
-                      selected
-                        ? "border-brand-dark-hover bg-brand-green"
-                        : "border-neutral-300 bg-white"
-                    }`}
-                  />
-                </span>
-                <span>
-                  <span className="block leading-5 text-neutral-600">
-                    {option.description}
-                  </span>
-                  <span className="mt-3 block text-xs font-medium text-neutral-500">
-                    {option.detail}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {selectedOperationModel ? (
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
-            <span className="font-semibold text-neutral-950">
-              {selectedOperationModel.title}
-            </span>{" "}
-            selected.{" "}
-            {operationModel === "both"
-              ? "Choose which clusters belong to the hub and which belong to mobile."
-              : operationModel === "hub"
-                ? "Choose the clusters that come under the hub."
-                : "Choose the clusters this mobile zone covers."}
-          </div>
-        ) : null}
-      </section>
-
-      {operationModel ? (
-        <ClusterAssignmentSection
-          zoneId={zoneId}
-          model={operationModel}
-          hubIds={hubClusterIds}
-          mobileIds={mobileClusterIds}
-          onHubChange={setHubClusterIds}
-          onMobileChange={setMobileClusterIds}
-        />
-      ) : null}
-
-      {usesHub && hubClusterIds.length > 0 ? (
-        <ProjectSitesSection
-          confirmedSites={confirmedSites}
-          onConfirmedChange={setConfirmedSites}
-          draftSites={draftSites}
-          onDraftChange={setDraftSites}
-          required={confirmedSites.length === 0}
-          villages={villages.filter((village) =>
-            hubClusterIds.includes(village.cluster_id),
-          )}
-        />
-      ) : usesHub ? (
-        <section className={sectionClass}>
-          <p className={sectionEyebrowClass}>Project sites</p>
-          <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Sites come after the hub clusters
-          </h3>
-          <p className="mt-1 text-sm text-neutral-500">
-            Choose the clusters under the hub. Then add site 1, site 2, and
-            the rest. Villages from those clusters can be added on each site,
-            and that step can be left empty.
-          </p>
-        </section>
-      ) : operationModel ? (
-        <section className={`${sectionClass} space-y-3`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className={sectionEyebrowClass}>Project sites</p>
-              <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-                Not required for {formatSiteModel(operationModel)}
-              </h3>
-              <p className="mt-1 text-sm text-neutral-500">
-                This keeps mobile-only zones simple. Switch back to Hub or
-                Hub + Mobile if you need to manage fixed project sites.
-              </p>
-            </div>
-            {confirmedSites.length > 0 ? (
-              <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
-                {confirmedSites.length} saved in this form
-              </span>
-            ) : null}
-          </div>
-          {confirmedSites.length > 0 ? (
-            <p className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
-              Saving as mobile removes the project sites on this zone.
-              A site already used by a biomass collection stays until that
-              collection is moved.
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+      <ClusterAssignmentSection
+        zoneId={zoneId}
+        model="both"
+        hubIds={hubClusterIds}
+        mobileIds={mobileClusterIds}
+        onHubChange={setHubClusterIds}
+        onMobileChange={setMobileClusterIds}
+      />
 
       <SupervisorSection ids={supervisorIds} onChange={setSupervisorIds} />
 
@@ -1197,15 +1050,12 @@ function ClusterAssignmentSection({
       <div>
         <p className={sectionEyebrowClass}>Clusters</p>
         <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-          {model === "both"
-            ? "Which clusters are hub, and which are mobile?"
-            : model === "hub"
-              ? "Which clusters come under the hub?"
-              : "Which clusters does mobile cover?"}
+          Clusters on this zone
         </h3>
         <p className="mt-1 text-sm text-neutral-500">
-          A cluster can belong to one zone only. In this zone it is either hub
-          or mobile, not both.
+          A cluster can belong to one zone only. Mark each cluster as hub or
+          mobile. The operating model for a kiln run is chosen on the production
+          batch.
         </p>
       </div>
       {showHub ? (

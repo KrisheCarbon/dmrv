@@ -59,12 +59,9 @@ export const MAIN_NAV: NavEntry[] = [
     children: [
       { href: "/biochar", label: "Overview", exact: true },
       { href: "/biochar/biomass-collection", label: "Biomass collection" },
-      { href: "/biochar/production", label: "Production" },
+      { href: "/biochar/production", label: "Kiln runs" },
       { href: "/biochar/production-batches", label: "Production batches" },
-      { href: "/biochar/on-site-store", label: "Left on site" },
-      { href: "/biochar/site-composite-sample", label: "Site composite sample" },
-      { href: "/biochar/production-batch-sample", label: "Final sample" },
-      { href: "/biochar/sample-remainder", label: "Sample remainder" },
+      { href: "/biochar/samples", label: "Samples" },
       { href: "/biochar/mixing", label: "Mixing" },
       { href: "/biochar/application", label: "Application" },
       { href: "/biochar/fuel", label: "Fuel" },
@@ -134,7 +131,7 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "biochar",
     title: "Biochar",
-    description: "Biomass collection, production runs, mixing, application, feedstock, sensor data, and hardware testing.",
+    description: "Biomass collection, kiln runs, production batches, samples, mixing, application, feedstock, sensor data, and hardware testing.",
     href: "/biochar",
     links: MAIN_NAV.find(
       (n): n is NavGroupConfig => n.type === "group" && n.label === "Biochar",

@@ -98,7 +98,7 @@ export interface CreateZonePayload {
   email?: string | null;
   mobile_number?: string | null;
   production_started_on?: string | null;
-  operation_model: ZoneSiteModel;
+  operation_model?: ZoneSiteModel | null;
   partner_organization_id?: string | null;
   is_individual_contributor?: boolean;
   is_from_krishe?: boolean;
@@ -418,7 +418,7 @@ export class ZonesService {
         email: payload.email?.trim() || null,
         mobile_number: payload.mobile_number?.trim() || null,
         production_started_on: payload.production_started_on || null,
-        operation_model: payload.operation_model,
+        operation_model: payload.operation_model ?? null,
         contract_url: payload.contract_url ?? null,
         training_cert_url: payload.training_cert_url ?? null,
         other_document_url: payload.other_document_url ?? null,
@@ -433,21 +433,31 @@ export class ZonesService {
     const id = data.id as string;
 
     try {
-      const assignments = this.normalizeClusterAssignments(
-        payload.operation_model,
-        payload.cluster_assignments,
-        payload.cluster_ids,
-      );
-      this.assertAssignmentShape(payload.operation_model, assignments);
-      await this.assertClustersFree(id, assignments);
-      await this.syncClusterRows(id, assignments);
-
-      if (payload.sites?.length) {
-        await this.insertSites(
-          id,
+      if (payload.operation_model) {
+        const assignments = this.normalizeClusterAssignments(
           payload.operation_model,
-          payload.sites,
-          hubClusterIds(assignments),
+          payload.cluster_assignments,
+          payload.cluster_ids,
+        );
+        this.assertAssignmentShape(payload.operation_model, assignments);
+        await this.assertClustersFree(id, assignments);
+        await this.syncClusterRows(id, assignments);
+
+        if (payload.sites?.length) {
+          await this.insertSites(
+            id,
+            payload.operation_model,
+            payload.sites,
+            hubClusterIds(assignments),
+          );
+        }
+      } else if (
+        (payload.cluster_assignments?.length ?? 0) > 0 ||
+        (payload.cluster_ids?.length ?? 0) > 0 ||
+        (payload.sites?.length ?? 0) > 0
+      ) {
+        throw new BadRequestException(
+          'Sites and the operating model belong on the production batch.',
         );
       }
 

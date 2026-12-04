@@ -57,8 +57,8 @@ const BASE_MODULES = [
   },
   {
     id: "pyrolysis",
-    title: "Pyrolysis",
-    desc: "Log batch runs & production data",
+    title: "Kiln runs",
+    desc: "Log a kiln run and the biochar pile",
     active: true,
     screen: "PyrolysisDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
@@ -72,15 +72,6 @@ const BASE_MODULES = [
     screen: "PackingDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
     showSyncStatus: true
-  },
-  {
-    id: "on-site-store",
-    title: "Left on site",
-    desc: "Mobile kilns leave the biochar where it was made",
-    active: true,
-    screen: "OnSiteStore",
-    roles: ["admin", "manager", "supervisor", "climapreneur"],
-    kilnUse: "mobile"
   },
   {
     id: "mixing",

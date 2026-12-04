@@ -34,7 +34,7 @@ function formatTonnes(value: number): string {
   return `${value.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t`;
 }
 
-export default function SiteCompositeSamplePage() {
+export default function SiteCompositeSamplePage({ embedded = false }: { embedded?: boolean }) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<SiteCompositeBatchCard[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -70,6 +70,7 @@ export default function SiteCompositeSamplePage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        level={embedded ? "section" : "page"}
         title="Site composite sample"
         description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, using each kiln's dry bulk density, or 6 months after production started."
         action={

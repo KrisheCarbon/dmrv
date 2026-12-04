@@ -1,11 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { boundaryPointsToGeojson, type GeoPoint } from "@krishecarbon/shared";
 import PageHeader from "@/components/PageHeader";
+import LocationPicker from "@/components/maps/Locationpicker";
+import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
+import { browserData } from "@/lib/awsDataBrowser";
+import type { LocationValue } from "@/types";
+import {
+  affiliationToDb,
+  affiliationToSelectValue,
+  EMPTY_AFFILIATION,
+  isAffiliationComplete,
+  selectValueToAffiliation,
+} from "../../network/zones/zoneLib";
+import type { AffiliationFields } from "@/types";
 import { listFeedstocks } from "../feedstock/actions";
 import { listZones } from "../../network/zones/actions";
 import type { FeedstockDetail, ZoneDetail } from "@/types";
 import {
+  addProductionBatchSite,
   assignProductionBatchKiln,
   createProductionBatch,
   listProductionBatches,
@@ -137,6 +151,7 @@ function CreateBatch({
   const [zoneId, setZoneId] = useState("");
   const [feedstockId, setFeedstockId] = useState("");
   const [startedOn, setStartedOn] = useState("");
+  const [model, setModel] = useState<"" | "hub" | "mobile" | "both">("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const choices = feedstocks.filter((item) => item.zone_id === zoneId);
@@ -145,10 +160,14 @@ function CreateBatch({
     setSaving(true);
     setError("");
     try {
+      if (model !== "hub" && model !== "mobile" && model !== "both") {
+        throw new Error("Choose hub, mobile, or hub and mobile.");
+      }
       const created = await createProductionBatch({
         zone_id: zoneId,
         feedstock_id: feedstockId,
         started_on: startedOn,
+        operation_model: model,
       });
       onCreated(created.id);
     } catch (err) {
@@ -168,7 +187,7 @@ function CreateBatch({
     >
       <h2 className="text-lg font-medium text-brand-dark">New production batch</h2>
       <p className="text-sm text-text-secondary">
-        The start date and feedstock create the batch. Sites and kilns are added after it exists.
+        Every batch has a start date, a feedstock, and an operating model. Sites and kontikkis are added after it exists.
       </p>
       <label className="block space-y-1">
         <span className="text-sm font-medium text-brand-dark">Zone</span>
@@ -204,6 +223,20 @@ function CreateBatch({
               {item.biomass_type}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium text-brand-dark">Operating model</span>
+        <select
+          required
+          className={inputClass}
+          value={model}
+          onChange={(event) => setModel(event.target.value as "" | "hub" | "mobile" | "both")}
+        >
+          <option value="">Select hub, mobile, or both</option>
+          <option value="hub">Hub</option>
+          <option value="mobile">Mobile</option>
+          <option value="both">Hub and mobile</option>
         </select>
       </label>
       <label className="block space-y-1">
@@ -318,27 +351,37 @@ function BatchDetail({
           <div className="space-y-2">
             <p className="text-sm font-medium text-brand-dark">Hub sites</p>
             {detail.zone_sites.length === 0 ? (
-              <p className="text-sm text-text-secondary">This zone has no hub sites yet.</p>
+              <p className="text-sm text-text-secondary">Add the first site for this batch.</p>
             ) : (
-              detail.zone_sites.map((site) => (
-                <label key={site.id} className="flex min-h-12 items-center gap-3 text-sm text-brand-dark">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5"
-                    checked={siteIds.includes(site.id)}
-                    disabled={closed || saving}
-                    onChange={(event) => {
-                      setSiteIds((current) =>
-                        event.target.checked
-                          ? [...current, site.id]
-                          : current.filter((id) => id !== site.id),
-                      );
-                    }}
-                  />
-                  {site.site_name}
-                </label>
-              ))
+              detail.zone_sites.map((site) => {
+                const place = site.site_location?.place_name?.trim();
+                return (
+                  <label key={site.id} className="flex min-h-12 items-start gap-3 py-2 text-sm text-brand-dark">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-5 w-5"
+                      checked={siteIds.includes(site.id)}
+                      disabled={closed || saving}
+                      onChange={(event) => {
+                        setSiteIds((current) =>
+                          event.target.checked
+                            ? [...current, site.id]
+                            : current.filter((id) => id !== site.id),
+                        );
+                      }}
+                    />
+                    <span>
+                      <span className="block font-medium">{site.site_name}</span>
+                      <span className="block text-text-secondary">
+                        {site.site_manager_name?.trim() || "No site manager"}
+                        {place ? ` · ${place}` : ""}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })
             )}
+            <AddSite batchId={detail.id} disabled={closed || saving} onChanged={onChanged} />
             <button
               type="button"
               disabled={closed || saving}
@@ -367,6 +410,175 @@ function BatchDetail({
           ))}
         </section>
       ))}
+    </div>
+  );
+}
+
+function AddSite({
+  batchId,
+  disabled,
+  onChanged,
+}: {
+  batchId: string;
+  disabled: boolean;
+  onChanged: (next: ProductionBatchDetail) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [location, setLocation] = useState<LocationValue | null>(null);
+  const [boundary, setBoundary] = useState<GeoPoint[]>([]);
+  const [managerName, setManagerName] = useState("");
+  const [managerEmail, setManagerEmail] = useState("");
+  const [managerMobile, setManagerMobile] = useState("");
+  const [affiliation, setAffiliation] = useState<AffiliationFields>(EMPTY_AFFILIATION);
+  const [partners, setPartners] = useState<Array<{ id: string; org_name: string }>>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    let ignore = false;
+    browserData()
+      .then((db) =>
+        db.from("partner_organizations").select("id, org_name").is("deleted_at", null).order("org_name"),
+      )
+      .then(({ data }) => {
+        if (!ignore) setPartners(data ?? []);
+      })
+      .catch(() => {
+        if (!ignore) setPartners([]);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [open]);
+
+  async function save() {
+    if (!location?.lat || !location.lng) {
+      setError("Choose the site location.");
+      return;
+    }
+    if (boundary.length < 3) {
+      setError("Draw at least three corners for the site.");
+      return;
+    }
+    if (!isAffiliationComplete(affiliation)) {
+      setError("Choose the site affiliation.");
+      return;
+    }
+    const geojson = boundaryPointsToGeojson(boundary);
+    if (!geojson) {
+      setError("Draw at least three corners for the site.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      onChanged(
+        await addProductionBatchSite(batchId, {
+          site_name: name.trim(),
+          site_location: location,
+          boundary_geojson: JSON.parse(geojson) as unknown,
+          site_manager_name: managerName.trim(),
+          site_manager_email: managerEmail.trim(),
+          site_manager_mobile: managerMobile.trim(),
+          ...affiliationToDb(affiliation),
+        }),
+      );
+      setOpen(false);
+      setName("");
+      setLocation(null);
+      setBoundary([]);
+      setManagerName("");
+      setManagerEmail("");
+      setManagerMobile("");
+      setAffiliation(EMPTY_AFFILIATION);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The site could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+        className="min-h-14 rounded-xl border border-brand-dark px-4 text-sm font-medium text-brand-dark disabled:opacity-50"
+      >
+        Add a site
+      </button>
+    );
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-brand-surface p-3">
+      <h3 className="text-base font-medium text-brand-dark">New site</h3>
+      <input
+        className={inputClass}
+        placeholder="Site name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <LocationPicker value={location} onChange={setLocation} />
+      <SiteBoundaryMap points={boundary} onChange={setBoundary} focus={location} />
+      <input
+        className={inputClass}
+        placeholder="Site manager name"
+        value={managerName}
+        onChange={(event) => setManagerName(event.target.value)}
+      />
+      <input
+        className={inputClass}
+        type="email"
+        placeholder="Site manager email"
+        value={managerEmail}
+        onChange={(event) => setManagerEmail(event.target.value)}
+      />
+      <input
+        className={inputClass}
+        placeholder="Site manager mobile"
+        value={managerMobile}
+        onChange={(event) => setManagerMobile(event.target.value)}
+      />
+      <label className="block space-y-1">
+        <span className="text-sm font-medium text-brand-dark">Affiliation</span>
+        <select
+          className={inputClass}
+          value={affiliationToSelectValue(affiliation)}
+          onChange={(event) => setAffiliation(selectValueToAffiliation(event.target.value))}
+        >
+          <option value="">Select affiliation</option>
+          <option value="individual">Individual contributor</option>
+          <option value="krishe">From Krishe</option>
+          {partners.map((partner) => (
+            <option key={partner.id} value={partner.id}>
+              {partner.org_name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error ? <p className="text-sm text-status-error">{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void save()}
+          className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save site"}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setOpen(false)}
+          className="min-h-14 rounded-xl border border-brand-dark px-4 text-sm font-medium text-brand-dark"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

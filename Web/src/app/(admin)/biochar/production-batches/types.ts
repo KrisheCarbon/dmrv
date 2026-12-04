@@ -43,5 +43,10 @@ export interface ProductionBatchSummary {
 export interface ProductionBatchDetail extends ProductionBatchSummary {
   places: ProductionBatchPlace[];
   unassigned_kilns: Array<{ id: string; kontikki_code: string; kontikki_name: string }>;
-  zone_sites: Array<{ id: string; site_name: string }>;
+  zone_sites: Array<{
+    id: string;
+    site_name: string;
+    site_manager_name: string | null;
+    site_location: { place_name?: string | null; lat?: number; lng?: number } | null;
+  }>;
 }

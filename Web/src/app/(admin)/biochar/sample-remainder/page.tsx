@@ -15,7 +15,7 @@ import {
 } from "@krishecarbon/shared";
 import { applySampleRemainder, listSampleRemainders, searchRemainderFarms, weighSampleRemainder } from "./actions";
 
-export default function SampleRemainderPage() {
+export default function SampleRemainderPage({ embedded = false }: { embedded?: boolean }) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<SampleRemainderStock[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -50,6 +50,7 @@ export default function SampleRemainderPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        level={embedded ? "section" : "page"}
         title="Sample remainder"
         description="Weigh the biochar left after sampling and apply it to a farmer. This is separate from bag mixing. A site pile waits for the lab report. The retention pile also waits two years."
         action={

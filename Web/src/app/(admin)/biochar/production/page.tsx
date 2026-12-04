@@ -53,10 +53,14 @@ function productionSheets(batches: PyrolysisBatchListItem[]): ExcelSheet<any>[] 
   );
   return [
     {
-      name: "Pyrolysis runs",
+      name: "Kiln runs",
       columns: [
         { label: "Batch", value: (row) => formatBatchLabel(row) },
         { label: "Kontikki", value: (row) => row.kontikki_code },
+        {
+          label: "Line",
+          value: (row) => (row.kiln_use === "mobile" ? "Mobile" : row.kiln_use === "hub" ? "Hub" : null),
+        },
         { label: "Zone", value: (row) => row.zone_name },
         { label: "Operator", value: (row) => row.operator_name },
         { label: "Session", value: (row) => row.session_status },
@@ -134,6 +138,7 @@ export default function ProductionPage() {
           id: batch.id,
           batch_label: formatBatchLabel(batch),
           kontikki_code: batch.kontikki_code,
+          kiln_use: batch.kiln_use === "mobile" ? "Mobile" : batch.kiln_use === "hub" ? "Hub" : "—",
           zone: batch.zone_name,
           zone_id: batch.zone_id,
           operator_name: batch.operator_name,
@@ -218,10 +223,10 @@ export default function ProductionPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-            Production
+            Kiln runs
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Select a batch to review inline, or open a batch on its own page.
+          <p className="mt-1 text-sm text-text-secondary">
+            Each row is one kiln run. The pile is the biochar-level photo on that run. Hub or Mobile is the kiln line.
           </p>
         </div>
         <DownloadExcelButton
@@ -282,6 +287,7 @@ export default function ProductionPage() {
         columns={[
           { key: "batch_label", label: "Batch" },
           { key: "kontikki_code", label: "Kontikki" },
+          { key: "kiln_use", label: "Line" },
           {
             key: "zone",
             label: "Zone",

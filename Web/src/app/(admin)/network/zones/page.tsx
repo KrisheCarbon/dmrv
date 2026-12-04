@@ -106,8 +106,6 @@ export default function ZonesPage() {
                     { label: "Contact", key: "contact" },
                     { label: "Class", key: "zoneClass" },
                     { label: "Registry", key: "registry" },
-                    { label: "Model", key: "model" },
-                    { label: "Sites", key: "sites" },
                     { label: "Status", key: "status" },
                   ],
                   rows: zones,
@@ -153,8 +151,6 @@ export default function ZonesPage() {
           { key: "contact", label: "Contact" },
           { key: "zoneClass", label: "Class" },
           { key: "registry", label: "Registry" },
-          { key: "model", label: "Model" },
-          { key: "sites", label: "Sites" },
           { key: "status", label: "Status" },
         ]}
         rows={zones}

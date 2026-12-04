@@ -22,7 +22,7 @@ import {
   uploadProductionBatchReport,
 } from "./actions";
 
-export default function ProductionBatchSamplePage() {
+export default function ProductionBatchSamplePage({ embedded = false }: { embedded?: boolean }) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<ProductionBatchSampleSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -69,6 +69,7 @@ export default function ProductionBatchSamplePage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        level={embedded ? "section" : "page"}
         title="Final sample"
         description="One lab sample for each zone batch. It opens when every site sample has a stored QR. Mark it received, then attach the lab report."
         action={
