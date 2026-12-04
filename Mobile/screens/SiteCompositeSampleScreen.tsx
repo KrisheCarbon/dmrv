@@ -280,7 +280,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
                   {formatDay(batch.startedOn)} – {formatDay(batch.endedOn)}
                 </Text>
                 <Text style={styles.status}>
-                  {batch.collected} of {batch.sites.length} site samples
+                  {batch.collected} of {batch.sites.length} site samples collected
                 </Text>
               </Pressable>
             ))}

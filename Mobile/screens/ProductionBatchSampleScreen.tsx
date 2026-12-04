@@ -131,7 +131,7 @@ export default function ProductionBatchSampleScreen({ navigation, route }) {
                   <Text style={styles.cardTitle}>{row.zone_name}</Text>
                   <Text style={styles.meta}>{row.feedstock_name}</Text>
                   <Text style={styles.meta}>
-                    {row.sites_collected} of {row.site_count} site samples · {row.dry_biochar_tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t
+                    {row.sites_collected} of {row.site_count} site samples collected · {row.dry_biochar_tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t
                   </Text>
                   <Text style={styles.status}>{status}</Text>
                 </Pressable>
@@ -285,7 +285,7 @@ function BatchDetail({
     <View>
       <Text style={styles.cardTitle}>{summary.zone_name}</Text>
       <Text style={styles.meta}>
-        {summary.feedstock_name} · {summary.sites_collected} of {summary.site_count} site samples
+        {summary.feedstock_name} · {summary.sites_collected} of {summary.site_count} site samples collected
       </Text>
       <Text style={styles.meta}>{summary.batch_code}</Text>
       {detail?.sites.map((site) => (

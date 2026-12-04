@@ -184,7 +184,7 @@ export default function SamplesPage() {
                   {formatDay(batch.startedOn)} – {formatDay(batch.endedOn)}
                 </span>
                 <span className="text-xs font-medium text-brand-dark">
-                  {collected} of {batch.sites.length} site samples
+                  {collected} of {batch.sites.length} site samples collected
                 </span>
               </button>
             );

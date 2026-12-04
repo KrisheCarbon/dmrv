@@ -163,7 +163,7 @@ export default function ProductionBatchSamplePage({
             >
               <span className="text-base font-medium text-brand-dark">{row.zone_name}</span>
               <span className="text-sm text-text-secondary">
-                {row.feedstock_name} · {row.sites_collected} of {row.site_count} site samples ·{" "}
+                {row.feedstock_name} · {row.sites_collected} of {row.site_count} site samples collected ·{" "}
                 {row.dry_biochar_tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t
               </span>
               <span className="text-sm text-text-secondary">{row.batch_code}</span>
