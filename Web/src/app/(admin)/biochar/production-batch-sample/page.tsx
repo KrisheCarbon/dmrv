@@ -16,9 +16,9 @@ import {
   type UserRole,
 } from "@krishecarbon/shared";
 import {
-  dispatchProductionBatchSample,
   listProductionBatchSamples,
   loadProductionBatchSample,
+  receiveProductionBatchSample,
   uploadProductionBatchReport,
 } from "./actions";
 
@@ -69,8 +69,8 @@ export default function ProductionBatchSamplePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Production batch sample"
-        description="One lab sample for each zone batch. It is ready when every site composite sample in that batch has been collected."
+        title="Final sample"
+        description="One lab sample for each zone batch. It opens when every site sample has a stored QR. Mark it received, then attach the lab report."
         action={
           <DownloadExcelButton
             filename="production-batch-samples.xlsx"
@@ -234,11 +234,10 @@ function BatchDetail({
             <a href={detail.sample.dispatch.signed_url} target="_blank" rel="noreferrer" className="block min-h-12 text-sm font-medium text-brand-dark">
               Open dispatch proof
             </a>
-          ) : canCollect ? (
-            <DispatchForm sampleId={detail.sample.id} onSaved={onChanged} />
-          ) : (
-            <p className="text-sm text-text-secondary">Waiting for the dispatch proof.</p>
-          )}
+          ) : null}
+          {detail.status === "collected" && canCollect ? (
+            <ReceiveButton sampleId={detail.sample.id} onSaved={onChanged} />
+          ) : null}
           {detail.sample.report ? (
             <div className="space-y-1">
               <p className="text-sm text-text-secondary">
@@ -252,10 +251,10 @@ function BatchDetail({
                 </a>
               ) : null}
             </div>
-          ) : detail.sample.dispatch && canCollect ? (
+          ) : detail.status === "received" && canCollect ? (
             <ReportForm sampleId={detail.sample.id} onSaved={onChanged} />
           ) : (
-            <p className="text-sm text-text-secondary">The lab report is attached after the sample is sent.</p>
+            <p className="text-sm text-text-secondary">Mark the sample received before adding the lab report.</p>
           )}
         </section>
       ) : (
@@ -269,69 +268,36 @@ function BatchDetail({
   );
 }
 
-function DispatchForm({ sampleId, onSaved }: { sampleId: string; onSaved: () => void }) {
-  const [file, setFile] = useState<File | null>(null);
+function ReceiveButton({ sampleId, onSaved }: { sampleId: string; onSaved: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   async function save() {
-    if (!file) {
-      setError("Attach the dispatch proof.");
-      return;
-    }
     setSaving(true);
     setError("");
     try {
-      const position = await readPosition();
-      const uploaded = await uploadOpsFiles(
-        PRODUCTION_BATCH_SAMPLE_BUCKET,
-        "dispatch",
-        [file],
-        PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
-      );
-      const stored = uploaded[0];
-      if (!stored) throw new Error("The proof did not upload.");
-      const saved = await dispatchProductionBatchSample(sampleId, {
-        path: stored.path,
-        file_name: stored.file_name,
-        content_type: stored.content_type,
-        captured_at: new Date().toISOString(),
-        latitude: position.latitude,
-        longitude: position.longitude,
-      });
+      const saved = await receiveProductionBatchSample(sampleId);
       if (saved.error) throw new Error(saved.error);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The proof could not be saved.");
+      setError(err instanceof Error ? err.message : "The sample could not be marked received.");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form
-      className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <label className="block space-y-1">
-        <span className="text-sm font-medium text-brand-dark">Dispatch proof</span>
-        <span className="block text-sm text-text-secondary">The handover note or the packet leaving for the lab.</span>
-        <input
-          type="file"
-          accept={PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES.join(",")}
-          required
-          className="block min-h-12 w-full text-sm"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-      </label>
+    <div className="space-y-2">
       {error ? <p className="text-sm text-status-error">{error}</p> : null}
-      <button type="submit" disabled={saving} className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white disabled:opacity-50">
-        {saving ? "Saving…" : "Mark sent to lab"}
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void save()}
+        className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white disabled:opacity-50"
+      >
+        {saving ? "Saving…" : "Mark received"}
       </button>
-    </form>
+    </div>
   );
 }
 
@@ -427,16 +393,3 @@ function ReportForm({ sampleId, onSaved }: { sampleId: string; onSaved: () => vo
   );
 }
 
-function readPosition(): Promise<{ latitude: number; longitude: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("This browser has no location. Attach the proof from the phone."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-      () => reject(new Error("Allow location, or attach the proof from the phone.")),
-      { enableHighAccuracy: true, timeout: 15000 },
-    );
-  });
-}

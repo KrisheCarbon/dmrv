@@ -293,38 +293,6 @@ export default function KontikkiViewPage() {
           </DetailRow>
 
           <DetailRow label="Capacity">{formatKontikkiCapacity(capacity)}</DetailRow>
-          <DetailRow label="Density run 1">
-            {data.density_run_1_kg_m3 == null ? "—" : `${data.density_run_1_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Run 1 date">
-            {data.density_run_1_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
-          </DetailRow>
-          <DetailRow label="Density run 2">
-            {data.density_run_2_kg_m3 == null ? "—" : `${data.density_run_2_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Run 2 date">
-            {data.density_run_2_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
-          </DetailRow>
-          <DetailRow label="Density run 3">
-            {data.density_run_3_kg_m3 == null ? "—" : `${data.density_run_3_kg_m3} kg/m³`}
-          </DetailRow>
-          <DetailRow label="Run 3 date">
-            {data.density_run_3_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
-          </DetailRow>
-          <DetailRow label="Measurement videos">
-            {data.density_video_url ? (
-              <a href={data.density_video_url} className="text-brand-dark hover:underline">
-                Google Drive
-              </a>
-            ) : (
-              "—"
-            )}
-          </DetailRow>
-          <DetailRow label="Dry bulk density">
-            {data.biochar_bulk_density_kg_m3 == null
-              ? "Not measured yet"
-              : `${data.biochar_bulk_density_kg_m3} kg/m³`}
-          </DetailRow>
 
           <DetailRow label="Design document">
             {data.plan_pdf_url ? (

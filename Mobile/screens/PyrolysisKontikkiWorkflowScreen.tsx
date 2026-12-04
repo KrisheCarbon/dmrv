@@ -76,6 +76,7 @@ import {
   fetchMobileNetworkOverview,
   type NetworkFeedstock,
 } from "../services/backendApi";
+import { fetchKilnFeedstock, type KilnFeedstock } from "../services/productionBatchDesk";
 import type { SessionKontikkiView } from "../services/pyrolysisService";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 import { readQrCodeFromPhoto } from "../utils/readQrCode";
@@ -247,6 +248,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const { qrNotice, showQrScanned } = useQrScannedNotice();
   const [submitting, setSubmitting] = useState(false);
   const [feedstockOptions, setFeedstockOptions] = useState<NetworkFeedstock[]>([]);
+  const [lockedFeedstock, setLockedFeedstock] = useState<KilnFeedstock | null>(null);
+  const lockedFeedstockRef = useRef<KilnFeedstock | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [asksForFarmer, setAsksForFarmer] = useState(false);
   const [farmerNames, setFarmerNames] = useState<BiomassFarmerName[]>([]);
@@ -330,12 +333,37 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     let cancelled = false;
 
     async function loadOptions() {
+      if (!kontikki?.kontikkiId) {
+        setOptionsLoading(false);
+        return;
+      }
       try {
-        const overview = await fetchMobileNetworkOverview();
+        if (kontikki.standard !== "rainbow") {
+          const overview = await fetchMobileNetworkOverview();
+          if (cancelled) return;
+          setLockedFeedstock(null);
+          lockedFeedstockRef.current = null;
+          setFeedstockOptions(overview.feedstock ?? []);
+          return;
+        }
+        const assigned = await fetchKilnFeedstock(kontikki.kontikkiId);
         if (cancelled) return;
-        setFeedstockOptions(overview.feedstock ?? []);
+        lockedFeedstockRef.current = assigned;
+        setLockedFeedstock(assigned);
+        if (!assigned) return;
+        setInfoDraft((prev) =>
+          prev.feedstock_id === assigned.feedstock_id
+            ? prev
+            : {
+                ...prev,
+                feedstock_id: assigned.feedstock_id,
+                feedstock_name: assigned.feedstock_name,
+              },
+        );
       } catch {
         if (!cancelled) {
+          setLockedFeedstock(null);
+          lockedFeedstockRef.current = null;
           setFeedstockOptions([]);
         }
       } finally {
@@ -347,7 +375,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [kontikki?.kontikkiId, kontikki?.standard]);
 
   useEffect(() => {
     if (!kontikki || draftLoadedFor.current === kontikki.id) return;
@@ -357,8 +385,14 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       batch_number: payload.batch_number ?? "",
       feedstock_quantity: payload.feedstock_quantity ?? null,
       avg_feedstock_size_cm: payload.avg_feedstock_size_cm ?? null,
-      feedstock_id: payload.feedstock_id ?? null,
-      feedstock_name: payload.feedstock_name ?? "",
+      feedstock_id:
+        kontikki.standard === "rainbow"
+          ? lockedFeedstockRef.current?.feedstock_id ?? payload.feedstock_id ?? null
+          : payload.feedstock_id ?? null,
+      feedstock_name:
+        kontikki.standard === "rainbow"
+          ? lockedFeedstockRef.current?.feedstock_name ?? payload.feedstock_name ?? ""
+          : payload.feedstock_name ?? "",
       source_farm_id: payload.source_farm_id ?? null,
       source_farm_name: payload.source_farm_name ?? null,
       source_farm_field_id: payload.source_farm_field_id ?? null,
@@ -1595,14 +1629,29 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       />
                     </>
                   ) : null}
-                  <FormPicker
-                    label="Feedstock type"
-                    placeholder="Select feedstock"
-                    value={infoDraft.feedstock_id ?? ""}
-                    options={feedstockPickerOptions}
-                    onValueChange={handleFeedstockChange}
-                    enabled={!optionsLoading}
-                  />
+                  {isRainbow ? (
+                    lockedFeedstock ? (
+                      <View style={styles.fieldBlock}>
+                        <Text style={styles.fieldLabel}>Feedstock</Text>
+                        <Text style={styles.fieldValue}>{lockedFeedstock.feedstock_name}</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.fieldHint}>
+                        {optionsLoading
+                          ? "Checking this kiln’s production batch…"
+                          : "This kiln is not on a production batch, so it has no feedstock yet."}
+                      </Text>
+                    )
+                  ) : (
+                    <FormPicker
+                      label="Feedstock type"
+                      placeholder="Select feedstock"
+                      value={infoDraft.feedstock_id ?? ""}
+                      options={feedstockPickerOptions}
+                      onValueChange={handleFeedstockChange}
+                      enabled={!optionsLoading}
+                    />
+                  )}
                   {isRainbow ? (
                     <FormPicker
                       label="Feedstock class *"
@@ -2130,6 +2179,22 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
+  fieldBlock: { gap: spacing.xs },
+  fieldLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
+  },
+  fieldValue: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body,
+    color: colors.text,
+  },
+  fieldHint: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body,
+    color: colors.textSecondary,
+  },
   scroll: { flex: 1 },
   formLock: { gap: spacing.sm },
   lockedBanner: {

@@ -1,0 +1,713 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  canAccessMobileApp,
+  canAccessNetwork,
+  canViewNetwork,
+  conservativeDryBulkDensity,
+  isDmrvViewer,
+  withoutPeopleForDmrvViewer,
+  type DatabaseClient,
+} from '@krishecarbon/shared';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { DATABASE_CLIENT } from '../database/database.module';
+
+export type BatchOperationModel = 'hub' | 'mobile' | 'both';
+
+export interface CreateProductionBatchPayload {
+  zone_id: string;
+  feedstock_id: string;
+  started_on: string;
+}
+
+export interface SetModelPayload {
+  operation_model: BatchOperationModel;
+}
+
+export interface PlacesPayload {
+  zone_site_ids?: string[];
+}
+
+export interface AssignKilnPayload {
+  place_id: string;
+  kontikki_id: string;
+}
+
+export interface DensityPayload {
+  density_run_1_kg_m3: number;
+  density_run_2_kg_m3: number;
+  density_run_3_kg_m3: number;
+  density_run_1_on: string;
+  density_run_2_on: string;
+  density_run_3_on: string;
+  density_video_url: string;
+}
+
+interface BatchRow {
+  id: string;
+  batch_code: string;
+  zone_id: string;
+  site_name: string;
+  feedstock_id: string | null;
+  feedstock_name: string;
+  started_on: string;
+  ended_on: string | null;
+  dry_biochar_tonnes: number | string | null;
+  operation_model: BatchOperationModel | null;
+  explicit: boolean;
+}
+
+export interface ProductionBatchKilnView {
+  id: string;
+  place_id: string;
+  kontikki_id: string;
+  kontikki_code: string;
+  kontikki_name: string;
+  feedstock_id: string | null;
+  feedstock_name: string;
+  density_run_1_kg_m3: number | null;
+  density_run_2_kg_m3: number | null;
+  density_run_3_kg_m3: number | null;
+  density_run_1_on: string | null;
+  density_run_2_on: string | null;
+  density_run_3_on: string | null;
+  density_video_url: string | null;
+  biochar_bulk_density_kg_m3: number | null;
+}
+
+export interface ProductionBatchPlaceView {
+  id: string;
+  kind: 'hub' | 'mobile';
+  zone_site_id: string | null;
+  site_name: string;
+  kilns: ProductionBatchKilnView[];
+}
+
+export interface ProductionBatchSummary {
+  id: string;
+  batch_code: string;
+  zone_id: string;
+  zone_name: string;
+  feedstock_id: string | null;
+  feedstock_name: string;
+  started_on: string;
+  ended_on: string | null;
+  dry_biochar_tonnes: number;
+  operation_model: BatchOperationModel | null;
+  days: number;
+  place_count: number;
+  kiln_count: number;
+}
+
+export interface ProductionBatchDetail extends ProductionBatchSummary {
+  places: ProductionBatchPlaceView[];
+  unassigned_kilns: Array<{ id: string; kontikki_code: string; kontikki_name: string }>;
+  zone_sites: Array<{ id: string; site_name: string }>;
+}
+
+export interface KilnFeedstock {
+  production_batch_id: string;
+  batch_code: string;
+  feedstock_id: string;
+  feedstock_name: string;
+}
+
+@Injectable()
+export class ProductionBatchesService {
+  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
+
+  async list(user: AuthenticatedUser): Promise<ProductionBatchSummary[]> {
+    this.assertCanView(user);
+    const rows = await this.explicitRows();
+    const zones = await this.zoneNames(rows.map((row) => row.zone_id));
+    const counts = await this.counts(rows.map((row) => row.id));
+    return rows.map((row) => this.summary(row, zones, counts));
+  }
+
+  async findById(user: AuthenticatedUser, id: string): Promise<ProductionBatchDetail> {
+    this.assertCanView(user);
+    const batch = await this.requireExplicit(id);
+    const [zones, counts, places, kilns, sites, unassigned] = await Promise.all([
+      this.zoneNames([batch.zone_id]),
+      this.counts([batch.id]),
+      this.places(batch.id),
+      this.kilns(batch),
+      this.zoneSites(batch.zone_id),
+      this.unassignedKilns(batch.zone_id),
+    ]);
+    const kilnsByPlace = new Map<string, ProductionBatchKilnView[]>();
+    for (const kiln of kilns) {
+      const list = kilnsByPlace.get(kiln.place_id) ?? [];
+      list.push(kiln);
+      kilnsByPlace.set(kiln.place_id, list);
+    }
+    const detail: ProductionBatchDetail = {
+      ...this.summary(batch, zones, counts),
+      places: places.map((place) => ({
+        ...place,
+        kilns: kilnsByPlace.get(place.id) ?? [],
+      })),
+      unassigned_kilns: unassigned,
+      zone_sites: sites,
+    };
+    return isDmrvViewer(user.role) ? withoutPeopleForDmrvViewer(detail) : detail;
+  }
+
+  async create(
+    user: AuthenticatedUser,
+    payload: CreateProductionBatchPayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    const started = payload.started_on?.slice(0, 10) ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(started)) {
+      throw new BadRequestException('Enter the start date.');
+    }
+    if (!payload.zone_id || !payload.feedstock_id) {
+      throw new BadRequestException('Choose the zone and the feedstock.');
+    }
+    const { data, error } = await this.db.rpc('create_explicit_production_batch', {
+      p_zone_id: payload.zone_id,
+      p_feedstock_id: payload.feedstock_id,
+      p_started: started,
+    });
+    if (error) throw new BadRequestException(this.rpcMessage(error.message));
+    const id = typeof data === 'string' ? data : null;
+    if (!id) throw new BadRequestException('The production batch was not created.');
+    return this.findById(user, id);
+  }
+
+  async setModel(
+    user: AuthenticatedUser,
+    id: string,
+    payload: SetModelPayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    const batch = await this.requireOpen(id);
+    const model = payload.operation_model;
+    if (model !== 'hub' && model !== 'mobile' && model !== 'both') {
+      throw new BadRequestException('Choose hub, mobile, or hub and mobile.');
+    }
+    const { error } = await this.db
+      .from('rainbow_production_batches')
+      .update({ operation_model: model })
+      .eq('id', batch.id);
+    if (error) throw new BadRequestException(error.message);
+    if (model === 'mobile') await this.clearHubPlaces(batch.id);
+    if (model === 'hub') await this.clearMobilePlace(batch.id);
+    if (model === 'mobile' || model === 'both') await this.ensureMobilePlace(batch.id);
+    return this.findById(user, id);
+  }
+
+  async setPlaces(
+    user: AuthenticatedUser,
+    id: string,
+    payload: PlacesPayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    const batch = await this.requireOpen(id);
+    if (batch.operation_model !== 'hub' && batch.operation_model !== 'both') {
+      throw new BadRequestException('Add hub sites after this batch is set to hub or hub and mobile.');
+    }
+    const wanted = [...new Set((payload.zone_site_ids ?? []).filter(Boolean))];
+    const sites = await this.zoneSites(batch.zone_id);
+    const allowed = new Set(sites.map((site) => site.id));
+    if (wanted.some((siteId) => !allowed.has(siteId))) {
+      throw new BadRequestException('One of those sites is not on this zone.');
+    }
+    const current = await this.places(batch.id);
+    const hubPlaces = current.filter((place) => place.kind === 'hub');
+    const removing = hubPlaces.filter(
+      (place) => place.zone_site_id && !wanted.includes(place.zone_site_id),
+    );
+    if (removing.length) {
+      const assigned = await this.kilns(batch);
+      const blocked = removing.find((place) => assigned.some((kiln) => kiln.place_id === place.id));
+      if (blocked) {
+        throw new BadRequestException(
+          `Move the kilns off ${blocked.site_name} before removing that site.`,
+        );
+      }
+      for (const place of removing) {
+        const { error } = await this.db.from('production_batch_places').delete().eq('id', place.id);
+        if (error) throw new BadRequestException(error.message);
+      }
+    }
+    const present = new Set(
+      hubPlaces.map((place) => place.zone_site_id).filter((siteId): siteId is string => Boolean(siteId)),
+    );
+    for (const siteId of wanted) {
+      if (present.has(siteId)) continue;
+      const { error } = await this.db.from('production_batch_places').insert({
+        production_batch_id: batch.id,
+        kind: 'hub',
+        zone_site_id: siteId,
+      });
+      if (error) throw new BadRequestException(error.message);
+    }
+    return this.findById(user, id);
+  }
+
+  async assignKiln(
+    user: AuthenticatedUser,
+    id: string,
+    payload: AssignKilnPayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    const batch = await this.requireOpen(id);
+    if (!payload.place_id || !payload.kontikki_id) {
+      throw new BadRequestException('Choose the site and the kontikki.');
+    }
+    const places = await this.places(batch.id);
+    const place = places.find((item) => item.id === payload.place_id);
+    if (!place) throw new BadRequestException('That site is not on this production batch.');
+    const { data: kiln, error: kilnError } = await this.db
+      .from('kontikkis')
+      .select('id, zone_id, kontikki_code')
+      .eq('id', payload.kontikki_id)
+      .maybeSingle();
+    if (kilnError) throw new BadRequestException(kilnError.message);
+    if (!kiln || kiln.zone_id !== batch.zone_id) {
+      throw new BadRequestException('That kontikki is not on this zone.');
+    }
+    const open = await this.openAssignment(payload.kontikki_id);
+    if (open) {
+      throw new BadRequestException('This kontikki is already on an open production batch.');
+    }
+    const { error } = await this.db.from('production_batch_kilns').insert({
+      production_batch_id: batch.id,
+      place_id: place.id,
+      kontikki_id: payload.kontikki_id,
+    });
+    if (error) throw new BadRequestException(error.message);
+    return this.findById(user, id);
+  }
+
+  async saveDensity(
+    user: AuthenticatedUser,
+    id: string,
+    kilnId: string,
+    payload: DensityPayload,
+  ): Promise<ProductionBatchDetail> {
+    this.assertCanManage(user);
+    await this.requireOpen(id);
+    const readings = [
+      Number(payload.density_run_1_kg_m3),
+      Number(payload.density_run_2_kg_m3),
+      Number(payload.density_run_3_kg_m3),
+    ];
+    const result = conservativeDryBulkDensity(readings);
+    if (!result) {
+      throw new BadRequestException(
+        'Enter three dry bulk density readings, each between 100 and 700 kg/m³. Their mean minus one standard deviation must stay above zero.',
+      );
+    }
+    const video = this.driveLink(payload.density_video_url);
+    if (!video) {
+      throw new BadRequestException(
+        'Paste the Google Drive link to the videos of the three density measurements.',
+      );
+    }
+    const dates = [
+      this.readDate(payload.density_run_1_on, 'run 1'),
+      this.readDate(payload.density_run_2_on, 'run 2'),
+      this.readDate(payload.density_run_3_on, 'run 3'),
+    ];
+    const { data, error } = await this.db
+      .from('production_batch_kilns')
+      .update({
+        density_run_1_kg_m3: readings[0],
+        density_run_2_kg_m3: readings[1],
+        density_run_3_kg_m3: readings[2],
+        density_run_1_on: dates[0],
+        density_run_2_on: dates[1],
+        density_run_3_on: dates[2],
+        density_video_url: video,
+        biochar_bulk_density_kg_m3: result.density,
+      })
+      .eq('id', kilnId)
+      .eq('production_batch_id', id)
+      .select('id')
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    if (!data) throw new NotFoundException('That kontikki is not on this production batch.');
+    const { error: refreshError } = await this.db.rpc('refresh_due_rainbow_production_batches');
+    if (refreshError) throw new BadRequestException(refreshError.message);
+    return this.findById(user, id);
+  }
+
+  async kilnFeedstock(
+    user: AuthenticatedUser,
+    kontikkiId: string,
+  ): Promise<KilnFeedstock | null> {
+    if (!canViewNetwork(user.role) && !canAccessMobileApp(user.role)) {
+      throw new ForbiddenException('Not allowed to view this kiln.');
+    }
+    return this.feedstockForKiln(kontikkiId);
+  }
+
+  async feedstockForKiln(kontikkiId: string): Promise<KilnFeedstock | null> {
+    if (!kontikkiId) return null;
+    const assignment = await this.openAssignment(kontikkiId);
+    if (!assignment?.feedstock_id) return null;
+    return {
+      production_batch_id: assignment.production_batch_id,
+      batch_code: assignment.batch_code,
+      feedstock_id: assignment.feedstock_id,
+      feedstock_name: assignment.feedstock_name,
+    };
+  }
+
+  private async openAssignment(kontikkiId: string): Promise<{
+    production_batch_id: string;
+    batch_code: string;
+    feedstock_id: string | null;
+    feedstock_name: string;
+  } | null> {
+    const { data, error } = await this.db
+      .from('production_batch_kilns')
+      .select('production_batch_id, kontikki_id')
+      .eq('kontikki_id', kontikkiId);
+    if (error) throw new BadRequestException(error.message);
+    const batchIds = (data ?? []).map((row) => row.production_batch_id as string);
+    if (!batchIds.length) return null;
+    const { data: batches, error: batchError } = await this.db
+      .from('rainbow_production_batches')
+      .select('id, batch_code, feedstock_id, feedstock_name, explicit, ended_on')
+      .in('id', batchIds)
+      .eq('explicit', true)
+      .is('ended_on', null)
+      .limit(1);
+    if (batchError) throw new BadRequestException(batchError.message);
+    const batch = batches?.[0];
+    if (!batch) return null;
+    return {
+      production_batch_id: batch.id as string,
+      batch_code: batch.batch_code as string,
+      feedstock_id: (batch.feedstock_id as string | null) ?? null,
+      feedstock_name: batch.feedstock_name as string,
+    };
+  }
+
+  private async explicitRows(): Promise<BatchRow[]> {
+    const { data, error } = await this.db
+      .from('rainbow_production_batches')
+      .select(
+        'id, batch_code, zone_id, site_name, feedstock_id, feedstock_name, started_on, ended_on, dry_biochar_tonnes, operation_model, explicit',
+      )
+      .eq('explicit', true)
+      .order('started_on', { ascending: false });
+    if (error) throw new BadRequestException(error.message);
+    return (data ?? []) as BatchRow[];
+  }
+
+  private async requireExplicit(id: string): Promise<BatchRow> {
+    const { data, error } = await this.db
+      .from('rainbow_production_batches')
+      .select(
+        'id, batch_code, zone_id, site_name, feedstock_id, feedstock_name, started_on, ended_on, dry_biochar_tonnes, operation_model, explicit',
+      )
+      .eq('id', id)
+      .eq('explicit', true)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    if (!data) throw new NotFoundException('Production batch not found.');
+    return data as BatchRow;
+  }
+
+  private async requireOpen(id: string): Promise<BatchRow> {
+    const batch = await this.requireExplicit(id);
+    if (batch.ended_on) {
+      throw new BadRequestException('This production batch is closed.');
+    }
+    return batch;
+  }
+
+  private async zoneNames(ids: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const names = new Map<string, string>();
+    if (!unique.length) return names;
+    const { data, error } = await this.db.from('zones').select('id, name').in('id', unique);
+    if (error) throw new BadRequestException(error.message);
+    for (const row of data ?? []) names.set(row.id as string, (row.name as string) || 'Zone');
+    return names;
+  }
+
+  private async counts(ids: string[]): Promise<Map<string, { places: number; kilns: number }>> {
+    const counts = new Map<string, { places: number; kilns: number }>();
+    for (const id of ids) counts.set(id, { places: 0, kilns: 0 });
+    if (!ids.length) return counts;
+    const [{ data: places, error: placeError }, { data: kilns, error: kilnError }] = await Promise.all([
+      this.db.from('production_batch_places').select('production_batch_id').in('production_batch_id', ids),
+      this.db.from('production_batch_kilns').select('production_batch_id').in('production_batch_id', ids),
+    ]);
+    if (placeError) throw new BadRequestException(placeError.message);
+    if (kilnError) throw new BadRequestException(kilnError.message);
+    for (const row of places ?? []) {
+      const count = counts.get(row.production_batch_id as string);
+      if (count) count.places += 1;
+    }
+    for (const row of kilns ?? []) {
+      const count = counts.get(row.production_batch_id as string);
+      if (count) count.kilns += 1;
+    }
+    return counts;
+  }
+
+  private summary(
+    row: BatchRow,
+    zones: Map<string, string>,
+    counts: Map<string, { places: number; kilns: number }>,
+  ): ProductionBatchSummary {
+    const count = counts.get(row.id) ?? { places: 0, kilns: 0 };
+    return {
+      id: row.id,
+      batch_code: row.batch_code,
+      zone_id: row.zone_id,
+      zone_name: zones.get(row.zone_id) ?? row.site_name ?? 'Zone',
+      feedstock_id: row.feedstock_id,
+      feedstock_name: row.feedstock_name,
+      started_on: String(row.started_on).slice(0, 10),
+      ended_on: row.ended_on ? String(row.ended_on).slice(0, 10) : null,
+      dry_biochar_tonnes: Number(row.dry_biochar_tonnes ?? 0),
+      operation_model: row.operation_model,
+      days: daysSince(String(row.started_on).slice(0, 10)),
+      place_count: count.places,
+      kiln_count: count.kilns,
+    };
+  }
+
+  private async places(batchId: string): Promise<Omit<ProductionBatchPlaceView, 'kilns'>[]> {
+    const { data, error } = await this.db
+      .from('production_batch_places')
+      .select('id, kind, zone_site_id')
+      .eq('production_batch_id', batchId);
+    if (error) throw new BadRequestException(error.message);
+    const siteIds = (data ?? [])
+      .map((row) => row.zone_site_id as string | null)
+      .filter((siteId): siteId is string => Boolean(siteId));
+    const names = new Map<string, string>();
+    if (siteIds.length) {
+      const { data: sites, error: siteError } = await this.db
+        .from('zone_sites')
+        .select('id, site_name')
+        .in('id', siteIds);
+      if (siteError) throw new BadRequestException(siteError.message);
+      for (const site of sites ?? []) names.set(site.id as string, (site.site_name as string) || 'Site');
+    }
+    return (data ?? []).map((row) => ({
+      id: row.id as string,
+      kind: row.kind as 'hub' | 'mobile',
+      zone_site_id: (row.zone_site_id as string | null) ?? null,
+      site_name:
+        row.kind === 'mobile'
+          ? 'Mobile'
+          : names.get(row.zone_site_id as string) ?? 'Site',
+    }));
+  }
+
+  private async kilns(batch: BatchRow): Promise<ProductionBatchKilnView[]> {
+    const { data, error } = await this.db
+      .from('production_batch_kilns')
+      .select(
+        'id, place_id, kontikki_id, density_run_1_kg_m3, density_run_2_kg_m3, density_run_3_kg_m3, density_run_1_on, density_run_2_on, density_run_3_on, density_video_url, biochar_bulk_density_kg_m3',
+      )
+      .eq('production_batch_id', batch.id);
+    if (error) throw new BadRequestException(error.message);
+    const kontikkiIds = (data ?? []).map((row) => row.kontikki_id as string);
+    const names = new Map<string, { code: string; name: string }>();
+    if (kontikkiIds.length) {
+      const { data: kilns, error: kilnError } = await this.db
+        .from('kontikkis')
+        .select('id, kontikki_code, kontikki_name')
+        .in('id', kontikkiIds);
+      if (kilnError) throw new BadRequestException(kilnError.message);
+      for (const kiln of kilns ?? []) {
+        names.set(kiln.id as string, {
+          code: (kiln.kontikki_code as string) || 'Kiln',
+          name: ((kiln.kontikki_name as string | null) ?? '').trim(),
+        });
+      }
+    }
+    return (data ?? []).map((row) => {
+      const kiln = names.get(row.kontikki_id as string);
+      return {
+        id: row.id as string,
+        place_id: row.place_id as string,
+        kontikki_id: row.kontikki_id as string,
+        kontikki_code: kiln?.code ?? 'Kiln',
+        kontikki_name: kiln?.name || kiln?.code || 'Kiln',
+        feedstock_id: batch.feedstock_id,
+        feedstock_name: batch.feedstock_name,
+        density_run_1_kg_m3: numberOrNull(row.density_run_1_kg_m3),
+        density_run_2_kg_m3: numberOrNull(row.density_run_2_kg_m3),
+        density_run_3_kg_m3: numberOrNull(row.density_run_3_kg_m3),
+        density_run_1_on: dateOrNull(row.density_run_1_on),
+        density_run_2_on: dateOrNull(row.density_run_2_on),
+        density_run_3_on: dateOrNull(row.density_run_3_on),
+        density_video_url: (row.density_video_url as string | null) ?? null,
+        biochar_bulk_density_kg_m3: numberOrNull(row.biochar_bulk_density_kg_m3),
+      };
+    });
+  }
+
+  private async zoneSites(zoneId: string): Promise<Array<{ id: string; site_name: string }>> {
+    const { data, error } = await this.db
+      .from('zone_sites')
+      .select('id, site_name')
+      .eq('zone_id', zoneId)
+      .order('site_name', { ascending: true });
+    if (error) throw new BadRequestException(error.message);
+    return (data ?? []).map((row) => ({
+      id: row.id as string,
+      site_name: (row.site_name as string) || 'Site',
+    }));
+  }
+
+  private async unassignedKilns(zoneId: string): Promise<
+    Array<{ id: string; kontikki_code: string; kontikki_name: string }>
+  > {
+    const { data: kilns, error } = await this.db
+      .from('kontikkis')
+      .select('id, kontikki_code, kontikki_name')
+      .eq('zone_id', zoneId)
+      .order('kontikki_code', { ascending: true });
+    if (error) throw new BadRequestException(error.message);
+    const ids = (kilns ?? []).map((row) => row.id as string);
+    if (!ids.length) return [];
+    const { data: links, error: linkError } = await this.db
+      .from('production_batch_kilns')
+      .select('kontikki_id, production_batch_id')
+      .in('kontikki_id', ids);
+    if (linkError) throw new BadRequestException(linkError.message);
+    const batchIds = [...new Set((links ?? []).map((row) => row.production_batch_id as string))];
+    const open = new Set<string>();
+    if (batchIds.length) {
+      const { data: batches, error: batchError } = await this.db
+        .from('rainbow_production_batches')
+        .select('id')
+        .in('id', batchIds)
+        .eq('explicit', true)
+        .is('ended_on', null);
+      if (batchError) throw new BadRequestException(batchError.message);
+      for (const batch of batches ?? []) open.add(batch.id as string);
+    }
+    const taken = new Set(
+      (links ?? [])
+        .filter((row) => open.has(row.production_batch_id as string))
+        .map((row) => row.kontikki_id as string),
+    );
+    return (kilns ?? [])
+      .filter((row) => !taken.has(row.id as string))
+      .map((row) => ({
+        id: row.id as string,
+        kontikki_code: (row.kontikki_code as string) || 'Kiln',
+        kontikki_name: ((row.kontikki_name as string | null) ?? '').trim(),
+      }));
+  }
+
+  private async clearHubPlaces(batchId: string): Promise<void> {
+    const { error } = await this.db
+      .from('production_batch_places')
+      .delete()
+      .eq('production_batch_id', batchId)
+      .eq('kind', 'hub');
+    if (error) {
+      throw new BadRequestException(
+        'Move the kilns off the hub sites before changing this batch to mobile only.',
+      );
+    }
+  }
+
+  private async clearMobilePlace(batchId: string): Promise<void> {
+    const { error } = await this.db
+      .from('production_batch_places')
+      .delete()
+      .eq('production_batch_id', batchId)
+      .eq('kind', 'mobile');
+    if (error) {
+      throw new BadRequestException(
+        'Move the kilns off Mobile before changing this batch to hub only.',
+      );
+    }
+  }
+
+  private async ensureMobilePlace(batchId: string): Promise<void> {
+    const { data, error } = await this.db
+      .from('production_batch_places')
+      .select('id')
+      .eq('production_batch_id', batchId)
+      .eq('kind', 'mobile')
+      .limit(1);
+    if (error) throw new BadRequestException(error.message);
+    if ((data ?? []).length) return;
+    const { error: insertError } = await this.db.from('production_batch_places').insert({
+      production_batch_id: batchId,
+      kind: 'mobile',
+      zone_site_id: null,
+    });
+    if (insertError) throw new BadRequestException(insertError.message);
+  }
+
+  private assertCanView(user: AuthenticatedUser): void {
+    if (!canViewNetwork(user.role)) {
+      throw new ForbiddenException('Not allowed to view production batches.');
+    }
+  }
+
+  private assertCanManage(user: AuthenticatedUser): void {
+    if (!canAccessNetwork(user.role)) {
+      throw new ForbiddenException('Not allowed to change production batches.');
+    }
+  }
+
+  private readDate(value: string, run: string): string {
+    const measured = value?.trim().slice(0, 10) ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(measured) || Number.isNaN(Date.parse(measured))) {
+      throw new BadRequestException(`Enter the date for ${run}.`);
+    }
+    return measured;
+  }
+
+  private driveLink(value: string): string | null {
+    const trimmed = value?.trim() ?? '';
+    if (!trimmed) return null;
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    const host = url.hostname.replace(/^www\./, '');
+    if (url.protocol !== 'https:' || (host !== 'drive.google.com' && host !== 'docs.google.com')) {
+      return null;
+    }
+    return url.toString();
+  }
+
+  private rpcMessage(message: string): string {
+    const cleaned = message.replace(/^.*ERROR:\s*/i, '').trim();
+    return cleaned || 'The production batch could not be created.';
+  }
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function dateOrNull(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  return value.slice(0, 10);
+}
+
+function daysSince(startedOn: string): number {
+  const start = Date.parse(`${startedOn}T00:00:00+05:30`);
+  if (!Number.isFinite(start)) return 0;
+  return Math.max(0, Math.floor((Date.now() - start) / 86_400_000));
+}

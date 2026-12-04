@@ -37,6 +37,7 @@ export interface LocalProductionBatchSample {
   latitude: number;
   longitude: number;
   sampleQrCode: string;
+  siteQrCodes: string[];
   photos: LocalProductionBatchPhoto[];
   dispatch: LocalProductionBatchPhoto | null;
   syncStatus: "pending" | "failed";
@@ -66,12 +67,14 @@ export async function listLocalProductionBatchSamples(): Promise<LocalProduction
 export async function saveProductionBatchSample(input: {
   summary: ProductionBatchSampleSummary;
   sampleQrCode: string;
-  photos: Record<ProductionBatchSampleStep, { uri: string; metadata: FieldPhotoMetadata }>;
+  siteQrCodes: string[];
+  photos: Partial<Record<ProductionBatchSampleStep, { uri: string; metadata: FieldPhotoMetadata }>>;
 }): Promise<string> {
   const steps = productionBatchSampleSteps(input.summary.single_site);
   const stored: LocalProductionBatchPhoto[] = [];
   for (const step of steps) {
     const photo = input.photos[step.key];
+    if (!photo) throw new Error(`Add the photo for ${step.label}.`);
     stored.push({
       step: step.key,
       uri: await persistPhoto(photo.uri, input.summary.production_batch_id, step.key),
@@ -91,6 +94,7 @@ export async function saveProductionBatchSample(input: {
     latitude: samplePhoto.metadata.latitude,
     longitude: samplePhoto.metadata.longitude,
     sampleQrCode: input.sampleQrCode.trim(),
+    siteQrCodes: input.siteQrCodes.map((code) => code.trim()),
     photos: stored,
     dispatch: null,
     syncStatus: "pending",
@@ -118,6 +122,7 @@ export async function saveProductionBatchDispatch(input: {
     latitude: input.photo.metadata.latitude,
     longitude: input.photo.metadata.longitude,
     sampleQrCode: input.summary.sample_qr_code ?? "",
+    siteQrCodes: [],
     photos: [],
     dispatch: {
       step: "stored",
@@ -188,6 +193,7 @@ async function syncProductionBatchSample(
           latitude: current.latitude,
           longitude: current.longitude,
           sample_qr_code: current.sampleQrCode,
+          site_qr_codes: current.siteQrCodes ?? [],
           photos,
         }),
       });
@@ -302,7 +308,7 @@ function parseLocal(payload: string): LocalProductionBatchSample | null {
   try {
     const value = JSON.parse(payload) as LocalProductionBatchSample;
     if (!value?.productionBatchId) return null;
-    return value;
+    return { ...value, siteQrCodes: Array.isArray(value.siteQrCodes) ? value.siteQrCodes : [] };
   } catch {
     return null;
   }

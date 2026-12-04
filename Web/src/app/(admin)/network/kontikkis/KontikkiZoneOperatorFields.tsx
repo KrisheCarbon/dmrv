@@ -59,12 +59,9 @@ export default function KontikkiZoneOperatorFields({
   kontikkiId,
   kontikkiName,
   useModel,
-  zoneSiteId,
   kontikkiRecordId,
   onKontikkiIdChange,
   onKontikkiNameChange,
-  onUseModelChange,
-  onZoneSiteChange,
   onZoneChange,
   onOperatorIdsChange,
 }: KontikkiZoneOperatorFieldsProps) {
@@ -230,10 +227,7 @@ export default function KontikkiZoneOperatorFields({
   }, [zoneId, operatorIds.join(","), useModel, kontikkiRecordId]);
 
   const selectedZone = zones.find((zone) => zone.id === zoneId);
-  const operationModel = selectedZone?.operation_model ?? "";
-  const sites = selectedZone?.sites ?? [];
   const idLocked = mode === "edit" && kontikkiId.trim().length > 0;
-  const showHubSite = Boolean(selectedZone) && useModel === "hub";
 
   const selectedOperators = useMemo(
     () => operators.filter((operator) => operatorIds.includes(operator.id)),
@@ -324,76 +318,6 @@ export default function KontikkiZoneOperatorFields({
           ))}
         </select>
       </div>
-
-      {zoneId && operationModel === "mobile" ? (
-        <p className="text-sm text-neutral-600">
-          This zone is mobile, so this kontikki is mobile. It is not tied to a
-          hub site.
-        </p>
-      ) : null}
-
-      {zoneId && operationModel === "hub" ? (
-        <p className="text-sm text-neutral-600">
-          This zone is a hub, so this kontikki sits at one of its sites.
-        </p>
-      ) : null}
-
-      {zoneId && operationModel === "both" ? (
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-700">
-            Under this zone *
-          </label>
-          <select
-            className={inputClass}
-            value={useModel}
-            onChange={(e) => {
-              const next = e.target.value === "mobile" ? "mobile" : "hub";
-              onUseModelChange(next);
-              if (next === "mobile") onZoneSiteChange("");
-            }}
-          >
-            <option value="hub">Hub</option>
-            <option value="mobile">Mobile</option>
-          </select>
-          <p className="text-xs text-neutral-500">
-            Hub kontikkis belong to a site. Mobile kontikkis do not.
-          </p>
-        </div>
-      ) : null}
-
-      {showHubSite ? (
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-700">
-            Hub site{mode === "create" ? " *" : ""}
-          </label>
-          <select
-            className={inputClass}
-            value={zoneSiteId}
-            onChange={(e) => onZoneSiteChange(e.target.value)}
-          >
-            <option value="">
-              {mode === "create" ? "Select site" : "No site selected"}
-            </option>
-            {sites.map((site) => (
-              <option key={site.id} value={site.id}>
-                {site.site_name}
-              </option>
-            ))}
-          </select>
-          {sites.length === 0 ? (
-            <p className="text-xs text-amber-700">
-              This zone has no hub sites yet. Add a site on the zone before
-              registering a hub kontikki.
-            </p>
-          ) : (
-            <p className="text-xs text-neutral-500">
-              {mode === "create"
-                ? "Choose the site this kontikki works at."
-                : "Existing kontikkis can stay without a site until you choose one."}
-            </p>
-          )}
-        </div>
-      ) : null}
 
       <div className="space-y-2">
         <div>

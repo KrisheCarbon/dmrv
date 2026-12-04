@@ -15,6 +15,12 @@ export async function loadProductionBatchSample(productionBatchId: string) {
   return backendQuery<ProductionBatchSampleDetail>(`/production-batch-samples/${productionBatchId}`);
 }
 
+export async function receiveProductionBatchSample(sampleId: string) {
+  return backendQuery<ProductionBatchSampleDetail>(`/production-batch-samples/${sampleId}/receive`, {
+    method: "POST",
+  });
+}
+
 export async function dispatchProductionBatchSample(sampleId: string, proof: StoredDocumentInput) {
   return backendQuery<ProductionBatchSampleDetail>(`/production-batch-samples/${sampleId}/dispatch`, {
     method: "POST",

@@ -107,14 +107,6 @@ export default function KontikkisPage() {
               { label: "Port ID", key: "port_id" },
               { label: "Zone", key: "zone" },
               { label: "Capacity", key: "capacity" },
-              { label: "Dry bulk density", key: "bulk_density" },
-              { label: "Density run 1", key: "density_run_1" },
-              { label: "Run 1 date", key: "density_run_1_on" },
-              { label: "Density run 2", key: "density_run_2" },
-              { label: "Run 2 date", key: "density_run_2_on" },
-              { label: "Density run 3", key: "density_run_3" },
-              { label: "Run 3 date", key: "density_run_3_on" },
-              { label: "Density videos", key: "density_video" },
               ...(readOnly ? [] : [{ label: "Operators", key: "operators" }]),
               { label: "Status", key: "status" },
             ]}
@@ -161,7 +153,6 @@ export default function KontikkisPage() {
               ),
           },
           { key: "capacity", label: "Capacity" },
-          { key: "bulk_density", label: "Dry bulk density" },
           ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
           { key: "status", label: "Status" },
         ]}

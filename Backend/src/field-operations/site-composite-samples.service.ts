@@ -8,11 +8,13 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   SITE_COMPOSITE_SAMPLE_BUCKET,
-  SITE_COMPOSITE_SAMPLE_STEPS,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
+  listStoredSiteCompositeSamplePhotos,
   productionBatchCloseReason,
+  readSampleQrCode,
   readSiteCompositeSamplePhotos,
+  siteCompositeSampleStepCopy,
   siteCompositeSupervisorNotice,
   type SiteCompositeBatchCard,
   type SiteCompositeSamplePhotoInput,
@@ -46,6 +48,7 @@ interface SampleRow {
   latitude: number | string;
   longitude: number | string;
   remainder_kg: number | string | null;
+  sample_qr_code: string | null;
   photos: unknown;
 }
 
@@ -106,6 +109,7 @@ export class SiteCompositeSamplesService {
       throw new BadRequestException('This site already has a Site Composite Sample.');
     }
 
+    await this.assertQrFree(input.sample_qr_code);
     const collectorName = await this.collectorName(user.id);
     const { error } = await this.db.from('rainbow_site_composite_samples').insert({
       production_batch_id: input.production_batch_id,
@@ -115,6 +119,7 @@ export class SiteCompositeSamplesService {
       collected_at: input.collected_at,
       latitude: input.latitude,
       longitude: input.longitude,
+      sample_qr_code: input.sample_qr_code,
       photos: input.photos,
     });
     if (error) throw new BadRequestException(error.message);
@@ -168,7 +173,7 @@ export class SiteCompositeSamplesService {
     const { data, error } = await this.db
       .from('rainbow_site_composite_samples')
       .select(
-        'id, production_batch_id, zone_site_id, collector_name, collected_at, latitude, longitude, remainder_kg, photos',
+        'id, production_batch_id, zone_site_id, collector_name, collected_at, latitude, longitude, remainder_kg, sample_qr_code, photos',
       )
       .in('production_batch_id', [...new Set(batchIds)]);
     if (error) throw new BadRequestException(error.message);
@@ -206,13 +211,12 @@ export class SiteCompositeSamplesService {
   private async shapeSample(row: SampleRow): Promise<SiteCompositeSampleRecord> {
     const stored = asPhotos(row.photos);
     const photos: SiteCompositeSamplePhotoRecord[] = [];
-    for (const step of SITE_COMPOSITE_SAMPLE_STEPS) {
-      const match = stored.find((item) => item.step === step.key);
-      if (!match) continue;
+    for (const match of stored) {
+      const copy = siteCompositeSampleStepCopy(match.step);
       photos.push({
-        step: step.key,
-        label: step.label,
-        detail: step.detail,
+        step: match.step,
+        label: copy.label,
+        detail: copy.detail,
         signed_url: await this.files.sign(SITE_COMPOSITE_SAMPLE_BUCKET, match.path, 60 * 60),
         captured_at: match.captured_at,
         latitude: match.latitude,
@@ -226,6 +230,7 @@ export class SiteCompositeSamplesService {
       latitude: Number(row.latitude),
       longitude: Number(row.longitude),
       remainder_kg: row.remainder_kg == null ? null : Number(row.remainder_kg),
+      sample_qr_code: row.sample_qr_code,
       photos,
     };
   }
@@ -236,6 +241,7 @@ export class SiteCompositeSamplesService {
     collected_at: string;
     latitude: number;
     longitude: number;
+    sample_qr_code: string;
     photos: SiteCompositeSamplePhotoInput[];
   } {
     if (!body || typeof body !== 'object') {
@@ -265,14 +271,38 @@ export class SiteCompositeSamplesService {
     }
     const photos = readSiteCompositeSamplePhotos(row.photos);
     if (!photos.ok) throw new BadRequestException(photos.error);
+    const qr = readSampleQrCode(row.sample_qr_code);
+    if (!qr.ok) throw new BadRequestException(qr.error);
     return {
       production_batch_id: productionBatchId,
       zone_site_id: zoneSiteId,
       collected_at: new Date(collectedAt).toISOString(),
       latitude,
       longitude,
+      sample_qr_code: qr.value,
       photos: photos.value,
     };
+  }
+
+  private async assertQrFree(code: string): Promise<void> {
+    const { data: site, error: siteError } = await this.db
+      .from('rainbow_site_composite_samples')
+      .select('id')
+      .ilike('sample_qr_code', code)
+      .limit(1);
+    if (siteError) throw new BadRequestException(siteError.message);
+    if ((site ?? []).length > 0) {
+      throw new BadRequestException('That QR is already stored on a site sample.');
+    }
+    const { data: finalSample, error: finalError } = await this.db
+      .from('rainbow_production_batch_samples')
+      .select('id')
+      .ilike('sample_qr_code', code)
+      .limit(1);
+    if (finalError) throw new BadRequestException(finalError.message);
+    if ((finalSample ?? []).length > 0) {
+      throw new BadRequestException('That QR is already stored on a final sample.');
+    }
   }
 
   private async collectorName(userId: string): Promise<string> {
@@ -301,8 +331,7 @@ export class SiteCompositeSamplesService {
 
 function asPhotos(value: unknown): SiteCompositeSamplePhotoInput[] {
   const source = typeof value === 'string' ? parseJson(value) : value;
-  const read = readSiteCompositeSamplePhotos(source);
-  return read.ok ? read.value : [];
+  return listStoredSiteCompositeSamplePhotos(source);
 }
 
 function parseJson(value: string): unknown {

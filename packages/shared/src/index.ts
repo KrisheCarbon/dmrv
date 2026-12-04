@@ -533,6 +533,7 @@ export {
   productionBatchCloseReason,
   siteCompositeSupervisorNotice,
   readSiteCompositeSamplePhotos,
+  listStoredSiteCompositeSamplePhotos,
 } from "./siteCompositeSample";
 export type {
   SiteCompositeSampleStep,
@@ -548,6 +549,7 @@ export {
   PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES,
   PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
   PRODUCTION_BATCH_RETENTION_YEARS,
+  FINAL_SAMPLE_STEPS,
   PRODUCTION_BATCH_MIX_STEPS,
   PRODUCTION_BATCH_CUSTODY_STEPS,
   productionBatchSampleSteps,
@@ -556,8 +558,10 @@ export {
   productionBatchSampleStatus,
   productionBatchSampleStatusLabel,
   productionBatchRetentionUntil,
+  matchSiteSampleQrs,
   readSampleQrCode,
   readProductionBatchSamplePhotos,
+  listProductionBatchSamplePhotos,
   readStoredDocument,
   readLabReport,
 } from "./productionBatchSample";

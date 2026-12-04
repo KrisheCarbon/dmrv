@@ -21,6 +21,23 @@ export const PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES = [
 export const PRODUCTION_BATCH_RETENTION_YEARS = 2;
 
 /**
+ * The lab bag. The phone scans every site QR, photographs the mixed pile
+ * and the packet, then scans the final QR.
+ */
+export const FINAL_SAMPLE_STEPS = [
+  {
+    key: "mixed",
+    label: "Mixed pile",
+    detail: "Photograph the pile made from the site samples.",
+  },
+  {
+    key: "packet",
+    label: "Packet with QR",
+    detail: "Photograph the final packet with the QR on it.",
+  },
+] as const;
+
+/**
  * Used when a zone batch has more than one site.
  * One site skips this mix: that site's bag is already the lab sample.
  */
@@ -67,15 +84,19 @@ export const PRODUCTION_BATCH_CUSTODY_STEPS = [
   },
 ] as const;
 
+export type FinalSampleStep = (typeof FINAL_SAMPLE_STEPS)[number]["key"];
 export type ProductionBatchMixStep = (typeof PRODUCTION_BATCH_MIX_STEPS)[number]["key"];
 export type ProductionBatchCustodyStep = (typeof PRODUCTION_BATCH_CUSTODY_STEPS)[number]["key"];
-export type ProductionBatchSampleStep = ProductionBatchMixStep | ProductionBatchCustodyStep;
+export type ProductionBatchSampleStep =
+  | FinalSampleStep
+  | ProductionBatchMixStep
+  | ProductionBatchCustodyStep;
 
 export type ProductionBatchSampleStatus =
   | "waiting_for_sites"
   | "ready"
   | "collected"
-  | "sent_to_lab"
+  | "received"
   | "reported";
 
 export interface ProductionBatchSamplePhotoInput {
@@ -138,6 +159,7 @@ export interface ProductionBatchSiteProgress {
   collector_name: string | null;
   collected_at: string | null;
   remainder_kg: number | null;
+  sample_qr_code: string | null;
   photos: SiteCompositeSamplePhotoRecord[];
 }
 
@@ -166,27 +188,27 @@ export interface ProductionBatchSampleDetail extends ProductionBatchSampleSummar
 
 export type ReadResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-export function productionBatchSampleSteps(singleSite: boolean): ReadonlyArray<{
+export function productionBatchSampleSteps(_singleSite: boolean): ReadonlyArray<{
   key: ProductionBatchSampleStep;
   label: string;
   detail: string;
 }> {
-  return singleSite
-    ? PRODUCTION_BATCH_CUSTODY_STEPS
-    : [...PRODUCTION_BATCH_MIX_STEPS, ...PRODUCTION_BATCH_CUSTODY_STEPS];
+  return FINAL_SAMPLE_STEPS;
 }
 
 export function isProductionBatchSampleStep(
   value: string,
-  singleSite: boolean,
+  _singleSite = false,
 ): value is ProductionBatchSampleStep {
-  return productionBatchSampleSteps(singleSite).some((step) => step.key === value);
+  return [...FINAL_SAMPLE_STEPS, ...PRODUCTION_BATCH_MIX_STEPS, ...PRODUCTION_BATCH_CUSTODY_STEPS].some(
+    (step) => step.key === value,
+  );
 }
 
 export function productionBatchSampleStepCopy(
   step: ProductionBatchSampleStep,
 ): { label: string; detail: string } {
-  const match = [...PRODUCTION_BATCH_MIX_STEPS, ...PRODUCTION_BATCH_CUSTODY_STEPS].find(
+  const match = [...FINAL_SAMPLE_STEPS, ...PRODUCTION_BATCH_MIX_STEPS, ...PRODUCTION_BATCH_CUSTODY_STEPS].find(
     (item) => item.key === step,
   );
   return match ?? PRODUCTION_BATCH_CUSTODY_STEPS[0];
@@ -195,14 +217,17 @@ export function productionBatchSampleStepCopy(
 export function productionBatchSampleStatus(input: {
   sitesCollected: number;
   siteCount: number;
+  /** Sites whose sample QR is stored. The final sample waits for every one. */
+  sitesWithQr?: number;
   collected: boolean;
-  dispatched: boolean;
+  received: boolean;
   reported: boolean;
 }): ProductionBatchSampleStatus {
+  const readyCount = input.sitesWithQr ?? input.sitesCollected;
   if (input.reported) return "reported";
-  if (input.dispatched) return "sent_to_lab";
+  if (input.received) return "received";
   if (input.collected) return "collected";
-  if (input.siteCount > 0 && input.sitesCollected >= input.siteCount) return "ready";
+  if (input.siteCount > 0 && readyCount >= input.siteCount) return "ready";
   return "waiting_for_sites";
 }
 
@@ -213,9 +238,9 @@ export function productionBatchSampleStatusLabel(status: ProductionBatchSampleSt
     case "ready":
       return "Ready to collect";
     case "collected":
-      return "Collected";
-    case "sent_to_lab":
-      return "Sent to lab";
+      return "Submitted";
+    case "received":
+      return "Received";
     case "reported":
       return "Report uploaded";
   }
@@ -233,6 +258,33 @@ export function productionBatchRetentionUntil(collectedAt: string): string {
   const month = parts.find((part) => part.type === "month")?.value ?? "01";
   const day = parts.find((part) => part.type === "day")?.value ?? "01";
   return `${year + PRODUCTION_BATCH_RETENTION_YEARS}-${month}-${day}`;
+}
+
+/** Every scanned code must be one stored site QR, and every site QR must be scanned once. */
+export function matchSiteSampleQrs(scanned: unknown, expected: string[]): ReadResult<string[]> {
+  if (!Array.isArray(scanned)) {
+    return { ok: false, error: "Scan every site sample QR." };
+  }
+  const scans = scanned.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean);
+  const need = expected.map((code) => code.trim()).filter(Boolean);
+  if (need.length !== expected.length || need.some((code) => code.length < 3)) {
+    return { ok: false, error: "A site sample has no QR. Collect that site sample again." };
+  }
+  if (scans.length !== need.length) {
+    return { ok: false, error: "Scan every site sample QR." };
+  }
+  const remaining = [...need];
+  for (const scan of scans) {
+    if (scan.length < 3 || scan.length > 80) {
+      return { ok: false, error: "Scan the QR on the site sample packet." };
+    }
+    const index = remaining.findIndex((code) => code.toLowerCase() === scan.toLowerCase());
+    if (index < 0) {
+      return { ok: false, error: `QR ${scan} is not a site sample from this batch.` };
+    }
+    remaining.splice(index, 1);
+  }
+  return { ok: true, value: scans };
 }
 
 export function readSampleQrCode(value: unknown): ReadResult<string> {
@@ -266,6 +318,17 @@ export function readProductionBatchSamplePhotos(
     }
   }
   return { ok: true, value: photos };
+}
+
+/** Photos already stored. Missing steps stay missing; they are not an error. */
+export function listProductionBatchSamplePhotos(value: unknown): ProductionBatchSamplePhotoInput[] {
+  if (!Array.isArray(value)) return [];
+  const photos: ProductionBatchSamplePhotoInput[] = [];
+  for (const item of value) {
+    const read = readPhoto(item, false);
+    if (read.ok) photos.push(read.value);
+  }
+  return photos;
 }
 
 export interface StoredDocumentInput {

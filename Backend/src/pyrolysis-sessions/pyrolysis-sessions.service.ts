@@ -27,6 +27,7 @@ import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { EvidenceFingerprintsService } from '../evidence-fingerprints/evidence-fingerprints.service';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
+import { ProductionBatchesService } from '../production-batches/production-batches.service';
 import {
   assertSupervisorCannotEnter,
   clusterPeerIds,
@@ -119,6 +120,7 @@ export class PyrolysisSessionsService {
     @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
     private readonly mobileNetworkService: MobileNetworkService,
     private readonly fingerprints: EvidenceFingerprintsService,
+    private readonly productionBatches: ProductionBatchesService,
   ) {}
 
   async listSessions(user: AuthenticatedUser): Promise<PyrolysisSessionRecord[]> {
@@ -1188,6 +1190,7 @@ export class PyrolysisSessionsService {
     for (const field of headerFields) {
       if (payload[field] !== undefined) header[field] = payload[field];
     }
+    await this.lockBatchFeedstock(existing.kontikki_id, payload, header);
     this.applyScannedSampleId(header);
     const bagNotUsed =
       payload.sample_bag_not_used !== undefined
@@ -1393,6 +1396,30 @@ export class PyrolysisSessionsService {
       const message = error instanceof Error ? error.message : 'Photo duplicate check failed.';
       this.logger.warn(`Photo duplicate check could not drop ${registry} ${batchId}: ${message}`);
     }
+  }
+
+  private async lockBatchFeedstock(
+    kontikkiId: string,
+    payload: Partial<RainbowPyrolysisBatchRecord>,
+    header: Record<string, unknown>,
+  ): Promise<void> {
+    const touchesFeedstock =
+      payload.feedstock_id !== undefined ||
+      payload.feedstock_name !== undefined ||
+      payload.info_completed === true ||
+      payload.moisture_completed === true ||
+      payload.production_completed === true ||
+      payload.sample_completed === true ||
+      payload.submission_status === 'submitted';
+    if (!touchesFeedstock) return;
+    const assigned = await this.productionBatches.feedstockForKiln(kontikkiId);
+    if (!assigned) {
+      throw new BadRequestException(
+        'Assign this kiln to a production batch before recording its feedstock.',
+      );
+    }
+    header.feedstock_id = assigned.feedstock_id;
+    header.feedstock_name = assigned.feedstock_name;
   }
 
   private async assignGeneratedBatchCode(

@@ -142,8 +142,8 @@ const BASE_MODULES = [
   },
   {
     id: "production-batch-sample",
-    title: "Production batch sample",
-    desc: "Combine site samples and send one bag to the lab",
+    title: "Final sample",
+    desc: "Match each site QR, then take the lab packet",
     active: true,
     screen: "ProductionBatchSample",
     roles: ["admin", "manager", "supervisor"]

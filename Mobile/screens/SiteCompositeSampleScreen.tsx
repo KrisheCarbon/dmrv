@@ -13,7 +13,9 @@ import ScreenHeader from "../components/ScreenHeader";
 import PrimaryButton from "../components/PrimaryButton";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
-import { captureFieldPhotoFromCamera } from "../services/fieldPhoto";
+import { LocationUnavailableError, captureFieldPhotoFromCamera } from "../services/fieldPhoto";
+import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
+import { readQrCodeFromPhoto } from "../utils/readQrCode";
 import {
   discardSiteCompositeSample,
   listLocalSiteCompositeSamples,
@@ -193,6 +195,7 @@ function BatchSample({
   onChanged: () => void;
 }) {
   const [draft, setDraft] = useState<Partial<Record<SiteCompositeSampleStep, DraftPhoto>>>({});
+  const [sampleQr, setSampleQr] = useState("");
   const [capturing, setCapturing] = useState<SiteCompositeSampleStep | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -201,10 +204,30 @@ function BatchSample({
     setMessage("");
     setCapturing(step);
     try {
+      if (step === "packet") {
+        let code = "";
+        const photo = await captureAndSaveFieldPhoto({
+          preciseLocation: true,
+          inspectRaw: async (uri) => {
+            const value = await readQrCodeFromPhoto(uri);
+            if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
+            code = value;
+          },
+        });
+        if (!photo || !code) return;
+        setSampleQr(code);
+        setDraft((current) => ({ ...current, packet: { uri: photo.uri, metadata: photo.metadata } }));
+        setMessage(`QR stored: ${code}`);
+        return;
+      }
       const photo = await captureFieldPhotoFromCamera({ preciseLocation: true });
       if (!photo) return;
       setDraft((current) => ({ ...current, [step]: { uri: photo.uri, metadata: photo.metadata } }));
     } catch (err) {
+      if (err instanceof LocationUnavailableError) {
+        setMessage(err.message);
+        return;
+      }
       setMessage(err instanceof Error ? err.message : "The photo could not be taken.");
     } finally {
       setCapturing(null);
@@ -212,15 +235,18 @@ function BatchSample({
   }
 
   async function save() {
-    const photos = draft as Record<SiteCompositeSampleStep, DraftPhoto>;
-    if (SITE_COMPOSITE_SAMPLE_STEPS.some((step) => !photos[step.key])) {
-      setMessage("Add a photo for each step.");
+    if (SITE_COMPOSITE_SAMPLE_STEPS.some((step) => !draft[step.key])) {
+      setMessage("Add the mixed pile photo and the packet photo.");
+      return;
+    }
+    if (sampleQr.trim().length < 3) {
+      setMessage("Scan the QR on the site sample packet.");
       return;
     }
     setSaving(true);
     setMessage("");
     try {
-      const result = await saveSiteCompositeSample({ card, photos });
+      const result = await saveSiteCompositeSample({ card, photos: draft, sampleQrCode: sampleQr });
       setMessage(result.message);
       onChanged();
     } catch (err) {
@@ -240,12 +266,15 @@ function BatchSample({
         {formatTonnes(card.dry_biochar_tonnes)} from {formatRuns(card.run_count)} kiln runs. Closed on {card.close_reason}, {formatDay(card.ended_on)}.
       </Text>
       <Text style={styles.body}>
-        Mix this site's pile, then photograph each step. This bag is the Site Composite Sample for this site. When every site in the zone has one, they are combined into the production batch sample.
+        Photograph the mixed pile, then photograph the packet and scan its QR. This QR is the site sample id.
       </Text>
 
       {card.sample ? (
         <View>
           <Text style={styles.status}>Synced · {card.sample.collector_name}</Text>
+          {card.sample.sample_qr_code ? (
+            <Text style={styles.meta}>QR {card.sample.sample_qr_code}</Text>
+          ) : null}
           {card.sample.photos.map((photo) => (
             <PyrolysisPhotoSlot
               key={photo.step}
@@ -320,7 +349,10 @@ function BatchSample({
                 metadata={draft[step.key]?.metadata}
                 capturing={capturing === step.key}
                 onCapture={() => void capture(step.key)}
-                onRemove={() => setDraft((current) => ({ ...current, [step.key]: undefined }))}
+                onRemove={() => {
+                  if (step.key === "packet") setSampleQr("");
+                  setDraft((current) => ({ ...current, [step.key]: undefined }));
+                }}
               />
             </View>
           ))}

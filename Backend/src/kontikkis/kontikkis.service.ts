@@ -337,7 +337,7 @@ export class KontikkisService {
       payload.zone_id,
       useModel,
       zone_site_id ?? null,
-      true,
+      false,
     );
     const kontikkiCode = payload.kontikki_code.trim();
     const kontikkiName = kontikki_name?.trim() || kontikkiCode;

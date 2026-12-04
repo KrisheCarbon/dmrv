@@ -24,6 +24,11 @@ export class ProductionBatchSamplesController {
     return this.samples.create(user, body);
   }
 
+  @Post(':id/receive')
+  receive(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.samples.receive(user, id);
+  }
+
   @Post(':id/dispatch')
   dispatch(
     @AuthUser() user: AuthenticatedUser,

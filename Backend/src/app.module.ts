@@ -31,6 +31,7 @@ import { MapStatsModule } from './map-stats/map-stats.module';
 import { FieldActivityModule } from './field-activity/field-activity.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FieldOperationsModule } from './field-operations/field-operations.module';
+import { ProductionBatchesModule } from './production-batches/production-batches.module';
 import { ObjectStorageModule } from './object-storage/object-storage.module';
 import { UpdatesModule } from './updates/updates.module';
 import { DataProxyController } from './data-proxy/data-proxy.controller';
@@ -66,6 +67,7 @@ import { DashboardController } from './dashboard/dashboard.controller';
     FieldActivityModule,
     PaymentsModule,
     FieldOperationsModule,
+    ProductionBatchesModule,
     ObjectStorageModule,
     UpdatesModule,
   ],

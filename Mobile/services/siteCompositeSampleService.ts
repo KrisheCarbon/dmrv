@@ -41,6 +41,7 @@ export interface LocalSiteCompositeSample {
   collectedAt: string;
   latitude: number;
   longitude: number;
+  sampleQrCode: string;
   photos: LocalSiteCompositePhoto[];
   syncStatus: "pending" | "failed";
   syncError: string | null;
@@ -79,12 +80,16 @@ export interface SiteCompositeSyncResult {
 
 export async function saveSiteCompositeSample(input: {
   card: SiteCompositeBatchCard;
-  photos: Record<SiteCompositeSampleStep, { uri: string; metadata: FieldPhotoMetadata }>;
+  sampleQrCode: string;
+  photos: Partial<Record<SiteCompositeSampleStep, { uri: string; metadata: FieldPhotoMetadata }>>;
 }): Promise<SiteCompositeSyncResult> {
-  const samplePhoto = input.photos.sample;
+  const packet = input.photos.packet;
+  if (!packet || !input.photos.pile) throw new Error("Add the mixed pile photo and the packet photo.");
+  if (input.sampleQrCode.trim().length < 3) throw new Error("Scan the QR on the site sample packet.");
   const stored: LocalSiteCompositePhoto[] = [];
   for (const step of SITE_COMPOSITE_SAMPLE_STEPS) {
     const photo = input.photos[step.key];
+    if (!photo) throw new Error(`Add the photo for ${step.label}.`);
     stored.push({
       step: step.key,
       uri: await persistPhoto(photo.uri, input.card.production_batch_id, input.card.site_key, step.key),
@@ -106,9 +111,10 @@ export async function saveSiteCompositeSample(input: {
     dryBiocharTonnes: input.card.dry_biochar_tonnes,
     runCount: input.card.run_count,
     closeReason: input.card.close_reason,
-    collectedAt: samplePhoto.metadata.captured_at,
-    latitude: samplePhoto.metadata.latitude,
-    longitude: samplePhoto.metadata.longitude,
+    collectedAt: packet.metadata.captured_at,
+    latitude: packet.metadata.latitude,
+    longitude: packet.metadata.longitude,
+    sampleQrCode: input.sampleQrCode.trim(),
     photos: stored,
     syncStatus: "pending",
     syncError: null,
@@ -206,6 +212,7 @@ async function syncSiteCompositeSample(
         collected_at: current.collectedAt,
         latitude: current.latitude,
         longitude: current.longitude,
+        sample_qr_code: current.sampleQrCode,
         photos,
       }),
     });
@@ -299,6 +306,7 @@ function parseLocal(payload: string): LocalSiteCompositeSample | null {
       ...value,
       zoneSiteId: value.zoneSiteId ?? null,
       siteKey: value.siteKey || "unassigned",
+      sampleQrCode: typeof value.sampleQrCode === "string" ? value.sampleQrCode : "",
     };
   } catch {
     return null;

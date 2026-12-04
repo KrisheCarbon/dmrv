@@ -10,16 +10,18 @@ import {
   PRODUCTION_BATCH_SAMPLE_BUCKET,
   PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
   SITE_COMPOSITE_SAMPLE_BUCKET,
-  SITE_COMPOSITE_SAMPLE_STEPS,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
+  listProductionBatchSamplePhotos,
+  listStoredSiteCompositeSamplePhotos,
+  matchSiteSampleQrs,
   productionBatchCloseReason,
   productionBatchRetentionUntil,
   productionBatchSampleStatus,
   readLabReport,
   readProductionBatchSamplePhotos,
   readSampleQrCode,
-  readSiteCompositeSamplePhotos,
+  siteCompositeSampleStepCopy,
   readStoredDocument,
   productionBatchSampleStepCopy,
   type ProductionBatchSampleDetail,
@@ -57,6 +59,7 @@ interface SiteSampleRow {
   collector_name: string;
   collected_at: string;
   remainder_kg: number | string | null;
+  sample_qr_code: string | null;
   photos: unknown;
 }
 
@@ -72,6 +75,8 @@ interface BatchSampleRow {
   retention_kg: number | string | null;
   retention_until: string;
   dispatched_at: string | null;
+  received_at: string | null;
+  site_qr_codes: unknown;
   dispatch_proof: unknown;
   lab_report: unknown;
 }
@@ -99,7 +104,7 @@ export class ProductionBatchSamplesService {
       waiting_for_sites: 0,
       ready: 1,
       collected: 2,
-      sent_to_lab: 3,
+      received: 3,
       reported: 4,
     };
     cards.sort((left, right) => {
@@ -152,8 +157,19 @@ export class ProductionBatchSamplesService {
       const names = missing.map((site) => site.site_name).join(', ');
       throw new BadRequestException(`Take the site composite sample at ${names} first.`);
     }
+    const missingQr = sites.filter((site) => {
+      const taken = siteSamples.get(`${site.production_batch_id}:${site.site_key}`);
+      return !taken?.sample_qr_code;
+    });
+    if (missingQr.length > 0) {
+      const names = missingQr.map((site) => site.site_name).join(', ');
+      throw new BadRequestException(`Collect the site sample again at ${names}. It has no QR.`);
+    }
+    const expected = sites.map(
+      (site) => siteSamples.get(`${site.production_batch_id}:${site.site_key}`)?.sample_qr_code ?? '',
+    );
     const singleSite = sites.length === 1;
-    const input = this.readCreate(body, singleSite, user.id);
+    const input = this.readCreate(body, singleSite, user.id, expected);
     await this.assertQrFree(input.sample_qr_code);
 
     const { data: existing, error: existingError } = await this.db
@@ -175,11 +191,24 @@ export class ProductionBatchSamplesService {
       latitude: input.latitude,
       longitude: input.longitude,
       sample_qr_code: input.sample_qr_code,
+      site_qr_codes: input.site_qr_codes,
       photos: input.photos,
       retention_until: productionBatchRetentionUntil(input.collected_at),
     });
     if (error) throw new BadRequestException(error.message);
     return this.detail(user, productionBatchId);
+  }
+
+  async receive(user: AuthenticatedUser, sampleId: string): Promise<ProductionBatchSampleDetail> {
+    this.assertCollect(user);
+    const sample = await this.requireSample(sampleId);
+    if (sample.received_at) return this.detail(user, sample.production_batch_id);
+    const { error } = await this.db
+      .from('rainbow_production_batch_samples')
+      .update({ received_at: new Date().toISOString() })
+      .eq('id', sample.id);
+    if (error) throw new BadRequestException(error.message);
+    return this.detail(user, sample.production_batch_id);
   }
 
   async dispatch(user: AuthenticatedUser, sampleId: string, body: unknown): Promise<ProductionBatchSampleDetail> {
@@ -204,8 +233,8 @@ export class ProductionBatchSamplesService {
   async report(user: AuthenticatedUser, sampleId: string, body: unknown): Promise<ProductionBatchSampleDetail> {
     this.assertCollect(user);
     const sample = await this.requireSample(sampleId);
-    if (!sample.dispatched_at) {
-      throw new BadRequestException('Send the sample to the lab before attaching the report.');
+    if (!sample.received_at && !sample.dispatched_at) {
+      throw new BadRequestException('Mark the sample received before attaching the report.');
     }
     if (sample.lab_report) {
       throw new BadRequestException('This sample already has a lab report.');
@@ -242,7 +271,11 @@ export class ProductionBatchSamplesService {
       siteSamples.has(`${site.production_batch_id}:${site.site_key}`),
     ).length;
     const reported = Boolean(asRecord(sample?.lab_report));
-    const dispatched = Boolean(sample?.dispatched_at);
+    const sitesWithQr = sites.filter((site) => {
+      const taken = siteSamples.get(`${site.production_batch_id}:${site.site_key}`);
+      return Boolean(taken?.sample_qr_code);
+    }).length;
+    const received = Boolean(sample?.received_at || sample?.dispatched_at);
     return {
       production_batch_id: first.production_batch_id,
       batch_code: first.batch_code,
@@ -257,8 +290,9 @@ export class ProductionBatchSamplesService {
       status: productionBatchSampleStatus({
         sitesCollected,
         siteCount: sites.length,
+        sitesWithQr,
         collected: Boolean(sample),
-        dispatched,
+        received,
         reported,
       }),
       single_site: sites.length === 1,
@@ -278,6 +312,7 @@ export class ProductionBatchSamplesService {
       collector_name: taken?.collector_name ?? null,
       collected_at: taken?.collected_at ?? null,
       remainder_kg: remainder != null && Number.isFinite(remainder) ? remainder : null,
+      sample_qr_code: taken?.sample_qr_code ?? null,
       photos: [],
     };
   }
@@ -340,16 +375,16 @@ export class ProductionBatchSamplesService {
   }
 
   private async signSitePhotos(value: unknown): Promise<ProductionBatchSiteProgress['photos']> {
-    const read = readSiteCompositeSamplePhotos(typeof value === 'string' ? parseJson(value) : value);
-    const stored: SiteCompositeSamplePhotoInput[] = read.ok ? read.value : [];
+    const stored = listStoredSiteCompositeSamplePhotos(
+      typeof value === 'string' ? parseJson(value) : value,
+    );
     const photos = [];
-    for (const step of SITE_COMPOSITE_SAMPLE_STEPS) {
-      const match = stored.find((item) => item.step === step.key);
-      if (!match) continue;
+    for (const match of stored) {
+      const copy = siteCompositeSampleStepCopy(match.step);
       photos.push({
-        step: step.key,
-        label: step.label,
-        detail: step.detail,
+        step: match.step,
+        label: copy.label,
+        detail: copy.detail,
         signed_url: await this.files.sign(SITE_COMPOSITE_SAMPLE_BUCKET, match.path, 60 * 60),
         captured_at: match.captured_at,
         latitude: match.latitude,
@@ -377,7 +412,9 @@ export class ProductionBatchSamplesService {
     if (ids.length === 0) return found;
     const { data, error } = await this.db
       .from('rainbow_site_composite_samples')
-      .select('id, production_batch_id, zone_site_id, collector_name, collected_at, remainder_kg, photos')
+      .select(
+        'id, production_batch_id, zone_site_id, collector_name, collected_at, remainder_kg, sample_qr_code, photos',
+      )
       .in('production_batch_id', ids);
     if (error) throw new BadRequestException(error.message);
     for (const row of (data ?? []) as SiteSampleRow[]) {
@@ -393,7 +430,7 @@ export class ProductionBatchSamplesService {
     const { data, error } = await this.db
       .from('rainbow_production_batch_samples')
       .select(
-        'id, production_batch_id, collector_name, collected_at, latitude, longitude, sample_qr_code, photos, retention_kg, retention_until, dispatched_at, dispatch_proof, lab_report',
+        'id, production_batch_id, collector_name, collected_at, latitude, longitude, sample_qr_code, site_qr_codes, photos, retention_kg, retention_until, dispatched_at, received_at, dispatch_proof, lab_report',
       )
       .in('production_batch_id', ids);
     if (error) throw new BadRequestException(error.message);
@@ -418,7 +455,7 @@ export class ProductionBatchSamplesService {
     const { data, error } = await this.db
       .from('rainbow_production_batch_samples')
       .select(
-        'id, production_batch_id, collector_name, collected_at, latitude, longitude, sample_qr_code, photos, retention_kg, retention_until, dispatched_at, dispatch_proof, lab_report',
+        'id, production_batch_id, collector_name, collected_at, latitude, longitude, sample_qr_code, site_qr_codes, photos, retention_kg, retention_until, dispatched_at, received_at, dispatch_proof, lab_report',
       )
       .eq('id', sampleId)
       .maybeSingle();
@@ -430,6 +467,7 @@ export class ProductionBatchSamplesService {
   private async assertQrFree(code: string): Promise<void> {
     const tables = [
       'rainbow_production_batch_samples',
+      'rainbow_site_composite_samples',
       'rainbow_pyrolysis_batches',
       'csi_pyrolysis_batches',
     ] as const;
@@ -450,11 +488,13 @@ export class ProductionBatchSamplesService {
     body: unknown,
     singleSite: boolean,
     userId: string,
+    expectedSiteQrs: string[],
   ): {
     collected_at: string;
     latitude: number;
     longitude: number;
     sample_qr_code: string;
+    site_qr_codes: string[];
     photos: ProductionBatchSamplePhotoInput[];
   } {
     if (!body || typeof body !== 'object') throw new BadRequestException('The sample is incomplete.');
@@ -464,6 +504,8 @@ export class ProductionBatchSamplesService {
     if (/[%_]/.test(qr.value)) {
       throw new BadRequestException('That QR code cannot be stored.');
     }
+    const siteQrs = matchSiteSampleQrs(row.site_qr_codes, expectedSiteQrs);
+    if (!siteQrs.ok) throw new BadRequestException(siteQrs.error);
     const photos = readProductionBatchSamplePhotos(row.photos, singleSite);
     if (!photos.ok) throw new BadRequestException(photos.error);
     for (const photo of photos.value) this.assertOwnedPath(photo.path, userId);
@@ -484,6 +526,7 @@ export class ProductionBatchSamplesService {
       latitude,
       longitude,
       sample_qr_code: qr.value,
+      site_qr_codes: siteQrs.value,
       photos: photos.value,
     };
   }
@@ -549,10 +592,9 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return source as Record<string, unknown>;
 }
 
-function asPhotos(value: unknown, singleSite: boolean): ProductionBatchSamplePhotoInput[] {
+function asPhotos(value: unknown, _singleSite: boolean): ProductionBatchSamplePhotoInput[] {
   const source = typeof value === 'string' ? parseJson(value) : value;
-  const read = readProductionBatchSamplePhotos(source, singleSite);
-  return read.ok ? read.value : [];
+  return listProductionBatchSamplePhotos(source);
 }
 
 function parseJson(value: string): unknown {

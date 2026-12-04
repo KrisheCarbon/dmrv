@@ -24,7 +24,6 @@ import {
   listProductionBatchSamples,
   loadProductionBatchSample,
   retryProductionBatchSample,
-  saveProductionBatchDispatch,
   saveProductionBatchSample,
   type LocalProductionBatchSample,
 } from "../services/productionBatchSampleService";
@@ -51,7 +50,7 @@ export default function ProductionBatchSampleScreen({ navigation }) {
     } catch (err) {
       setRows([]);
       setLocal(await listLocalProductionBatchSamples().catch(() => []));
-      setError(err instanceof Error ? err.message : "Could not load production batch samples.");
+      setError(err instanceof Error ? err.message : "Could not load final samples.");
     } finally {
       setLoading(false);
     }
@@ -85,7 +84,7 @@ export default function ProductionBatchSampleScreen({ navigation }) {
         >
           <Text style={styles.backText}>{selectedId ? "All batches" : "Back"}</Text>
         </Pressable>
-        <ScreenHeader title="Production batch sample" />
+        <ScreenHeader title="Final sample" />
         {selected ? (
           <BatchDetail
             summary={selected}
@@ -99,7 +98,7 @@ export default function ProductionBatchSampleScreen({ navigation }) {
         ) : (
           <>
             <Text style={styles.body}>
-              One sample for the zone, after every site composite sample in the batch has been collected. A zone with one site sends that site's bag. A zone with several sites mixes those bags first.
+              Scan every site sample QR, photograph the mixed pile and the packet, then scan the final QR. That final QR is the lab sample id.
             </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -148,6 +147,7 @@ function BatchDetail({
 }) {
   const steps = productionBatchSampleSteps(summary.single_site);
   const [draft, setDraft] = useState<Partial<Record<ProductionBatchSampleStep, DraftPhoto>>>({});
+  const [matchedSites, setMatchedSites] = useState<Record<string, string>>({});
   const [qrCode, setQrCode] = useState("");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -157,7 +157,7 @@ function BatchDetail({
     setMessage("");
     setCapturing(step);
     try {
-      if (step === "qr") {
+      if (step === "packet") {
         let code = "";
         const photo = await captureAndSaveFieldPhoto({
           preciseLocation: true,
@@ -169,8 +169,8 @@ function BatchDetail({
         });
         if (!photo || !code) return;
         setQrCode(code);
-        setDraft((current) => ({ ...current, qr: { uri: photo.uri, metadata: photo.metadata } }));
-        setMessage(`QR read: ${code}`);
+        setDraft((current) => ({ ...current, packet: { uri: photo.uri, metadata: photo.metadata } }));
+        setMessage(`Final QR stored: ${code}`);
         return;
       }
       const photo = await captureFieldPhotoFromCamera({ preciseLocation: true });
@@ -187,41 +187,70 @@ function BatchDetail({
     }
   }
 
+  async function scanSite(siteKey: string, expected: string | null) {
+    if (!expected) {
+      setMessage("This site sample has no QR. Collect that site sample again.");
+      return;
+    }
+    setMessage("");
+    setCapturing(siteKey);
+    try {
+      let code = "";
+      const photo = await captureAndSaveFieldPhoto({
+        preciseLocation: true,
+        inspectRaw: async (uri) => {
+          const value = await readQrCodeFromPhoto(uri);
+          if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
+          code = value;
+        },
+      });
+      if (!photo || !code) return;
+      if (code.trim().toLowerCase() !== expected.trim().toLowerCase()) {
+        setMessage("That QR is not this site's sample.");
+        return;
+      }
+      setMatchedSites((current) => ({ ...current, [siteKey]: code.trim() }));
+      setMessage("Site QR matched.");
+    } catch (err) {
+      if (err instanceof LocationUnavailableError) {
+        setMessage(err.message);
+        return;
+      }
+      setMessage(err instanceof Error ? err.message : "The QR could not be read.");
+    } finally {
+      setCapturing(null);
+    }
+  }
+
   async function save() {
-    const photos = draft as Record<ProductionBatchSampleStep, DraftPhoto>;
-    if (steps.some((step) => !photos[step.key])) {
-      setMessage("Add a photo for each step.");
+    const sites = detail?.sites ?? [];
+    if (sites.some((site) => !matchedSites[site.site_key])) {
+      setMessage("Scan every site sample QR.");
+      return;
+    }
+    if (steps.some((step) => !draft[step.key])) {
+      setMessage("Add the mixed pile photo and the packet photo.");
       return;
     }
     if (qrCode.trim().length < 3) {
-      setMessage("Scan the QR on the sample packet.");
+      setMessage("Scan the QR on the final packet.");
       return;
     }
     setSaving(true);
     setMessage("");
     try {
-      setMessage(await saveProductionBatchSample({ summary, sampleQrCode: qrCode, photos }));
+      setMessage(
+        await saveProductionBatchSample({
+          summary,
+          sampleQrCode: qrCode,
+          siteQrCodes: sites.map((site) => matchedSites[site.site_key]),
+          photos: draft,
+        }),
+      );
       onChanged();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "The sample could not be saved.");
     } finally {
-      setSaving(false);
-    }
-  }
-
-  async function attachDispatch() {
-    setCapturing("dispatch");
-    setMessage("");
-    try {
-      const photo = await captureFieldPhotoFromCamera({ preciseLocation: true });
-      if (!photo) return;
-      setSaving(true);
-      setMessage(await saveProductionBatchDispatch({ summary, photo }));
-      onChanged();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "The proof could not be saved.");
-    } finally {
-      setCapturing(null);
       setSaving(false);
     }
   }
@@ -239,7 +268,7 @@ function BatchDetail({
       <Text style={styles.meta}>{summary.batch_code}</Text>
       {detail?.sites.map((site) => (
         <Text key={site.site_key} style={styles.meta}>
-          {site.site_name}: {site.sample_id ? `Collected · ${site.collector_name}` : "Site sample not taken"} · {site.run_count.toLocaleString("en-IN")} kiln runs
+          {site.site_name}: {site.sample_qr_code ? "QR stored" : site.sample_id ? "Collected, no QR" : "Site sample not taken"} · {site.run_count.toLocaleString("en-IN")} kiln runs
         </Text>
       ))}
       {waiting ? (
@@ -281,10 +310,21 @@ function BatchDetail({
       {ready ? (
         <View>
           <Text style={styles.body}>
-            {summary.single_site
-              ? "This zone has one site. Scan the QR on that site composite bag, then photograph it in storage."
-              : "Combine every site composite sample, mix the pile, then scan the QR on the lab packet and store it."}
+            Scan each site sample QR. It has to match the QR stored for that site. Then photograph the mixed pile and the final packet.
           </Text>
+          {(detail?.sites ?? []).map((site) => (
+            <View key={site.site_key} style={styles.step}>
+              <Text style={styles.stepDetail}>
+                {matchedSites[site.site_key] ? `${site.site_name} matched` : `Scan the QR for ${site.site_name}`}
+              </Text>
+              <PrimaryButton
+                title={matchedSites[site.site_key] ? "Scan again" : `Scan ${site.site_name}`}
+                variant={matchedSites[site.site_key] ? "outline" : "primary"}
+                onPress={() => void scanSite(site.site_key, site.sample_qr_code)}
+                loading={capturing === site.site_key}
+              />
+            </View>
+          ))}
           {steps.map((step) => (
             <View key={step.key} style={styles.step}>
               <Text style={styles.stepDetail}>{step.detail}</Text>
@@ -296,13 +336,13 @@ function BatchDetail({
                 capturing={capturing === step.key}
                 onCapture={() => void capture(step.key)}
                 onRemove={() => {
-                  if (step.key === "qr") setQrCode("");
+                  if (step.key === "packet") setQrCode("");
                   setDraft((current) => ({ ...current, [step.key]: undefined }));
                 }}
               />
             </View>
           ))}
-          <PrimaryButton title="Save sample" onPress={() => void save()} loading={saving} />
+          <PrimaryButton title="Submit final sample" onPress={() => void save()} loading={saving} />
         </View>
       ) : null}
       {sample && !saved ? (
@@ -323,14 +363,10 @@ function BatchDetail({
             />
           ))}
           {summary.status === "collected" ? (
-            <PrimaryButton
-              title="Attach dispatch proof"
-              onPress={() => void attachDispatch()}
-              loading={saving || capturing === "dispatch"}
-            />
+            <Text style={styles.meta}>Submitted. The office marks it received before the lab report.</Text>
           ) : null}
-          {sample.dispatch ? (
-            <Text style={styles.meta}>Sent to the lab · {sample.dispatch.file_name}</Text>
+          {summary.status === "received" ? (
+            <Text style={styles.meta}>Received. The office can attach the lab report.</Text>
           ) : null}
           {sample.report ? (
             <Text style={styles.meta}>

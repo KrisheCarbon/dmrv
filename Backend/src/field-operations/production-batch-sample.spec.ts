@@ -21,14 +21,7 @@ function photo(
   };
 }
 
-const mix = [
-  photo('combine'),
-  photo('shovel_first'),
-  photo('spots_fifteen'),
-  photo('shovel_second'),
-  photo('sample'),
-];
-const custody = [photo('qr'), photo('stored')];
+const finalPhotos = [photo('mixed'), photo('packet')];
 
 describe('production batch sample', () => {
   it('waits until every site composite sample is in', () => {
@@ -37,7 +30,7 @@ describe('production batch sample', () => {
         sitesCollected: 1,
         siteCount: 3,
         collected: false,
-        dispatched: false,
+        received: false,
         reported: false,
       }),
     ).toBe('waiting_for_sites');
@@ -49,16 +42,16 @@ describe('production batch sample', () => {
         sitesCollected: 1,
         siteCount: 1,
         collected: false,
-        dispatched: false,
+        received: false,
         reported: false,
       }),
     ).toBe('ready');
   });
 
-  it('accepts custody photos for one site and the full mix for several sites', () => {
-    expect(readProductionBatchSamplePhotos(custody, true).ok).toBe(true);
-    expect(readProductionBatchSamplePhotos(custody, false).ok).toBe(false);
-    expect(readProductionBatchSamplePhotos([...mix, ...custody], false).ok).toBe(true);
+  it('accepts the mixed pile photo and the packet photo', () => {
+    expect(readProductionBatchSamplePhotos(finalPhotos, true).ok).toBe(true);
+    expect(readProductionBatchSamplePhotos(finalPhotos, false).ok).toBe(true);
+    expect(readProductionBatchSamplePhotos([photo('mixed')], false).ok).toBe(false);
   });
 
   it('keeps the retention pile for two years', () => {

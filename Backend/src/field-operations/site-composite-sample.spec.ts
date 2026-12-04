@@ -20,22 +20,16 @@ function photo(
   };
 }
 
-const complete = [
-  photo('ground'),
-  photo('shovel_first'),
-  photo('spots_first'),
-  photo('shovel_second'),
-  photo('sample'),
-];
+const complete = [photo('pile'), photo('packet')];
 
 describe('site composite sample', () => {
-  it('accepts the five Rainbow mixing photos', () => {
+  it('accepts the mixed pile photo and the packet photo', () => {
     const read = readSiteCompositeSamplePhotos(complete);
     expect(read.ok).toBe(true);
   });
 
   it('rejects a missing step', () => {
-    const read = readSiteCompositeSamplePhotos(complete.slice(0, 4));
+    const read = readSiteCompositeSamplePhotos(complete.slice(0, 1));
     expect(read.ok).toBe(false);
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useState } from "react";
 import KontikkiZoneOperatorFields from "./KontikkiZoneOperatorFields";
 import { createKontikki, updateKontikki } from "./actions";
 import { extractOperatorIds } from "./kontikkiOperators";
@@ -16,7 +16,6 @@ import {
 } from "@/lib/uploadKontikkiAssets";
 import { getErrorMessage } from "@/lib/errors";
 import { calcKontikkiCapacityLiters } from "./kontikkiLib";
-import { conservativeDryBulkDensity } from "@krishecarbon/shared";
 import type { KontikkiDetail, KontikkiStatus } from "@/types";
 
 interface KontikkiFormProps {
@@ -141,69 +140,6 @@ function toFormState(
 
 function activeSavedPaths(gallery: PhotoGalleryState): string[] {
   return gallery.savedPaths.filter((path) => !gallery.removedPaths.includes(path));
-}
-
-function isGoogleDriveLink(value: string) {
-  try {
-    const url = new URL(value);
-    const host = url.hostname.replace(/^www\./, "");
-    return url.protocol === "https:" && (host === "drive.google.com" || host === "docs.google.com");
-  } catch {
-    return false;
-  }
-}
-
-function densityPayload(form: KontikkiFormState): {
-  density_run_1_kg_m3: number | null;
-  density_run_2_kg_m3: number | null;
-  density_run_3_kg_m3: number | null;
-  density_run_1_on: string | null;
-  density_run_2_on: string | null;
-  density_run_3_on: string | null;
-  density_video_url: string | null;
-} | string {
-  const texts = [
-    form.density_run_1_kg_m3.trim(),
-    form.density_run_2_kg_m3.trim(),
-    form.density_run_3_kg_m3.trim(),
-  ];
-  const dates = [
-    form.density_run_1_on.trim(),
-    form.density_run_2_on.trim(),
-    form.density_run_3_on.trim(),
-  ];
-  const video = form.density_video_url.trim();
-  if (texts.every((text) => !text) && dates.every((date) => !date) && !video) {
-    return {
-      density_run_1_kg_m3: null,
-      density_run_2_kg_m3: null,
-      density_run_3_kg_m3: null,
-      density_run_1_on: null,
-      density_run_2_on: null,
-      density_run_3_on: null,
-      density_video_url: null,
-    };
-  }
-  const readings = texts.map(Number);
-  if (!conservativeDryBulkDensity(readings)) {
-    return "Enter three dry bulk density readings, each between 100 and 700 kg/m³. Their mean minus one standard deviation must stay above zero.";
-  }
-  if (!isGoogleDriveLink(video)) {
-    return "Paste the Google Drive link to the videos of the three density measurements.";
-  }
-  const missing = dates.findIndex((date) => !date);
-  if (missing >= 0) {
-    return `Enter the date for run ${missing + 1}.`;
-  }
-  return {
-    density_run_1_kg_m3: readings[0],
-    density_run_2_kg_m3: readings[1],
-    density_run_3_kg_m3: readings[2],
-    density_run_1_on: dates[0],
-    density_run_2_on: dates[1],
-    density_run_3_on: dates[2],
-    density_video_url: video,
-  };
 }
 
 function totalPhotoCount(gallery: PhotoGalleryState): number {
@@ -421,11 +357,6 @@ export default function KontikkiForm({
       return;
     }
 
-    if (!isEdit && form.use_model === "hub" && !form.zone_site_id) {
-      setError("Choose the hub site for this kontikki.");
-      return;
-    }
-
     const rainbowZone =
       form.zone_registry === "rainbow" || form.zone_registry === "both";
     if (rainbowZone && !form.module_id.trim()) {
@@ -441,12 +372,6 @@ export default function KontikkiForm({
 
     if (!hasDesignDoc) {
       setError("Design document is required.");
-      return;
-    }
-
-    const density = densityPayload(form);
-    if (typeof density === "string") {
-      setError(density);
       return;
     }
 
@@ -473,14 +398,13 @@ export default function KontikkiForm({
         module_id: form.module_id.trim() || null,
         port_id: form.port_id.trim() || null,
         zone_id: form.zone_id,
-        zone_site_id: form.use_model === "hub" ? form.zone_site_id || null : null,
         status: form.status,
         use_model: form.use_model,
         top_diameter_cm: Number(form.top_diameter_cm),
         bottom_diameter_cm: Number(form.bottom_diameter_cm),
         depth_cm: Number(form.depth_cm),
         capacity,
-        ...density,
+        ...(isEdit ? {} : { zone_site_id: null }),
       };
 
       if (isEdit && data?.id) {
@@ -729,8 +653,6 @@ export default function KontikkiForm({
         </div>
       </div>
 
-      <DryBulkDensityFields form={form} setForm={setForm} />
-
       <PhotoUploadSection
         title="Top view picture *"
         hint="A measurement of the diameter must be visible in the picture."
@@ -840,104 +762,5 @@ export default function KontikkiForm({
         </button>
       </div>
     </div>
-  );
-}
-
-function DryBulkDensityFields({
-  form,
-  setForm,
-}: {
-  form: KontikkiFormState;
-  setForm: Dispatch<SetStateAction<KontikkiFormState>>;
-}) {
-  const readings = [
-    Number(form.density_run_1_kg_m3),
-    Number(form.density_run_2_kg_m3),
-    Number(form.density_run_3_kg_m3),
-  ];
-  const result = conservativeDryBulkDensity(readings);
-  const labelClass = "text-sm font-medium text-neutral-700";
-
-  return (
-    <section className="space-y-4 border-t border-neutral-100 pt-6">
-      <div>
-        <h3 className="text-lg font-semibold text-neutral-950">Dry bulk density</h3>
-        <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-          The kiln supervisor weighs bone-dry biochar from three separate runs of this kiln.
-          Paste the Google Drive link to those videos, and enter each density with the date
-          that run was measured. After you save, the density used for every batch on this kiln is
-          the mean minus one standard deviation. Hub sites and mobile site composite piles
-          reach 200 tonnes, or the 6 month mark, with that density.
-        </p>
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {(
-          [
-            ["density_run_1_kg_m3", "density_run_1_on", "Run 1 (kg/m³)", "Run 1 date"],
-            ["density_run_2_kg_m3", "density_run_2_on", "Run 2 (kg/m³)", "Run 2 date"],
-            ["density_run_3_kg_m3", "density_run_3_on", "Run 3 (kg/m³)", "Run 3 date"],
-          ] as const
-        ).map(([valueKey, dateKey, valueLabel, dateLabel]) => (
-          <div className="space-y-4" key={valueKey}>
-            <div className="space-y-1.5">
-              <label className={labelClass}>{valueLabel}</label>
-              <input
-                type="number"
-                min={100}
-                max={700}
-                step="0.01"
-                className={inputClass}
-                value={form[valueKey]}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, [valueKey]: event.target.value }))
-                }
-                placeholder="100–700"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className={labelClass}>{dateLabel}</label>
-              <input
-                type="date"
-                className={inputClass}
-                value={form[dateKey]}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, [dateKey]: event.target.value }))
-                }
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className={labelClass}>Videos (Google Drive)</label>
-          <input
-            type="url"
-            className={inputClass}
-            value={form.density_video_url}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, density_video_url: event.target.value }))
-            }
-            placeholder="https://drive.google.com/..."
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="space-y-1.5">
-          <label className={labelClass} htmlFor="kontikki-dry-bulk-density">
-            Dry bulk density (kg/m³)
-          </label>
-          <input
-            id="kontikki-dry-bulk-density"
-            className="w-full cursor-default rounded-xl border border-border bg-brand-surface px-3 py-2.5 text-sm text-neutral-900"
-            value={result == null ? "" : String(result.density)}
-            placeholder="—"
-            readOnly
-            tabIndex={-1}
-            aria-readonly="true"
-          />
-        </div>
-      </div>
-    </section>
   );
 }

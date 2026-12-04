@@ -10,39 +10,34 @@ export const SITE_COMPOSITE_SAMPLE_PHOTO_TYPES = [
 ] as const;
 
 /**
- * Rainbow's suggested mix, once the production batch has closed.
- * The kiln runs stay on their own records. This sample is one bag from the pile.
+ * One bag from the site pile, after the production batch has closed.
+ * The phone keeps the mixed-pile photo, the packet photo, and the scanned QR.
  */
 export const SITE_COMPOSITE_SAMPLE_STEPS = [
   {
-    key: "ground",
-    label: "Ground under 3 mm",
-    detail: "Grind the Site Composite Pile until the pieces are about 3 mm.",
+    key: "pile",
+    label: "Mixed pile",
+    detail: "Photograph the mixed site pile.",
   },
   {
-    key: "shovel_first",
-    label: "Mix the ground pile",
-    detail: "Shovel the pile from one heap to another, three times.",
-  },
-  {
-    key: "spots_first",
-    label: "Ten spots, put back together",
-    detail: "Take a small amount from 10 different spots and put those amounts into one pile.",
-  },
-  {
-    key: "shovel_second",
-    label: "Mix that pile",
-    detail: "Shovel this smaller pile from one heap to another, three times.",
-  },
-  {
-    key: "sample",
-    label: "Site Composite Sample",
-    detail:
-      "Take a small amount from 10 spots in that pile and combine them. This bag is the Site Composite Sample for this site.",
+    key: "packet",
+    label: "Packet with QR",
+    detail: "Photograph the packet with the QR on it.",
   },
 ] as const;
 
-export type SiteCompositeSampleStep = (typeof SITE_COMPOSITE_SAMPLE_STEPS)[number]["key"];
+/** Older samples stored the full grind-and-shovel sequence. They still display. */
+const LEGACY_SITE_COMPOSITE_STEPS = [
+  { key: "ground", label: "Ground under 3 mm", detail: "Earlier mixing step." },
+  { key: "shovel_first", label: "Mix the ground pile", detail: "Earlier mixing step." },
+  { key: "spots_first", label: "Ten spots, put back together", detail: "Earlier mixing step." },
+  { key: "shovel_second", label: "Mix that pile", detail: "Earlier mixing step." },
+  { key: "sample", label: "Site Composite Sample", detail: "Earlier sample bag." },
+] as const;
+
+export type SiteCompositeSampleStep =
+  | (typeof SITE_COMPOSITE_SAMPLE_STEPS)[number]["key"]
+  | (typeof LEGACY_SITE_COMPOSITE_STEPS)[number]["key"];
 
 export type SiteCompositeSampleCloseReason = "200 tonnes" | "6 months";
 
@@ -74,6 +69,7 @@ export interface SiteCompositeSampleRecord {
   latitude: number;
   longitude: number;
   remainder_kg: number | null;
+  sample_qr_code: string | null;
   photos: SiteCompositeSamplePhotoRecord[];
 }
 
@@ -98,16 +94,25 @@ export interface SiteCompositeBatchCard {
 
 export type ReadResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-export function isSiteCompositeSampleStep(value: string): value is SiteCompositeSampleStep {
+export function isSiteCompositeSampleStep(value: string): value is "pile" | "packet" {
   return SITE_COMPOSITE_SAMPLE_STEPS.some((step) => step.key === value);
 }
 
-export function siteCompositeSampleStepCopy(step: SiteCompositeSampleStep): {
+function isKnownSiteCompositeSampleStep(value: string): value is SiteCompositeSampleStep {
+  return (
+    isSiteCompositeSampleStep(value) ||
+    LEGACY_SITE_COMPOSITE_STEPS.some((step) => step.key === value)
+  );
+}
+
+export function siteCompositeSampleStepCopy(step: string): {
   label: string;
   detail: string;
 } {
-  const match = SITE_COMPOSITE_SAMPLE_STEPS.find((item) => item.key === step);
-  return match ?? SITE_COMPOSITE_SAMPLE_STEPS[0];
+  const match = [...SITE_COMPOSITE_SAMPLE_STEPS, ...LEGACY_SITE_COMPOSITE_STEPS].find(
+    (item) => item.key === step,
+  );
+  return match ?? { label: step, detail: "" };
 }
 
 /** A batch closes at 200 tonnes or at 6 months. The sample is taken after that. */
@@ -134,19 +139,19 @@ export function siteCompositeSupervisorNotice(
 
 export function readSiteCompositeSamplePhotos(value: unknown): ReadResult<SiteCompositeSamplePhotoInput[]> {
   if (!Array.isArray(value)) {
-    return { ok: false, error: "Add a photo for each mixing step." };
+    return { ok: false, error: "Add the mixed pile photo and the packet photo." };
   }
 
   const photos: SiteCompositeSamplePhotoInput[] = [];
   for (const item of value) {
-    const read = readPhoto(item);
+    const read = readPhoto(item, false);
     if (read.ok === false) return { ok: false, error: read.error };
     photos.push(read.value);
   }
 
   const seen = new Set(photos.map((photo) => photo.step));
   if (seen.size !== photos.length) {
-    return { ok: false, error: "Each mixing step needs one photo." };
+    return { ok: false, error: "Each photo is taken once." };
   }
   for (const step of SITE_COMPOSITE_SAMPLE_STEPS) {
     if (!seen.has(step.key)) {
@@ -156,15 +161,28 @@ export function readSiteCompositeSamplePhotos(value: unknown): ReadResult<SiteCo
   return { ok: true, value: photos };
 }
 
-function readPhoto(value: unknown): ReadResult<SiteCompositeSamplePhotoInput> {
+/** Photos already stored, including the older mixing steps. */
+export function listStoredSiteCompositeSamplePhotos(value: unknown): SiteCompositeSamplePhotoInput[] {
+  if (!Array.isArray(value)) return [];
+  const photos: SiteCompositeSamplePhotoInput[] = [];
+  for (const item of value) {
+    const read = readPhoto(item, true);
+    if (read.ok) photos.push(read.value);
+  }
+  return photos;
+}
+
+function readPhoto(value: unknown, allowLegacy: boolean): ReadResult<SiteCompositeSamplePhotoInput> {
   if (!value || typeof value !== "object") {
-    return { ok: false, error: "Add a photo for each mixing step." };
+    return { ok: false, error: "Add the mixed pile photo and the packet photo." };
   }
   const row = value as Record<string, unknown>;
   const step = typeof row.step === "string" ? row.step : "";
-  if (!isSiteCompositeSampleStep(step)) {
+  const known = allowLegacy ? isKnownSiteCompositeSampleStep(step) : isSiteCompositeSampleStep(step);
+  if (!known) {
     return { ok: false, error: "One photo is for an unknown step." };
   }
+  const knownStep = step as SiteCompositeSampleStep;
   const path = typeof row.path === "string" ? row.path.trim() : "";
   if (!path || path.includes("..") || path.length > 400) {
     return { ok: false, error: "A photo was not stored correctly." };
@@ -193,7 +211,7 @@ function readPhoto(value: unknown): ReadResult<SiteCompositeSamplePhotoInput> {
   return {
     ok: true,
     value: {
-      step,
+      step: knownStep,
       path,
       file_name: fileName,
       content_type: contentType,
