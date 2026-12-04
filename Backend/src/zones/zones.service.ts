@@ -346,7 +346,7 @@ export class ZonesService {
   ): Promise<T> {
     const { data: kontikkis, error } = await this.db
       .from('kontikkis')
-      .select('id, kontikki_code, kontikki_name, status, module_id')
+      .select('id, kontikki_code, kontikki_name, status, module_id, port_id')
       .eq('zone_id', zoneId)
       .order('kontikki_code', { ascending: true });
 

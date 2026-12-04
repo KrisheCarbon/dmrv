@@ -176,11 +176,6 @@ export default function KontikkiViewPage() {
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
           Pyrolysis Unit (Kon-Tiki) / {data.kontikki_name?.trim() || data.kontikki_code}
         </h1>
-        {data.kp_number ? (
-          <p className="mt-1 text-sm text-neutral-500">KP-Number: {data.kp_number}</p>
-        ) : (
-          <p className="mt-1 text-sm text-neutral-400">KP-Number: Not assigned</p>
-        )}
       </div>
 
       {error ? (
@@ -240,6 +235,15 @@ export default function KontikkiViewPage() {
               <span className="text-neutral-400">Not configured</span>
             )}
           </DetailRow>
+          <DetailRow label="Port ID">
+            {data.port_id?.trim() ? (
+              <code className="rounded bg-neutral-100 px-2 py-0.5 text-xs">
+                {data.port_id}
+              </code>
+            ) : (
+              <span className="text-neutral-400">Not configured</span>
+            )}
+          </DetailRow>
 
           <DetailRow label="Zone">
             {zone?.id || data.zone_id ? (
@@ -292,14 +296,20 @@ export default function KontikkiViewPage() {
           <DetailRow label="Density run 1">
             {data.density_run_1_kg_m3 == null ? "—" : `${data.density_run_1_kg_m3} kg/m³`}
           </DetailRow>
+          <DetailRow label="Run 1 date">
+            {data.density_run_1_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
+          </DetailRow>
           <DetailRow label="Density run 2">
             {data.density_run_2_kg_m3 == null ? "—" : `${data.density_run_2_kg_m3} kg/m³`}
+          </DetailRow>
+          <DetailRow label="Run 2 date">
+            {data.density_run_2_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
           </DetailRow>
           <DetailRow label="Density run 3">
             {data.density_run_3_kg_m3 == null ? "—" : `${data.density_run_3_kg_m3} kg/m³`}
           </DetailRow>
-          <DetailRow label="Measured on">
-            {data.density_measured_on ? data.density_measured_on.slice(0, 10) : "—"}
+          <DetailRow label="Run 3 date">
+            {data.density_run_3_on?.slice(0, 10) || data.density_measured_on?.slice(0, 10) || "—"}
           </DetailRow>
           <DetailRow label="Measurement videos">
             {data.density_video_url ? (

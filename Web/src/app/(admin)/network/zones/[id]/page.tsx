@@ -27,6 +27,7 @@ interface KontikkiRow extends Record<string, unknown> {
   name: string;
   status: string;
   moduleId: string;
+  portId: string;
   operators: string;
 }
 
@@ -152,6 +153,7 @@ export default function ZoneViewPage() {
           ? "Active"
           : "—",
     moduleId: kontikki.module_id?.trim() || "—",
+    portId: kontikki.port_id?.trim() || "—",
     operators: resolveKontikkiOperators(kontikki.kontikki_operators),
   }));
 
@@ -416,6 +418,7 @@ export default function ZoneViewPage() {
               { key: "name", label: "Name" },
               { key: "status", label: "Status" },
               { key: "moduleId", label: "Hardware module ID" },
+              { key: "portId", label: "Port ID" },
               ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
             ]}
             rows={kontikkiRows}

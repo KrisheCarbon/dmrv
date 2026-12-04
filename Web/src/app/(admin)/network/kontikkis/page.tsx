@@ -38,6 +38,7 @@ export default function KontikkisPage() {
             kontikki_code: k.kontikki_code ?? "—",
             kontikki_name: k.kontikki_name?.trim() || "—",
             module_id: k.module_id?.trim() || "—",
+            port_id: k.port_id?.trim() || "—",
             zone: resolveZoneName(k),
             zone_id: zone?.id ?? k.zone_id ?? null,
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
@@ -49,7 +50,18 @@ export default function KontikkisPage() {
             density_run_1: k.density_run_1_kg_m3 ?? null,
             density_run_2: k.density_run_2_kg_m3 ?? null,
             density_run_3: k.density_run_3_kg_m3 ?? null,
-            density_measured_on: k.density_measured_on?.slice(0, 10) ?? null,
+            density_run_1_on:
+              k.density_run_1_on?.slice(0, 10) ||
+              k.density_measured_on?.slice(0, 10) ||
+              null,
+            density_run_2_on:
+              k.density_run_2_on?.slice(0, 10) ||
+              k.density_measured_on?.slice(0, 10) ||
+              null,
+            density_run_3_on:
+              k.density_run_3_on?.slice(0, 10) ||
+              k.density_measured_on?.slice(0, 10) ||
+              null,
             density_video: k.density_video_url ?? null,
             status:
               k.status === "inactive"
@@ -92,13 +104,16 @@ export default function KontikkisPage() {
               { label: "Name", key: "kontikki_name" },
               { label: "Use", key: "use_model" },
               { label: "Module ID", key: "module_id" },
+              { label: "Port ID", key: "port_id" },
               { label: "Zone", key: "zone" },
               { label: "Capacity", key: "capacity" },
               { label: "Dry bulk density", key: "bulk_density" },
               { label: "Density run 1", key: "density_run_1" },
+              { label: "Run 1 date", key: "density_run_1_on" },
               { label: "Density run 2", key: "density_run_2" },
+              { label: "Run 2 date", key: "density_run_2_on" },
               { label: "Density run 3", key: "density_run_3" },
-              { label: "Density measured", key: "density_measured_on" },
+              { label: "Run 3 date", key: "density_run_3_on" },
               { label: "Density videos", key: "density_video" },
               ...(readOnly ? [] : [{ label: "Operators", key: "operators" }]),
               { label: "Status", key: "status" },
@@ -129,6 +144,7 @@ export default function KontikkisPage() {
           { key: "kontikki_name", label: "Name" },
           { key: "use_model", label: "Use" },
           { key: "module_id", label: "Module ID" },
+          { key: "port_id", label: "Port ID" },
           {
             key: "zone",
             label: "Zone",

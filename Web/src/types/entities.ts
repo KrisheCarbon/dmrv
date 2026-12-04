@@ -57,6 +57,7 @@ export interface Kontikki extends DbRow {
   kontikki_code?: string;
   kontikki_name?: string | null;
   module_id?: string | null;
+  port_id?: string | null;
   status?: KontikkiStatus;
   use_model?: "hub" | "mobile" | null;
   use_history?: Array<{ use: "hub" | "mobile"; from: string; to: string | null }>;
@@ -81,6 +82,9 @@ export interface KontikkiDetail extends Kontikki {
   density_run_1_kg_m3?: number | null;
   density_run_2_kg_m3?: number | null;
   density_run_3_kg_m3?: number | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video_url?: string | null;
   density_measured_on?: string | null;
   biochar_bulk_density_kg_m3?: number | null;
@@ -103,6 +107,7 @@ export interface KontikkiTableRow extends DbRow {
   kontikki_code: string;
   kontikki_name: string;
   module_id: string;
+  port_id: string;
   zone: string;
   zone_id: string | null;
   capacity: string;
@@ -113,7 +118,9 @@ export interface KontikkiTableRow extends DbRow {
   density_run_1?: number | null;
   density_run_2?: number | null;
   density_run_3?: number | null;
-  density_measured_on?: string | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video?: string | null;
 }
 
@@ -398,6 +405,7 @@ export interface ZoneKontikkiRow extends DbRow {
   kontikki_name?: string | null;
   status?: string;
   module_id?: string | null;
+  port_id?: string | null;
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
 

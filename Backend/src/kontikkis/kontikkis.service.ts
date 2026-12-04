@@ -37,6 +37,7 @@ export interface KontikkiRecord {
   kontikki_code: string;
   kontikki_name?: string | null;
   module_id: string | null;
+  port_id?: string | null;
   status: KontikkiStatus;
   zone_id: string | null;
   zone_site_id?: string | null;
@@ -52,6 +53,9 @@ export interface KontikkiRecord {
   density_run_1_kg_m3?: number | null;
   density_run_2_kg_m3?: number | null;
   density_run_3_kg_m3?: number | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video_url?: string | null;
   density_measured_on?: string | null;
   biochar_bulk_density_kg_m3?: number | null;
@@ -75,6 +79,7 @@ export interface CreateKontikkiPayload {
   kontikki_code: string;
   kontikki_name?: string | null;
   module_id?: string | null;
+  port_id?: string | null;
   zone_id: string;
   zone_site_id?: string | null;
   status: KontikkiStatus;
@@ -85,8 +90,10 @@ export interface CreateKontikkiPayload {
   density_run_1_kg_m3?: number | null;
   density_run_2_kg_m3?: number | null;
   density_run_3_kg_m3?: number | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video_url?: string | null;
-  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
@@ -98,6 +105,7 @@ export interface UpdateKontikkiPayload {
   kontikki_code?: string;
   kontikki_name?: string | null;
   module_id?: string | null;
+  port_id?: string | null;
   zone_id?: string;
   zone_site_id?: string | null;
   status?: KontikkiStatus;
@@ -108,8 +116,10 @@ export interface UpdateKontikkiPayload {
   density_run_1_kg_m3?: number | null;
   density_run_2_kg_m3?: number | null;
   density_run_3_kg_m3?: number | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video_url?: string | null;
-  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];
@@ -133,9 +143,17 @@ const KONTIKKI_LIST_SELECT = `
   kontikki_code,
   kontikki_name,
   module_id,
+  port_id,
   status,
   capacity,
   biochar_bulk_density_kg_m3,
+  density_run_1_kg_m3,
+  density_run_2_kg_m3,
+  density_run_3_kg_m3,
+  density_run_1_on,
+  density_run_2_on,
+  density_run_3_on,
+  density_video_url,
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
@@ -153,8 +171,8 @@ const KONTIKKI_DETAIL_SELECT = `
   kontikki_code,
   kontikki_name,
   module_id,
+  port_id,
   status,
-  kp_number,
   zone_id,
   zone_site_id,
   zone:zones (
@@ -175,6 +193,9 @@ const KONTIKKI_DETAIL_SELECT = `
   density_run_1_kg_m3,
   density_run_2_kg_m3,
   density_run_3_kg_m3,
+  density_run_1_on,
+  density_run_2_on,
+  density_run_3_on,
   density_video_url,
   density_measured_on,
   biochar_bulk_density_kg_m3,
@@ -295,16 +316,20 @@ export class KontikkisService {
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
+      density_run_1_on,
+      density_run_2_on,
+      density_run_3_on,
       density_video_url,
-      density_measured_on,
       ...row
     } = payload;
     const density = this.readDensity({
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
+      density_run_1_on,
+      density_run_2_on,
+      density_run_3_on,
       density_video_url,
-      density_measured_on,
     });
     const useModel = this.requireUseModel(use_model);
     await this.assertUseAllowed(payload.zone_id, useModel);
@@ -325,7 +350,8 @@ export class KontikkisService {
         kontikki_code: kontikkiCode,
         kontikki_name: kontikkiName,
         zone_site_id: siteId,
-        module_id: this.normalizeModuleId(row.module_id),
+        module_id: this.boundedLabel(row.module_id, 'Module ID'),
+        port_id: this.boundedLabel(row.port_id, 'Port ID'),
         kp_number: null,
         top_photo_url: null,
         side_photo_url: null,
@@ -387,16 +413,20 @@ export class KontikkisService {
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
+      density_run_1_on,
+      density_run_2_on,
+      density_run_3_on,
       density_video_url,
-      density_measured_on,
       ...row
     } = payload;
     const densityTouched = [
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
+      density_run_1_on,
+      density_run_2_on,
+      density_run_3_on,
       density_video_url,
-      density_measured_on,
     ].some((value) => value !== undefined);
     if (densityTouched) {
       Object.assign(
@@ -405,8 +435,10 @@ export class KontikkisService {
           density_run_1_kg_m3,
           density_run_2_kg_m3,
           density_run_3_kg_m3,
+          density_run_1_on,
+          density_run_2_on,
+          density_run_3_on,
           density_video_url,
-          density_measured_on,
         }),
       );
     }
@@ -483,7 +515,10 @@ export class KontikkisService {
     if (Object.keys(row).length > 0) {
       const updateRow = { ...row };
       if ('module_id' in updateRow) {
-        updateRow.module_id = this.normalizeModuleId(updateRow.module_id);
+        updateRow.module_id = this.boundedLabel(updateRow.module_id, 'Module ID');
+      }
+      if ('port_id' in updateRow) {
+        updateRow.port_id = this.boundedLabel(updateRow.port_id, 'Port ID');
       }
 
       const { error } = await this.db
@@ -550,12 +585,17 @@ export class KontikkisService {
     density_run_1_kg_m3?: number | null;
     density_run_2_kg_m3?: number | null;
     density_run_3_kg_m3?: number | null;
+    density_run_1_on?: string | null;
+    density_run_2_on?: string | null;
+    density_run_3_on?: string | null;
     density_video_url?: string | null;
-    density_measured_on?: string | null;
   }): {
     density_run_1_kg_m3: number | null;
     density_run_2_kg_m3: number | null;
     density_run_3_kg_m3: number | null;
+    density_run_1_on: string | null;
+    density_run_2_on: string | null;
+    density_run_3_on: string | null;
     density_video_url: string | null;
     density_measured_on: string | null;
     biochar_bulk_density_kg_m3: number | null;
@@ -565,14 +605,24 @@ export class KontikkisService {
       input.density_run_2_kg_m3,
       input.density_run_3_kg_m3,
     ];
+    const dates = [
+      input.density_run_1_on,
+      input.density_run_2_on,
+      input.density_run_3_on,
+    ];
     const video = input.density_video_url?.trim() ?? '';
-    const measured = input.density_measured_on?.trim().slice(0, 10) ?? '';
-    const blank = runs.every((value) => value == null) && !video && !measured;
+    const blank =
+      runs.every((value) => value == null) &&
+      dates.every((value) => !value?.trim()) &&
+      !video;
     if (blank) {
       return {
         density_run_1_kg_m3: null,
         density_run_2_kg_m3: null,
         density_run_3_kg_m3: null,
+        density_run_1_on: null,
+        density_run_2_on: null,
+        density_run_3_on: null,
         density_video_url: null,
         density_measured_on: null,
         biochar_bulk_density_kg_m3: null,
@@ -592,18 +642,31 @@ export class KontikkisService {
         'Paste the Google Drive link to the videos of the three density measurements.',
       );
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(measured) || Number.isNaN(Date.parse(measured))) {
-      throw new BadRequestException('Enter the date these three kiln runs were measured.');
-    }
+    const runDates = [
+      this.readRunDate(dates[0], 'run 1'),
+      this.readRunDate(dates[1], 'run 2'),
+      this.readRunDate(dates[2], 'run 3'),
+    ];
 
     return {
       density_run_1_kg_m3: numbers[0],
       density_run_2_kg_m3: numbers[1],
       density_run_3_kg_m3: numbers[2],
+      density_run_1_on: runDates[0],
+      density_run_2_on: runDates[1],
+      density_run_3_on: runDates[2],
       density_video_url: videoUrl,
-      density_measured_on: measured,
+      density_measured_on: runDates.slice().sort().at(-1) ?? null,
       biochar_bulk_density_kg_m3: result.density,
     };
+  }
+
+  private readRunDate(value: string | null | undefined, run: string): string {
+    const measured = value?.trim().slice(0, 10) ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(measured) || Number.isNaN(Date.parse(measured))) {
+      throw new BadRequestException(`Enter the date for ${run}.`);
+    }
+    return measured;
   }
 
   private driveLink(value: string): string | null {
@@ -654,12 +717,8 @@ export class KontikkisService {
       throw new BadRequestException('Kontikki code is required.');
     }
     this.requireUseModel(payload.use_model);
-    if (payload.module_id !== undefined && payload.module_id !== null) {
-      const normalized = this.normalizeModuleId(payload.module_id);
-      if (normalized && normalized.length > 128) {
-        throw new BadRequestException('Module ID must be 128 characters or fewer.');
-      }
-    }
+    this.boundedLabel(payload.module_id, 'Module ID');
+    this.boundedLabel(payload.port_id, 'Port ID');
     if (!payload.zone_id) {
       throw new BadRequestException('Zone is required.');
     }
@@ -672,6 +731,14 @@ export class KontikkisService {
     if (value == null) return null;
     const trimmed = value.trim();
     return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private boundedLabel(value: string | null | undefined, label: string): string | null {
+    const normalized = this.normalizeModuleId(value);
+    if (normalized && normalized.length > 128) {
+      throw new BadRequestException(`${label} must be 128 characters or fewer.`);
+    }
+    return normalized;
   }
 
   private async ensureKontikkiExists(id: string): Promise<{

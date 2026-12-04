@@ -31,8 +31,8 @@ export const KONTIKKI_DETAIL_SELECT = `
   id,
   kontikki_code,
   module_id,
+  port_id,
   status,
-  kp_number,
   zone_id,
   zone:zones (
     id,

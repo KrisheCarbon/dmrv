@@ -7,6 +7,7 @@ export interface KontikkiSavePayload {
   kontikki_code: string;
   kontikki_name?: string | null;
   module_id?: string | null;
+  port_id?: string | null;
   zone_id: string;
   zone_site_id?: string | null;
   status: "active" | "inactive";
@@ -18,8 +19,10 @@ export interface KontikkiSavePayload {
   density_run_1_kg_m3?: number | null;
   density_run_2_kg_m3?: number | null;
   density_run_3_kg_m3?: number | null;
+  density_run_1_on?: string | null;
+  density_run_2_on?: string | null;
+  density_run_3_on?: string | null;
   density_video_url?: string | null;
-  density_measured_on?: string | null;
   operator_ids?: string[];
   plan_pdf_url?: string | null;
   top_photo_urls?: string[];

@@ -43,6 +43,7 @@ interface KontikkiFormState {
   kontikki_code: string;
   kontikki_name: string;
   module_id: string;
+  port_id: string;
   zone_id: string;
   zone_registry: string;
   operation_model: "hub" | "mobile" | "both" | "";
@@ -57,7 +58,9 @@ interface KontikkiFormState {
   density_run_2_kg_m3: string;
   density_run_3_kg_m3: string;
   density_video_url: string;
-  density_measured_on: string;
+  density_run_1_on: string;
+  density_run_2_on: string;
+  density_run_3_on: string;
   topPhotos: PhotoGalleryState;
   bottomPhotos: PhotoGalleryState;
   designDocPath: string | null;
@@ -80,6 +83,7 @@ function toFormState(
     kontikki_code: data?.kontikki_code ?? "",
     kontikki_name: data?.kontikki_name ?? "",
     module_id: data?.module_id ?? "",
+    port_id: data?.port_id ?? "",
     zone_id:
       data?.zone_id ??
       (Array.isArray(data?.zone)
@@ -108,7 +112,18 @@ function toFormState(
     density_run_3_kg_m3:
       data?.density_run_3_kg_m3 == null ? "" : String(data.density_run_3_kg_m3),
     density_video_url: data?.density_video_url ?? "",
-    density_measured_on: data?.density_measured_on?.slice(0, 10) ?? "",
+    density_run_1_on:
+      data?.density_run_1_on?.slice(0, 10) ||
+      data?.density_measured_on?.slice(0, 10) ||
+      "",
+    density_run_2_on:
+      data?.density_run_2_on?.slice(0, 10) ||
+      data?.density_measured_on?.slice(0, 10) ||
+      "",
+    density_run_3_on:
+      data?.density_run_3_on?.slice(0, 10) ||
+      data?.density_measured_on?.slice(0, 10) ||
+      "",
     topPhotos: emptyGallery(
       normalizeKontikkiPhotoPaths(data?.top_photo_urls, data?.top_photo_url),
     ),
@@ -142,23 +157,31 @@ function densityPayload(form: KontikkiFormState): {
   density_run_1_kg_m3: number | null;
   density_run_2_kg_m3: number | null;
   density_run_3_kg_m3: number | null;
+  density_run_1_on: string | null;
+  density_run_2_on: string | null;
+  density_run_3_on: string | null;
   density_video_url: string | null;
-  density_measured_on: string | null;
 } | string {
   const texts = [
     form.density_run_1_kg_m3.trim(),
     form.density_run_2_kg_m3.trim(),
     form.density_run_3_kg_m3.trim(),
   ];
+  const dates = [
+    form.density_run_1_on.trim(),
+    form.density_run_2_on.trim(),
+    form.density_run_3_on.trim(),
+  ];
   const video = form.density_video_url.trim();
-  const measured = form.density_measured_on.trim();
-  if (texts.every((text) => !text) && !video && !measured) {
+  if (texts.every((text) => !text) && dates.every((date) => !date) && !video) {
     return {
       density_run_1_kg_m3: null,
       density_run_2_kg_m3: null,
       density_run_3_kg_m3: null,
+      density_run_1_on: null,
+      density_run_2_on: null,
+      density_run_3_on: null,
       density_video_url: null,
-      density_measured_on: null,
     };
   }
   const readings = texts.map(Number);
@@ -168,15 +191,18 @@ function densityPayload(form: KontikkiFormState): {
   if (!isGoogleDriveLink(video)) {
     return "Paste the Google Drive link to the videos of the three density measurements.";
   }
-  if (!measured) {
-    return "Enter the date these three kiln runs were measured.";
+  const missing = dates.findIndex((date) => !date);
+  if (missing >= 0) {
+    return `Enter the date for run ${missing + 1}.`;
   }
   return {
     density_run_1_kg_m3: readings[0],
     density_run_2_kg_m3: readings[1],
     density_run_3_kg_m3: readings[2],
+    density_run_1_on: dates[0],
+    density_run_2_on: dates[1],
+    density_run_3_on: dates[2],
     density_video_url: video,
-    density_measured_on: measured,
   };
 }
 
@@ -445,6 +471,7 @@ export default function KontikkiForm({
         kontikki_code: kontikkiCode,
         kontikki_name: isEdit ? writtenName || null : writtenName || kontikkiCode,
         module_id: form.module_id.trim() || null,
+        port_id: form.port_id.trim() || null,
         zone_id: form.zone_id,
         zone_site_id: form.use_model === "hub" ? form.zone_site_id || null : null,
         status: form.status,
@@ -589,22 +616,6 @@ export default function KontikkiForm({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-700">Status *</label>
-          <select
-            className={inputClass}
-            value={form.status}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                status: e.target.value as KontikkiStatus,
-              })
-            }
-          >
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
-        <div className="space-y-1.5">
           <label className="text-sm font-medium text-neutral-700">
             Hardware module ID
             {form.zone_registry === "rainbow" ||
@@ -631,21 +642,35 @@ export default function KontikkiForm({
               : "For a KriSHE Carbon node, enter the sensor Bluetooth address. For an older Kiln-ESP32 board, enter its KILN_ID. The kiln sensor screen only connects to this module."}
           </p>
         </div>
-
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-500">
-            KP-Number
-          </label>
+          <label className="text-sm font-medium text-neutral-700">Port ID</label>
           <input
-            className="w-full cursor-not-allowed rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm text-neutral-400"
-            value={data?.kp_number ?? ""}
-            placeholder="Coming soon"
-            disabled
-            readOnly
+            className={inputClass}
+            value={form.port_id}
+            onChange={(e) =>
+              setForm({ ...form, port_id: e.target.value })
+            }
+            placeholder="Port on this module"
           />
           <p className="text-xs text-neutral-500">
-            KP-Number registration will be enabled in a future release.
+            The port on this hardware module that this kiln uses.
           </p>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-neutral-700">Status *</label>
+          <select
+            className={inputClass}
+            value={form.status}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                status: e.target.value as KontikkiStatus,
+              })
+            }
+          >
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
         </div>
       </div>
 
@@ -839,8 +864,8 @@ function DryBulkDensityFields({
         <h3 className="text-lg font-semibold text-neutral-950">Dry bulk density</h3>
         <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
           The kiln supervisor weighs bone-dry biochar from three separate runs of this kiln.
-          Paste the Google Drive link to those videos, and enter the three densities and the
-          measurement date. After you save, the density used for every batch on this kiln is
+          Paste the Google Drive link to those videos, and enter each density with the date
+          that run was measured. After you save, the density used for every batch on this kiln is
           the mean minus one standard deviation. Hub sites and mobile site composite piles
           reach 200 tonnes, or the 6 month mark, with that density.
         </p>
@@ -848,40 +873,42 @@ function DryBulkDensityFields({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {(
           [
-            ["density_run_1_kg_m3", "Run 1 (kg/m³)"],
-            ["density_run_2_kg_m3", "Run 2 (kg/m³)"],
-            ["density_run_3_kg_m3", "Run 3 (kg/m³)"],
+            ["density_run_1_kg_m3", "density_run_1_on", "Run 1 (kg/m³)", "Run 1 date"],
+            ["density_run_2_kg_m3", "density_run_2_on", "Run 2 (kg/m³)", "Run 2 date"],
+            ["density_run_3_kg_m3", "density_run_3_on", "Run 3 (kg/m³)", "Run 3 date"],
           ] as const
-        ).map(([key, label]) => (
-          <div className="space-y-1.5" key={key}>
-            <label className={labelClass}>{label}</label>
-            <input
-              type="number"
-              min={100}
-              max={700}
-              step="0.01"
-              className={inputClass}
-              value={form[key]}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, [key]: event.target.value }))
-              }
-              placeholder="100–700"
-            />
+        ).map(([valueKey, dateKey, valueLabel, dateLabel]) => (
+          <div className="space-y-4" key={valueKey}>
+            <div className="space-y-1.5">
+              <label className={labelClass}>{valueLabel}</label>
+              <input
+                type="number"
+                min={100}
+                max={700}
+                step="0.01"
+                className={inputClass}
+                value={form[valueKey]}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, [valueKey]: event.target.value }))
+                }
+                placeholder="100–700"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className={labelClass}>{dateLabel}</label>
+              <input
+                type="date"
+                className={inputClass}
+                value={form[dateKey]}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, [dateKey]: event.target.value }))
+                }
+              />
+            </div>
           </div>
         ))}
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className={labelClass}>Measurement date</label>
-          <input
-            type="date"
-            className={inputClass}
-            value={form.density_measured_on}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, density_measured_on: event.target.value }))
-            }
-          />
-        </div>
         <div className="space-y-1.5">
           <label className={labelClass}>Videos (Google Drive)</label>
           <input
