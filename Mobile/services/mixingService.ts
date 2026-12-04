@@ -441,7 +441,29 @@ export type MobileRunsForFarmer = {
   runs: SelectablePyrolysisBatch[];
   unsyncedCount: number;
   mixedRegistries: boolean;
+  /** False when the phone could not ask the server which runs are already mixed. */
+  serverChecked: boolean;
 };
+
+/** Kiln runs already stored on a mixing entry other than this one. */
+async function serverClaimedRunIds(exceptServerEntryId: string | null): Promise<{
+  ids: Set<string>;
+  checked: boolean;
+}> {
+  try {
+    const remote = await backendFetch<MixingEntryRecord[]>("/mixing-entries");
+    const ids = new Set<string>();
+    for (const row of remote) {
+      if (exceptServerEntryId && row.id === exceptServerEntryId) continue;
+      for (const link of row.pyrolysis_links ?? []) {
+        if (link.pyrolysis_batch_id) ids.add(link.pyrolysis_batch_id);
+      }
+    }
+    return { ids, checked: true };
+  } catch {
+    return { ids: new Set(), checked: false };
+  }
+}
 
 /** Finished mobile kiln runs for this farmer that are not already on another mix. */
 export async function listUnmixedMobileRunsForFarmer(
@@ -450,11 +472,19 @@ export async function listUnmixedMobileRunsForFarmer(
 ): Promise<MobileRunsForFarmer> {
   const db = await getDb();
   const uses = await directoryKilnUses();
+  const current = await db.getFirstAsync<{ server_id: string | null }>(
+    "SELECT server_id FROM mixing_entries WHERE id = ?",
+    [currentEntryId],
+  );
+  const serverClaimed = await serverClaimedRunIds(current?.server_id ?? null);
   const claimed = await db.getAllAsync<{ pyrolysis_batch_server_id: string }>(
     `SELECT pyrolysis_batch_server_id FROM mixing_pyrolysis_links WHERE mixing_entry_id != ?`,
     [currentEntryId],
   );
-  const claimedIds = new Set(claimed.map((row) => row.pyrolysis_batch_server_id));
+  const claimedIds = new Set([
+    ...claimed.map((row) => row.pyrolysis_batch_server_id),
+    ...serverClaimed.ids,
+  ]);
   const rows = await db.getAllAsync<{
     server_id: string | null;
     id: string;
@@ -490,10 +520,12 @@ export async function listUnmixedMobileRunsForFarmer(
     return [batch];
   });
   const protocols = new Set(runs.map((run) => run.protocol));
-  if (protocols.size > 1) {
-    return { runs: [], unsyncedCount, mixedRegistries: true };
-  }
-  return { runs, unsyncedCount, mixedRegistries: false };
+  return {
+    runs,
+    unsyncedCount,
+    mixedRegistries: protocols.size > 1,
+    serverChecked: serverClaimed.checked,
+  };
 }
 
 export async function listMobileKilnRunFarmers(): Promise<
@@ -541,7 +573,7 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   }
   const mobileMix = view.kilnUse === "mobile";
   if (mobileMix && view.pyrolysisLinks.length === 0) {
-    errors.push("This farmer has no finished kiln run left to mix.");
+    errors.push("Select the finished kiln runs in this mix.");
   }
   if (!mobileMix && view.bagScans.length === 0) {
     errors.push("Scan the QR on each packed biochar bag.");
@@ -745,7 +777,7 @@ export async function syncMixingEntry(entry: MixingEntry) {
 
   const mobileMix = view.kilnUse === "mobile";
   if (mobileMix && view.pyrolysisLinks.length === 0) {
-    throw new Error("Choose a farmer with a finished kiln run that has not been mixed.");
+    throw new Error("Select the finished kiln runs in this mix.");
   }
   if (!mobileMix && view.pyrolysisLinks.length === 0) {
     throw new Error("At least one pyrolysis batch must be linked before sync.");

@@ -176,8 +176,8 @@ export interface CreateMixingEntryPayload {
   buyer_name?: string | null;
   buyer_contact?: string | null;
   /**
-   * Mobile mixes claim every finished, not-yet-mixed kiln run for the farmer.
-   * Those run ids are pyrolysis_batch_ids. The photos are the mix record.
+   * Mobile mixes name the finished kiln runs the operator selected.
+   * A run can be on only one mixing entry. Those ids are pyrolysis_batch_ids.
    */
   kiln_use?: 'hub' | 'mobile' | null;
   pyrolysis_batch_ids: string[];

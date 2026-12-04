@@ -16,6 +16,7 @@ import {
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
+import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
 import FormPicker from "../components/FormPicker";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
@@ -34,6 +35,7 @@ import {
   getMixingEntry,
   listMobileKilnRunFarmers,
   listUnmixedMobileRunsForFarmer,
+  type MobileRunsForFarmer,
   mixingDraftHasContent,
   refreshMixingReviewStatuses,
   setMixingPyrolysisLinks,
@@ -73,6 +75,7 @@ export default function MixingEntryScreen({ navigation, route }) {
   const [kilnRunFarmers, setKilnRunFarmers] = useState<
     Array<{ id: string; farmer_name: string }>
   >([]);
+  const [mobileRuns, setMobileRuns] = useState<MobileRunsForFarmer | null>(null);
   const [pathChoice, setPathChoice] = useState<"hub" | "mobile" | null>(null);
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
   const [scanningBatch, setScanningBatch] = useState(false);
@@ -107,6 +110,41 @@ export default function MixingEntryScreen({ navigation, route }) {
           })),
     [farms, kilnRunFarmers, mixPath],
   );
+
+  const mobileRunOptions = useMemo(
+    () =>
+      (mobileRuns?.runs ?? []).map((run) => ({
+        value: run.id,
+        label: run.batch_number || run.generated_batch_code || run.kontikki_code || "Kiln run",
+        subtitle: [run.kontikki_code, run.zone_name].filter(Boolean).join(" · "),
+      })),
+    [mobileRuns],
+  );
+
+  const mobileRunHint = useMemo(() => {
+    if (mixPath !== "mobile") return "Choose the farmer before scanning the packed biochar.";
+    if (farmOptions.length === 0) {
+      return "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first.";
+    }
+    if (!entry?.farmId) return "Choose the farmer, then the finished kiln runs to mix.";
+    if (!mobileRuns) return "Loading kiln runs…";
+    if (mobileRuns.runs.length === 0 && mobileRuns.unsyncedCount > 0) {
+      return "Finished kiln runs for this farmer are still only on this phone. Sync them, then choose the farmer again.";
+    }
+    if (mobileRuns.runs.length === 0) {
+      return "No finished kiln run is left to mix. A run still in progress, or already on another mix, is not listed.";
+    }
+    const parts = [
+      "Select the finished kiln runs in this mix. A run still in progress is not listed. A run already on another mix cannot be selected again.",
+    ];
+    if (mobileRuns.unsyncedCount > 0) {
+      parts.push("Some finished runs are not synced yet. Sync them to add those.");
+    }
+    if (mobileRuns.mixedRegistries) {
+      parts.push("CSI and Rainbow runs must be separate mixing entries.");
+    }
+    return parts.join(" ");
+  }, [entry?.farmId, farmOptions.length, mixPath, mobileRuns]);
 
   const materialOptions = useMemo(
     () =>
@@ -145,8 +183,7 @@ export default function MixingEntryScreen({ navigation, route }) {
     if (mixPath === "mobile" && entry.kilnUse !== "mobile") {
       void (async () => {
         await updateMixingEntryLocal(entryId, { kilnUse: "mobile" });
-        if (entry.farmId) await claimMobileRuns(entry.farmId);
-        else await setMixingPyrolysisLinks(entryId, []);
+        await setMixingPyrolysisLinks(entryId, []);
         await loadEntry();
       })();
     }
@@ -158,6 +195,37 @@ export default function MixingEntryScreen({ navigation, route }) {
       })();
     }
   }, [entry, entryId, isEditable, loadEntry, mixPath]);
+
+  useEffect(() => {
+    if (mixPath !== "mobile" || !entry?.farmId || !isEditable) return;
+    let cancelled = false;
+    void (async () => {
+      const farmId = entry.farmId as string;
+      const result = await listUnmixedMobileRunsForFarmer(farmId, entryId);
+      if (cancelled) return;
+      setMobileRuns(result);
+      const allowed = new Set(result.runs.map((run) => run.id));
+      const current = await toMixingEntryView(await getMixingEntry(entryId));
+      if (current.farmId !== farmId) return;
+      const stale = current.pyrolysisLinks.some(
+        (link) => !allowed.has(link.pyrolysisBatchServerId),
+      );
+      if (!stale) return;
+      const keep = result.runs.filter((run) =>
+        current.pyrolysisLinks.some((link) => link.pyrolysisBatchServerId === run.id),
+      );
+      await setMixingPyrolysisLinks(entryId, keep);
+      if (cancelled) return;
+      await loadEntry();
+      Alert.alert(
+        "Kiln run already mixed",
+        "A kiln run on this mix is already on another mixing entry. It was removed.",
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [entry?.farmId, entryId, isEditable, loadEntry, mixPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -286,40 +354,6 @@ export default function MixingEntryScreen({ navigation, route }) {
     return unsubscribe;
   }, [navigation, entryId]);
 
-  async function claimMobileRuns(farmId: string) {
-    const claimed = await listUnmixedMobileRunsForFarmer(farmId, entryId);
-    if (claimed.mixedRegistries) {
-      await setMixingPyrolysisLinks(entryId, []);
-      Alert.alert(
-        "Two kinds of kiln run",
-        "This farmer has CSI and Rainbow kiln runs. Mix those as two entries.",
-      );
-      return;
-    }
-    if (claimed.runs.length === 0 && claimed.unsyncedCount > 0) {
-      await setMixingPyrolysisLinks(entryId, []);
-      Alert.alert(
-        "Sync the kiln runs",
-        "Finished kiln runs for this farmer are still only on this phone. Sync them, then choose the farmer again.",
-      );
-      return;
-    }
-    await setMixingPyrolysisLinks(entryId, claimed.runs);
-    if (claimed.runs.length === 0) {
-      Alert.alert(
-        "Nothing left to mix",
-        "Every finished mobile kiln run for this farmer is already in a mix.",
-      );
-      return;
-    }
-    if (claimed.unsyncedCount > 0) {
-      Alert.alert(
-        "Some kiln runs are not synced",
-        "This mix includes the synced kiln runs. Sync the others, then choose the farmer again to add them.",
-      );
-    }
-  }
-
   async function handleFarmChange(farmId: string) {
     const farmName =
       (mixPath === "mobile"
@@ -336,13 +370,40 @@ export default function MixingEntryScreen({ navigation, route }) {
         farmName,
         kilnUse: "mobile",
       });
-      if (!farmId) await setMixingPyrolysisLinks(entryId, []);
-      else await claimMobileRuns(farmId);
+      await setMixingPyrolysisLinks(entryId, []);
+      if (!farmId) setMobileRuns(null);
       await loadEntry();
     } catch (err) {
       Alert.alert(
         "Kiln runs",
-        err instanceof Error ? err.message : "Could not attach the kiln runs.",
+        err instanceof Error ? err.message : "Could not save the farmer.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleMobileRunsChange(ids: string[]) {
+    const runs = mobileRuns?.runs ?? [];
+    const selected = ids
+      .map((id) => runs.find((run) => run.id === id))
+      .filter((run): run is SelectablePyrolysisBatch => run != null);
+    const protocols = new Set(selected.map((run) => run.protocol));
+    if (protocols.size > 1) {
+      Alert.alert(
+        "Two kinds of kiln run",
+        "CSI and Rainbow kiln runs are stored separately. Choose runs of one kind for this mix.",
+      );
+      return;
+    }
+    setSaving(true);
+    try {
+      await setMixingPyrolysisLinks(entryId, selected);
+      await loadEntry();
+    } catch (err) {
+      Alert.alert(
+        "Kiln runs",
+        err instanceof Error ? err.message : "Could not save the kiln runs.",
       );
     } finally {
       setSaving(false);
@@ -734,13 +795,18 @@ export default function MixingEntryScreen({ navigation, route }) {
             onValueChange={handleFarmChange}
             enabled={isEditable}
           />
-          <Text style={styles.sectionHint}>
-            {mixPath === "mobile"
-              ? farmOptions.length === 0
-                ? "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first."
-                : "Choosing the farmer claims every finished mobile kiln run for them that is not already mixed."
-              : "Choose the farmer before scanning the packed biochar."}
-          </Text>
+          <Text style={styles.sectionHint}>{mobileRunHint}</Text>
+          {mixPath === "mobile" && entry.farmId ? (
+            <FormMultiSelectDropdown
+              label="Kiln runs *"
+              placeholder="Select kiln runs"
+              values={entry.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId)}
+              options={mobileRunOptions}
+              onChange={(values) => void handleMobileRunsChange(values)}
+              emptyText="No finished kiln run is left to mix for this farmer."
+              enabled={isEditable}
+            />
+          ) : null}
           {mixPath === "mobile" && entry.pyrolysisLinks.length > 0 ? (
             <>
               <Text style={styles.sectionTitle}>
