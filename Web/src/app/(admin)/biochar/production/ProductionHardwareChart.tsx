@@ -312,8 +312,8 @@ export default function ProductionHardwareChart({
           </p>
           {lowestDip != null ? (
             <p className="mt-2 text-sm font-medium text-status-warning">
-              During pyrolysis, after reaching {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C, the temperature dipped below it and came back.
-              Lowest dip: {lowestDip.toFixed(1)}°C. The cool-down is not counted.
+              During pyrolysis, after reaching {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C, the temperature fell below it before quenching.
+              Lowest dip: {lowestDip.toFixed(1)}°C. Readings from quenching onward are not counted.
             </p>
           ) : null}
           {incomplete ? (

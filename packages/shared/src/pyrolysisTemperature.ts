@@ -39,9 +39,14 @@ export function quenchStartMs(
 }
 
 /**
- * Heat-up under 350°C is not a dip. A later fall under 350°C counts only when
- * the probe comes back to 350°C or above before quenching. The last fall that
- * stays under 350°C is the cool-down and is left out.
+ * Heat-up under 350°C is not a dip. Once the kiln has reached 350°C, a later
+ * reading under 350°C is a dip whenever it is still before quenching. It does
+ * not have to climb back to 350°C. Readings at or after quench start are the
+ * cool-down.
+ *
+ * When the quench time is missing, the final fall that never turns upward is
+ * the cool-down. A fall that turns upward again, even to 200°C or 250°C, is
+ * an interruption and is a dip.
  */
 export function dippedAfterCreditCrossing(
   values: Array<number | null | undefined>,
@@ -69,6 +74,8 @@ export function dippedAfterCreditCrossing(
   let lowestDuring = null as number | null;
   let dip = null as number | null;
   let pending = null as number | null;
+  let pendingRose = false;
+  let previousBelow = null as number | null;
 
   for (const sample of series) {
     const value = sample.value;
@@ -82,16 +89,28 @@ export function dippedAfterCreditCrossing(
     if (value >= PYROLYSIS_CREDIT_MIN_TEMPERATURE_C) {
       if (pending != null) dip = dip == null ? pending : Math.min(dip, pending);
       pending = null;
+      pendingRose = false;
+      previousBelow = null;
       lowestDuring = lowestDuring == null ? value : Math.min(lowestDuring, value);
       continue;
     }
+    if (hasQuench) {
+      dip = dip == null ? value : Math.min(dip, value);
+      continue;
+    }
+    if (previousBelow != null && value > previousBelow) pendingRose = true;
+    previousBelow = value;
     pending = pending == null ? value : Math.min(pending, value);
+  }
+
+  if (!hasQuench && pending != null && pendingRose) {
+    dip = dip == null ? pending : Math.min(dip, pending);
   }
 
   return { crossed, dipped: dip != null, lowest_c: dip ?? lowestDuring };
 }
 
-/** A run is flagged when a probe fell back under 350°C during pyrolysis and then recovered. */
+/** A run is flagged when a probe fell back under 350°C before quenching. */
 export function temperatureCreditFlag(
   logs: TemperatureCreditReading[],
 ): TemperatureCreditFlag {
