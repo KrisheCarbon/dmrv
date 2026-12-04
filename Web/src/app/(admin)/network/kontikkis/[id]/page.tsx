@@ -313,7 +313,7 @@ export default function KontikkiViewPage() {
           <DetailRow label="Dry bulk density">
             {data.biochar_bulk_density_kg_m3 == null
               ? "Not measured yet"
-              : `${data.biochar_bulk_density_kg_m3} kg/m³, mean minus one standard deviation`}
+              : `${data.biochar_bulk_density_kg_m3} kg/m³`}
           </DetailRow>
 
           <DetailRow label="Design document">

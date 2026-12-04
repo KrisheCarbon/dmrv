@@ -895,12 +895,22 @@ function DryBulkDensityFields({
           />
         </div>
       </div>
-      <p className="text-sm text-neutral-900">
-        Dry bulk density for this kiln:{" "}
-        {result == null
-          ? "—"
-          : `${result.density} kg/m³ (mean ${result.mean} minus standard deviation ${result.standardDeviation})`}
-      </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="space-y-1.5">
+          <label className={labelClass} htmlFor="kontikki-dry-bulk-density">
+            Dry bulk density (kg/m³)
+          </label>
+          <input
+            id="kontikki-dry-bulk-density"
+            className="w-full cursor-default rounded-xl border border-border bg-brand-surface px-3 py-2.5 text-sm text-neutral-900"
+            value={result == null ? "" : String(result.density)}
+            placeholder="—"
+            readOnly
+            tabIndex={-1}
+            aria-readonly="true"
+          />
+        </div>
+      </div>
     </section>
   );
 }
