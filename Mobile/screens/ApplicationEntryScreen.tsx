@@ -60,12 +60,29 @@ import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatc
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
+function mixOptionLabel(mix: HubMixForApplication, path: "hub" | "mobile"): string {
+  const when = Number.isNaN(new Date(mix.startedAt).getTime())
+    ? "Mixed biochar"
+    : new Date(mix.startedAt).toLocaleString("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+  const amount =
+    path === "mobile"
+      ? `${mix.runCount} kiln ${mix.runCount === 1 ? "run" : "runs"}`
+      : `${mix.bagCount} ${mix.bagCount === 1 ? "bag" : "bags"}`;
+  return `${when} · ${amount}`;
+}
+
 export default function ApplicationEntryScreen({ navigation, route }) {
   const entryId = route.params?.entryId as string;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingPatchRef = useRef<ApplicationEntryUpdate>({});
   const saveInFlightRef = useRef<Promise<void> | null>(null);
   const leavingRef = useRef(false);
+  const droppedMixRef = useRef<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
 
   const [loading, setLoading] = useState(true);
@@ -203,6 +220,31 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     };
   }, [entryId, loadEntry]);
 
+  useEffect(() => {
+    if (loading || !isEditable || !entry?.mixingEntryId || !entry.farmId) return;
+    if (applyPath !== "hub" && applyPath !== "mobile") return;
+    if (mixesForFarmer.some((mix) => mix.id === entry.mixingEntryId)) return;
+    if (droppedMixRef.current === entry.mixingEntryId) return;
+    droppedMixRef.current = entry.mixingEntryId;
+    void (async () => {
+      await updateApplicationEntryLocal(entryId, { mixingEntryId: null });
+      await loadEntry();
+      Alert.alert(
+        "Mix already applied",
+        "This mixed biochar is already on another application. Choose a different mix.",
+      );
+    })();
+  }, [
+    applyPath,
+    entry?.farmId,
+    entry?.mixingEntryId,
+    entryId,
+    isEditable,
+    loadEntry,
+    loading,
+    mixesForFarmer,
+  ]);
+
   const flushPendingSave = useCallback(async () => {
     if (saveInFlightRef.current) await saveInFlightRef.current;
     if (saveTimerRef.current) {
@@ -274,9 +316,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   function handleFarmerChange(farmerId: string) {
     const farmer = farmers.find((item) => item.id === farmerId);
-    const mixes = (applyPath === "mobile" ? mobileMixes : hubMixes).filter(
-      (mix) => mix.farmId === farmerId,
-    );
     queueAutoSave({
       farmId: farmerId || null,
       farmName: farmer?.farmer_name ?? null,
@@ -286,8 +325,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
       mediaType: null,
       mediaLocalUri: null,
       mediaMetadata: null,
-      mixingEntryId:
-        (applyPath === "hub" || applyPath === "mobile") && mixes.length === 1 ? mixes[0].id : null,
+      mixingEntryId: null,
     });
   }
 
@@ -798,32 +836,24 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             searchable
             searchPlaceholder="Search farmer or village"
           />
-          {(applyPath === "hub" || applyPath === "mobile") && mixesForFarmer.length > 1 ? (
+          {(applyPath === "hub" || applyPath === "mobile") && entry.farmId ? (
             <FormPicker
               label="Mixed biochar *"
+              placeholder="Select a mix"
               value={entry.mixingEntryId ?? ""}
               options={mixesForFarmer.map((mix) => ({
                 value: mix.id,
-                label: mix.farmName || "Mixed biochar",
-                hint: [
-                  mix.biocharKg != null ? `${mix.biocharKg} kg` : null,
-                  applyPath === "mobile" ? `${mix.runCount} kiln runs` : `${mix.bagCount} bags`,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
+                label: mixOptionLabel(mix, applyPath),
+                hint: mix.biocharKg != null ? `${mix.biocharKg} kg` : undefined,
               }))}
               onValueChange={(value) => queueAutoSave({ mixingEntryId: value || null })}
               enabled={isEditable}
+              emptyText="No mixed biochar is left to apply for this farmer. A mix already applied is not listed."
             />
           ) : null}
-          {(applyPath === "hub" || applyPath === "mobile") && mixesForFarmer.length === 1 ? (
+          {(applyPath === "hub" || applyPath === "mobile") && entry.farmId && mixesForFarmer.length > 0 ? (
             <Text style={styles.metaLine}>
-              Mixed biochar
-              {mixesForFarmer[0].biocharKg != null ? `, ${mixesForFarmer[0].biocharKg} kg` : ""}
-              {applyPath === "mobile"
-                ? `, ${mixesForFarmer[0].runCount} kiln runs`
-                : `, ${mixesForFarmer[0].bagCount} bags`}
-              .
+              Choose one mix. A mix already applied is not listed, and it cannot be applied again.
             </Text>
           ) : null}
           <FormPicker

@@ -499,11 +499,7 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
     errors.push("Draw where the biochar was applied on the farm.");
   }
   if ((view.kilnUse === "hub" || view.kilnUse === "mobile") && !view.mixingEntryId) {
-    errors.push(
-      view.kilnUse === "mobile"
-        ? "Choose a farmer whose kiln runs have been mixed."
-        : "Choose a farmer who already has mixed biochar.",
-    );
+    errors.push("Select the mixed biochar for this farmer.");
   }
   if (
     view.kilnUse !== "mobile" &&
@@ -661,11 +657,7 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
   let mixingRegistry: "csi" | "rainbow" | null = null;
   if (view.kilnUse === "hub" || view.kilnUse === "mobile") {
     if (!view.mixingEntryId) {
-      throw new Error(
-        view.kilnUse === "mobile"
-          ? "Choose a farmer whose kiln runs have been mixed."
-          : "Choose a farmer who already has mixed biochar.",
-      );
+      throw new Error("Select the mixed biochar for this farmer.");
     }
     const mix = await db.getFirstAsync<{
       server_id: string | null;
@@ -772,6 +764,46 @@ export type HubMixForApplication = {
   runCount: number;
 };
 
+/**
+ * Mixing entries already on an application, other than this one.
+ * Server ids catch a mix applied on another phone. Local ids catch one
+ * still only on this phone.
+ */
+async function appliedMixingIds(currentApplicationId: string): Promise<{
+  localIds: Set<string>;
+  serverIds: Set<string>;
+}> {
+  const db = await getDb();
+  const current = await db.getFirstAsync<{ server_id: string | null }>(
+    "SELECT server_id FROM application_entries WHERE id = ?",
+    [currentApplicationId],
+  );
+  const used = await db.getAllAsync<{ mixing_entry_id: string | null }>(
+    `SELECT mixing_entry_id FROM application_entries
+     WHERE mixing_entry_id IS NOT NULL AND id != ?`,
+    [currentApplicationId],
+  );
+  const localIds = new Set(used.map((row) => row.mixing_entry_id).filter((id): id is string => Boolean(id)));
+  try {
+    const remote = await backendFetch<ApplicationEntryRecord[]>("/application-entries");
+    const serverIds = new Set<string>();
+    for (const row of remote) {
+      if (current?.server_id && row.id === current.server_id) continue;
+      if (row.mixing_entry_id) serverIds.add(row.mixing_entry_id);
+    }
+    return { localIds, serverIds };
+  } catch {
+    return { localIds, serverIds: new Set() };
+  }
+}
+
+function mixAlreadyApplied(
+  row: { id: string; server_id: string | null },
+  applied: { localIds: Set<string>; serverIds: Set<string> },
+): boolean {
+  return applied.localIds.has(row.id) || (row.server_id != null && applied.serverIds.has(row.server_id));
+}
+
 /** Submitted hub mixes that still have packed bags and have not been applied. */
 export async function listHubMixesForApplication(
   currentApplicationId: string,
@@ -792,14 +824,9 @@ export async function listHubMixesForApplication(
        AND status IN ('submitted', 'synced')
        AND IFNULL(kiln_use, 'hub') != 'mobile'`,
   );
-  const used = await db.getAllAsync<{ mixing_entry_id: string | null }>(
-    `SELECT mixing_entry_id FROM application_entries
-     WHERE mixing_entry_id IS NOT NULL AND id != ?`,
-    [currentApplicationId],
-  );
-  const usedIds = new Set(used.map((row) => row.mixing_entry_id).filter(Boolean));
+  const applied = await appliedMixingIds(currentApplicationId);
   return rows.flatMap((row) => {
-    if (usedIds.has(row.id)) return [];
+    if (mixAlreadyApplied(row, applied)) return [];
     let bagCount = 0;
     try {
       const parsed = JSON.parse(row.bag_scans_json || "[]") as unknown;
@@ -844,14 +871,9 @@ export async function listMobileMixesForApplication(
        AND e.status IN ('submitted', 'synced')
        AND e.kiln_use = 'mobile'`,
   );
-  const used = await db.getAllAsync<{ mixing_entry_id: string | null }>(
-    `SELECT mixing_entry_id FROM application_entries
-     WHERE mixing_entry_id IS NOT NULL AND id != ?`,
-    [currentApplicationId],
-  );
-  const usedIds = new Set(used.map((row) => row.mixing_entry_id).filter(Boolean));
+  const applied = await appliedMixingIds(currentApplicationId);
   return rows.flatMap((row) => {
-    if (usedIds.has(row.id) || row.run_count < 1) return [];
+    if (mixAlreadyApplied(row, applied) || row.run_count < 1) return [];
     return [
       {
         id: row.id,
