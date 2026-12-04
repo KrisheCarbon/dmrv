@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import KontikkiZoneOperatorFields from "./KontikkiZoneOperatorFields";
 import { createKontikki, updateKontikki } from "./actions";
-import { extractOperatorIds } from "./kontikkiOperators";
 import SignedStorageLink from "@/components/SignedStorageLink";
 import {
   deleteKontikkiAsset,
@@ -47,7 +46,6 @@ interface KontikkiFormState {
   zone_registry: string;
   operation_model: "hub" | "mobile" | "both" | "";
   zone_site_id: string;
-  operator_ids: string[];
   status: KontikkiStatus;
   use_model: "hub" | "mobile";
   top_diameter_cm: string;
@@ -98,7 +96,6 @@ function toFormState(
         : data?.zone;
       return zone?.registry ?? "";
     })(),
-    operator_ids: extractOperatorIds(data?.kontikki_operators),
     status: (data?.status as KontikkiStatus) ?? "active",
     use_model: data?.use_model === "mobile" ? "mobile" : "hub",
     top_diameter_cm: String(data?.top_diameter_cm ?? ""),
@@ -336,14 +333,11 @@ export default function KontikkiForm({
     if (
       !form.kontikki_code.trim() ||
       !form.zone_id ||
-      form.operator_ids.length === 0 ||
       !form.top_diameter_cm ||
       !form.bottom_diameter_cm ||
       !form.depth_cm
     ) {
-      setError(
-        "Please fill all mandatory fields and assign at least one operator.",
-      );
+      setError("Please fill all mandatory fields.");
       return;
     }
 
@@ -445,7 +439,6 @@ export default function KontikkiForm({
         await updateKontikki(data.id, {
           ...editableRow,
           plan_pdf_url: designDocPath,
-          operator_ids: form.operator_ids,
           top_photo_urls: topPhotoUrls,
           bottom_photo_urls: bottomPhotoUrls,
         });
@@ -453,10 +446,7 @@ export default function KontikkiForm({
         return;
       }
 
-      const created = await createKontikki({
-        ...baseRow,
-        operator_ids: form.operator_ids,
-      });
+      const created = await createKontikki(baseRow);
 
       const topPhotoUrls = await uploadGalleryPhotos(
         created.id,
@@ -493,10 +483,8 @@ export default function KontikkiForm({
         kontikkiId={form.kontikki_code}
         kontikkiName={form.kontikki_name}
         zoneId={form.zone_id}
-        operatorIds={form.operator_ids}
         useModel={form.use_model}
         zoneSiteId={form.zone_site_id}
-        kontikkiRecordId={data?.id}
         onKontikkiIdChange={(kontikki_code) =>
           setForm((prev) => ({ ...prev, kontikki_code }))
         }
@@ -532,9 +520,6 @@ export default function KontikkiForm({
                 zoneChanged || use_model === "mobile" ? "" : prev.zone_site_id,
             };
           })
-        }
-        onOperatorIdsChange={(operator_ids) =>
-          setForm((prev) => ({ ...prev, operator_ids }))
         }
       />
 

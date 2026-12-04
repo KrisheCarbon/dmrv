@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
   BULK_DENSITY_MAX_KG_M3,
   BULK_DENSITY_MIN_KG_M3,
@@ -26,7 +26,7 @@ import {
   isAffiliationComplete,
   selectValueToAffiliation,
 } from "../../network/zones/zoneLib";
-import { listKontikkis } from "../../network/kontikkis/actions";
+import { listKontikkis, updateKontikki } from "../../network/kontikkis/actions";
 import { feedstockOptionLabel } from "../feedstock/feedstockLib";
 import { listFeedstocks } from "../feedstock/actions";
 import { listZones } from "../../network/zones/actions";
@@ -248,6 +248,14 @@ export default function ProductionBatchesPage() {
 }
 
 type ZoneKiln = { id: string; code: string; name: string; use: "hub" | "mobile" };
+type AssignedKiln = { id: string; operatorId: string };
+type OperatorOption = { id: string; name: string };
+
+const MODEL_OPTIONS: Array<{ value: Model; title: string; detail: string }> = [
+  { value: "hub", title: "Hub", detail: "Fixed sites, then a kontikki on each site." },
+  { value: "mobile", title: "Mobile", detail: "A mobile line. Each kontikki has an operator." },
+  { value: "both", title: "Hub + Mobile", detail: "Hub sites and a mobile line." },
+];
 
 type DraftSite = {
   key: string;
@@ -258,10 +266,10 @@ type DraftSite = {
   managerEmail: string;
   managerMobile: string;
   affiliation: AffiliationFields;
-  kilnIds: string[];
+  kilns: AssignedKiln[];
 };
 
-type SitePatch = Partial<Omit<DraftSite, "key" | "kilnIds">>;
+type SitePatch = Partial<Omit<DraftSite, "key" | "kilns">>;
 
 type RunsDraft = {
   run1: string;
@@ -285,7 +293,7 @@ function emptyDraft(): DraftSite {
     managerEmail: "",
     managerMobile: "",
     affiliation: EMPTY_AFFILIATION,
-    kilnIds: [],
+    kilns: [],
   };
 }
 
@@ -297,7 +305,7 @@ function draftStarted(draft: DraftSite): boolean {
       draft.managerName.trim() ||
       draft.managerEmail.trim() ||
       draft.managerMobile.trim() ||
-      draft.kilnIds.length ||
+      draft.kilns.length ||
       isAffiliationComplete(draft.affiliation),
   );
 }
@@ -372,33 +380,6 @@ function runsFromKiln(kiln: ProductionBatchKiln): RunsDraft {
   };
 }
 
-function Step({
-  number,
-  title,
-  note,
-  children,
-}: {
-  number: number;
-  title: string;
-  note: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={cardClass}>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-dark text-sm font-medium text-white">
-          {number}
-        </span>
-        <h2 className="text-lg font-medium text-brand-dark">{title}</h2>
-        <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-text-secondary">
-          {note}
-        </span>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function CreateBatch({
   zones,
   feedstocks,
@@ -418,7 +399,7 @@ function CreateBatch({
   const [error, setError] = useState("");
   const [kilns, setKilns] = useState<ZoneKiln[]>([]);
   const [drafts, setDrafts] = useState<DraftSite[]>([]);
-  const [mobileKilnIds, setMobileKilnIds] = useState<string[]>([]);
+  const [mobileKilns, setMobileKilns] = useState<AssignedKiln[]>([]);
   const [runs, setRuns] = useState<Record<string, RunsDraft>>({});
 
   useEffect(() => {
@@ -449,7 +430,10 @@ function CreateBatch({
 
   const hasHub = model === "hub" || model === "both";
   const hasMobile = model === "mobile" || model === "both";
-  const chosenIds = [...drafts.flatMap((draft) => draft.kilnIds), ...(hasMobile ? mobileKilnIds : [])];
+  const chosenIds = [
+    ...drafts.flatMap((draft) => draft.kilns.map((kiln) => kiln.id)),
+    ...(hasMobile ? mobileKilns.map((kiln) => kiln.id) : []),
+  ];
   const chosen = chosenIds
     .map((id) => kilns.find((kiln) => kiln.id === id))
     .filter((kiln): kiln is ZoneKiln => Boolean(kiln));
@@ -458,8 +442,8 @@ function CreateBatch({
 
   function changeZone(next: string) {
     setZoneId(next);
-    setDrafts((current) => current.map((draft) => ({ ...draft, kilnIds: [] })));
-    setMobileKilnIds([]);
+    setDrafts((current) => current.map((draft) => ({ ...draft, kilns: [] })));
+    setMobileKilns([]);
     setRuns({});
   }
 
@@ -467,7 +451,7 @@ function CreateBatch({
     setModel(next);
     if ((next === "hub" || next === "both") && drafts.length === 0) setDrafts([emptyDraft()]);
     if (next !== "hub" && next !== "both") setDrafts([]);
-    if (next !== "mobile" && next !== "both") setMobileKilnIds([]);
+    if (next !== "mobile" && next !== "both") setMobileKilns([]);
   }
 
   function patchDraft(key: string, patch: Partial<DraftSite>) {
@@ -477,7 +461,7 @@ function CreateBatch({
   async function save() {
     setError("");
     if (!zoneId || !feedstockId || !startedOn || !model) {
-      setError("Fill in step 1: zone, feedstock, operating model, and start date.");
+      setError("Choose the zone, feedstock, operating model, and start date.");
       return;
     }
     for (const [index, draft] of drafts.entries()) {
@@ -517,15 +501,18 @@ function CreateBatch({
         current = await addProductionBatchSite(current.id, draftPayload(draft));
         const place = current.places.find((item) => item.kind === "hub" && !before.has(item.id));
         if (!place) continue;
-        for (const kilnId of draft.kilnIds) {
-          current = await assignProductionBatchKiln(current.id, place.id, kilnId);
+        for (const kiln of draft.kilns) {
+          current = await assignProductionBatchKiln(current.id, place.id, kiln.id);
         }
       }
       if (hasMobile) {
         const place = current.places.find((item) => item.kind === "mobile");
         if (place) {
-          for (const kilnId of mobileKilnIds) {
-            current = await assignProductionBatchKiln(current.id, place.id, kilnId);
+          for (const kiln of mobileKilns) {
+            current = await assignProductionBatchKiln(current.id, place.id, kiln.id);
+            if (kiln.operatorId) {
+              await updateKontikki(kiln.id, { operator_ids: [kiln.operatorId] });
+            }
           }
         }
       }
@@ -553,7 +540,7 @@ function CreateBatch({
       </button>
       <PageHeader
         title="New production batch"
-        description="Only step 1 is needed to save the batch. Steps 2 to 4 can be filled in now, or later by opening the batch from the list."
+        description="Choose the zone, feedstock, and operating model. Hub sites and mobile kontikkis open underneath the model you pick."
       />
       <form
         className="space-y-6"
@@ -562,7 +549,8 @@ function CreateBatch({
           void save();
         }}
       >
-        <Step number={1} title="Batch details" note="Required">
+        <section className={cardClass}>
+          <h2 className="text-lg font-medium text-brand-dark">Batch details</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-sm font-medium text-brand-dark">Zone</span>
@@ -591,21 +579,7 @@ function CreateBatch({
                 ))}
               </select>
             </label>
-            <label className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">Operating model</span>
-              <select
-                required
-                className={inputClass}
-                value={model}
-                onChange={(event) => changeModel(event.target.value as "" | Model)}
-              >
-                <option value="">Select hub, mobile, or both</option>
-                <option value="hub">Hub</option>
-                <option value="mobile">Mobile</option>
-                <option value="both">Hub and mobile</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
+            <label className="block space-y-1 md:col-span-2">
               <span className="text-sm font-medium text-brand-dark">Start date</span>
               <input
                 required
@@ -616,103 +590,82 @@ function CreateBatch({
               />
             </label>
           </div>
-        </Step>
+          <div className="space-y-2.5">
+            <p className="text-sm font-medium text-brand-dark">Operating model</p>
+            <ModelChoices value={model} onChange={changeModel} />
+          </div>
+        </section>
 
-        <Step number={2} title="Hub sites and their kontikkis" note="Optional now">
-          {!hasHub ? (
-            <p className="text-sm text-text-secondary">
-              Hub sites are for a Hub or Hub and mobile batch. Choose that in step 1 to add them here.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {drafts.length === 0 ? (
-                <p className="text-sm text-text-secondary">No hub site yet.</p>
-              ) : null}
-              {drafts.map((draft, index) => {
-                const taken = new Set(
-                  drafts.filter((item) => item.key !== draft.key).flatMap((item) => item.kilnIds),
-                );
-                return (
-                  <div key={draft.key} className="space-y-4 rounded-2xl border border-border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <h3 className="text-base font-medium text-brand-dark">Site {index + 1}</h3>
-                      <button
-                        type="button"
-                        onClick={() => setDrafts((current) => current.filter((item) => item.key !== draft.key))}
-                        className="min-h-12 px-2 text-sm font-medium text-status-error"
-                      >
-                        Remove site {index + 1}
-                      </button>
-                    </div>
-                    <SiteFields
-                      name={draft.name}
-                      location={draft.location}
-                      boundary={draft.boundary}
-                      managerName={draft.managerName}
-                      managerEmail={draft.managerEmail}
-                      managerMobile={draft.managerMobile}
-                      affiliation={draft.affiliation}
-                      onChange={(patch) => patchDraft(draft.key, patch)}
-                    />
-                    <KilnChecks
-                      label="Kontikkis on this site"
-                      emptyText={zoneId ? "No hub kontikkis on this zone yet." : "Choose the zone in step 1 to list its kontikkis."}
-                      kilns={kilns.filter((kiln) => kiln.use === "hub" && !taken.has(kiln.id))}
-                      selected={draft.kilnIds}
-                      onChange={(kilnIds) => patchDraft(draft.key, { kilnIds })}
-                    />
-                  </div>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setDrafts((current) => [...current, emptyDraft()])}
-                className={outlineButton}
-              >
-                {drafts.length === 0 ? "Add a hub site" : "Add another hub site"}
-              </button>
+        {hasHub ? (
+          <section className={cardClass}>
+            <div className="space-y-1">
+              <h2 className="text-lg font-medium text-brand-dark">Hub sites</h2>
+              <p className="text-sm text-text-secondary">Add a site, then add each kontikki from the list.</p>
             </div>
-          )}
-        </Step>
+            {drafts.map((draft, index) => {
+              const taken = new Set(
+                drafts.filter((item) => item.key !== draft.key).flatMap((item) => item.kilns.map((kiln) => kiln.id)),
+              );
+              return (
+                <div key={draft.key} className="space-y-4 rounded-2xl border border-border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <h3 className="text-base font-medium text-brand-dark">Site {index + 1}</h3>
+                    <button
+                      type="button"
+                      onClick={() => setDrafts((current) => current.filter((item) => item.key !== draft.key))}
+                      className="min-h-12 px-2 text-sm font-medium text-status-error"
+                    >
+                      Remove site {index + 1}
+                    </button>
+                  </div>
+                  <SiteFields
+                    name={draft.name}
+                    location={draft.location}
+                    boundary={draft.boundary}
+                    managerName={draft.managerName}
+                    managerEmail={draft.managerEmail}
+                    managerMobile={draft.managerMobile}
+                    affiliation={draft.affiliation}
+                    onChange={(patch) => patchDraft(draft.key, patch)}
+                  />
+                  <KontikkiAssign
+                    kilns={kilns.filter((kiln) => kiln.use === "hub" && !taken.has(kiln.id))}
+                    saved={draft.kilns}
+                    onChange={(next) => patchDraft(draft.key, { kilns: next })}
+                    runs={runs}
+                    onRunsChange={(kilnId, next) => setRuns((current) => ({ ...current, [kilnId]: next }))}
+                    emptyText={zoneId ? "No hub kontikkis on this zone yet." : "Choose the zone to list its kontikkis."}
+                  />
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setDrafts((current) => [...current, emptyDraft()])}
+              className={outlineButton}
+            >
+              {drafts.length === 0 ? "Add a hub site" : "Add another hub site"}
+            </button>
+          </section>
+        ) : null}
 
-        <Step number={3} title="Mobile kontikkis" note="Optional now">
-          {hasMobile ? (
-            <KilnChecks
-              label="Kontikkis on the mobile line"
-              emptyText={zoneId ? "No mobile kontikkis on this zone yet." : "Choose the zone in step 1 to list its kontikkis."}
+        {hasMobile ? (
+          <section className={cardClass}>
+            <div className="space-y-1">
+              <h2 className="text-lg font-medium text-brand-dark">Mobile kontikkis</h2>
+              <p className="text-sm text-text-secondary">Add a kontikki and the operator who runs it.</p>
+            </div>
+            <KontikkiAssign
+              requireOperator
               kilns={kilns.filter((kiln) => kiln.use === "mobile")}
-              selected={mobileKilnIds}
-              onChange={setMobileKilnIds}
+              saved={mobileKilns}
+              onChange={setMobileKilns}
+              runs={runs}
+              onRunsChange={(kilnId, next) => setRuns((current) => ({ ...current, [kilnId]: next }))}
+              emptyText={zoneId ? "No mobile kontikkis on this zone yet." : "Choose the zone to list its kontikkis."}
             />
-          ) : (
-            <p className="text-sm text-text-secondary">
-              Mobile kontikkis are for a Mobile or Hub and mobile batch. Choose that in step 1 to add them here.
-            </p>
-          )}
-        </Step>
-
-        <Step number={4} title="Dry bulk density runs" note="Optional now">
-          <p className="text-sm text-text-secondary">
-            Each kontikki is measured on three runs. The density used is the mean of the three, minus one standard
-            deviation.
-          </p>
-          {chosen.length === 0 ? (
-            <p className="text-sm text-text-secondary">Choose kontikkis in step 2 or 3 to enter their runs here.</p>
-          ) : (
-            chosen.map((kiln) => (
-              <div key={kiln.id} className="space-y-3 border-t border-border pt-4">
-                <h3 className="text-base font-medium text-brand-dark">
-                  {kiln.code}
-                  {kiln.name && kiln.name !== kiln.code ? ` · ${kiln.name}` : ""}
-                </h3>
-                <RunsFields
-                  runs={runs[kiln.id] ?? EMPTY_RUNS}
-                  onChange={(next) => setRuns((current) => ({ ...current, [kiln.id]: next }))}
-                />
-              </div>
-            ))
-          )}
-        </Step>
+          </section>
+        ) : null}
 
         <section className={cardClass}>
           <p className="text-sm text-brand-dark">
@@ -746,7 +699,6 @@ function BatchDetail({
   notice: string | null;
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
-  const [model, setModel] = useState(detail.operation_model ?? "");
   const [feedstockId, setFeedstockId] = useState(detail.feedstock_id ?? "");
   const [attachIds, setAttachIds] = useState<string[]>([]);
   const [placeId, setPlaceId] = useState(detail.places[0]?.id ?? "");
@@ -754,7 +706,6 @@ function BatchDetail({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setModel(detail.operation_model ?? "");
     setFeedstockId(detail.feedstock_id ?? "");
     setAttachIds([]);
     setPlaceId((current) =>
@@ -840,61 +791,43 @@ function BatchDetail({
 
       <section className={cardClass}>
         <h2 className="text-lg font-medium text-brand-dark">Batch details</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2.5">
-            <label className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">Feedstock</span>
-              <select
-                className={inputClass}
-                value={feedstockId}
-                disabled={closed || saving}
-                onChange={(event) => setFeedstockId(event.target.value)}
-              >
-                <option value="">Select feedstock</option>
-                {feedstocks.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {feedstockOptionLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="text-xs text-text-secondary">Changing it also changes the kiln runs already in this batch.</p>
-            <button
-              type="button"
-              disabled={closed || saving || !feedstockId || feedstockId === detail.feedstock_id}
-              onClick={() => void run(() => setProductionBatchFeedstock(detail.id, feedstockId), "The feedstock could not be saved.")}
-              className={primaryButton}
+        <div className="space-y-2.5">
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-brand-dark">Feedstock</span>
+            <select
+              className={inputClass}
+              value={feedstockId}
+              disabled={closed || saving}
+              onChange={(event) => setFeedstockId(event.target.value)}
             >
-              Save feedstock
-            </button>
-          </div>
-          <div className="space-y-2.5">
-            <label className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">Operating model</span>
-              <select
-                className={inputClass}
-                value={model}
-                disabled={closed || saving}
-                onChange={(event) => setModel(event.target.value)}
-              >
-                <option value="">Select hub, mobile, or both</option>
-                <option value="hub">Hub</option>
-                <option value="mobile">Mobile</option>
-                <option value="both">Hub and mobile</option>
-              </select>
-            </label>
-            <p className="text-xs text-text-secondary">Hub uses hub sites. Mobile uses one mobile line.</p>
-            <button
-              type="button"
-              disabled={closed || saving || !model || model === detail.operation_model}
-              onClick={() =>
-                void run(() => setProductionBatchModel(detail.id, model as Model), "The batch could not be updated.")
-              }
-              className={primaryButton}
-            >
-              Save operating model
-            </button>
-          </div>
+              <option value="">Select feedstock</option>
+              {feedstocks.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {feedstockOptionLabel(item)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-text-secondary">Changing it also changes the kiln runs already in this batch.</p>
+          <button
+            type="button"
+            disabled={closed || saving || !feedstockId || feedstockId === detail.feedstock_id}
+            onClick={() => void run(() => setProductionBatchFeedstock(detail.id, feedstockId), "The feedstock could not be saved.")}
+            className={primaryButton}
+          >
+            Save feedstock
+          </button>
+        </div>
+        <div className="space-y-2.5">
+          <p className="text-sm font-medium text-brand-dark">Operating model</p>
+          <ModelChoices
+            value={detail.operation_model ?? ""}
+            disabled={closed || saving}
+            onChange={(next) => {
+              if (next === detail.operation_model) return;
+              void run(() => setProductionBatchModel(detail.id, next), "The batch could not be updated.");
+            }}
+          />
         </div>
       </section>
 
@@ -1083,6 +1016,7 @@ function PlacePanel({
         batchId={detail.id}
         placeId={place.id}
         kilns={detail.unassigned_kilns.filter((kiln) => kiln.use_model === line || kiln.use_model == null)}
+        requireOperator={place.kind === "mobile"}
         disabled={closed}
         onChanged={onChanged}
       />
@@ -1090,21 +1024,63 @@ function PlacePanel({
         <p className="text-sm text-text-secondary">No kontikki on {place.site_name} yet.</p>
       ) : (
         place.kilns.map((kiln) => (
-          <KilnCard key={kiln.id} batchId={detail.id} kiln={kiln} disabled={closed} onChanged={onChanged} />
+          <KilnCard
+            key={kiln.id}
+            batchId={detail.id}
+            kiln={kiln}
+            showOperator={place.kind === "mobile"}
+            disabled={closed}
+            onChanged={onChanged}
+          />
         ))
       )}
     </div>
   );
 }
 
+function KilnOperator({ kontikkiId }: { kontikkiId: string }) {
+  const [name, setName] = useState("Loading operator…");
+
+  useEffect(() => {
+    let ignore = false;
+    browserData()
+      .then((db) =>
+        db
+          .from("kontikki_operators")
+          .select("users(full_name)")
+          .eq("kontikki_id", kontikkiId),
+      )
+      .then(({ data }) => {
+        if (ignore) return;
+        const names = (data ?? [])
+          .map((row) => {
+            const user = Array.isArray(row.users) ? row.users[0] : row.users;
+            return user?.full_name?.trim() || "";
+          })
+          .filter(Boolean);
+        setName(names.length ? names.join(", ") : "Not set");
+      })
+      .catch(() => {
+        if (!ignore) setName("Not set");
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [kontikkiId]);
+
+  return <p className="text-sm text-text-secondary">Operator: {name}</p>;
+}
+
 function KilnCard({
   batchId,
   kiln,
+  showOperator = false,
   disabled,
   onChanged,
 }: {
   batchId: string;
   kiln: ProductionBatchKiln;
+  showOperator?: boolean;
   disabled: boolean;
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
@@ -1136,6 +1112,7 @@ function KilnCard({
             {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code ? ` · ${kiln.kontikki_name}` : ""}
           </h4>
           <p className="text-sm text-text-secondary">Feedstock: {kiln.feedstock_name || "Not set"}</p>
+          {showOperator ? <KilnOperator kontikkiId={kiln.kontikki_id} /> : null}
           <p className={`text-sm font-medium ${done ? "text-status-success" : "text-brand-dark"}`}>
             {done
               ? `✓ Runs saved · density used ${kiln.biochar_bulk_density_kg_m3} kg/m³`
@@ -1264,41 +1241,197 @@ function SiteFields({
   );
 }
 
-function KilnChecks({
-  label,
-  emptyText,
-  kilns,
-  selected,
+function ModelChoices({
+  value,
+  disabled = false,
   onChange,
 }: {
-  label: string;
-  emptyText: string;
-  kilns: ZoneKiln[];
-  selected: string[];
-  onChange: (ids: string[]) => void;
+  value: "" | Model;
+  disabled?: boolean;
+  onChange: (model: Model) => void;
 }) {
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-brand-dark">{label}</p>
-      {kilns.length === 0 ? (
-        <p className="text-sm text-text-secondary">{emptyText}</p>
-      ) : (
-        <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
-          {kilns.map((kiln) => (
-            <label key={kiln.id} className="flex min-h-12 items-center gap-3 text-sm text-brand-dark">
-              <input
-                type="checkbox"
-                className="h-5 w-5"
-                checked={selected.includes(kiln.id)}
-                onChange={(event) =>
-                  onChange(event.target.checked ? [...selected, kiln.id] : selected.filter((id) => id !== kiln.id))
-                }
-              />
-              {kiln.code}
-              {kiln.name && kiln.name !== kiln.code ? ` · ${kiln.name}` : ""}
+    <div className="grid gap-2.5 sm:grid-cols-3">
+      {MODEL_OPTIONS.map((option) => {
+        const selected = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            disabled={disabled}
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            className={`min-h-14 rounded-xl border px-4 py-3 text-left disabled:opacity-50 ${
+              selected ? "border-brand-dark bg-brand-surface" : "border-border bg-white"
+            }`}
+          >
+            <span className="block text-base font-medium text-brand-dark">{option.title}</span>
+            <span className="block text-sm text-text-secondary">{option.detail}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function useOperators() {
+  const [operators, setOperators] = useState<OperatorOption[]>([]);
+
+  useEffect(() => {
+    let ignore = false;
+    browserData()
+      .then((db) =>
+        db
+          .from("users")
+          .select("id, full_name, role")
+          .in("role", ["climapreneur", "supervisor"])
+          .order("full_name"),
+      )
+      .then(({ data }) => {
+        if (ignore) return;
+        setOperators(
+          (data ?? []).map((user) => ({
+            id: user.id,
+            name: `${user.full_name?.trim() || "Unnamed"} · ${user.role === "supervisor" ? "Supervisor" : "Climapreneur"}`,
+          })),
+        );
+      })
+      .catch(() => {
+        if (!ignore) setOperators([]);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  return operators;
+}
+
+function kilnLabel(kiln: { code: string; name: string }) {
+  return kiln.name && kiln.name !== kiln.code ? `${kiln.code} · ${kiln.name}` : kiln.code;
+}
+
+function KontikkiAssign({
+  kilns,
+  saved,
+  onChange,
+  runs,
+  onRunsChange,
+  emptyText,
+  requireOperator = false,
+}: {
+  kilns: ZoneKiln[];
+  saved: AssignedKiln[];
+  onChange: (next: AssignedKiln[]) => void;
+  runs: Record<string, RunsDraft>;
+  onRunsChange: (kilnId: string, next: RunsDraft) => void;
+  emptyText: string;
+  requireOperator?: boolean;
+}) {
+  const operators = useOperators();
+  const [open, setOpen] = useState(false);
+  const [kontikkiId, setKontikkiId] = useState("");
+  const [operatorId, setOperatorId] = useState("");
+  const [error, setError] = useState("");
+  const savedIds = new Set(saved.map((item) => item.id));
+  const available = kilns.filter((kiln) => !savedIds.has(kiln.id));
+
+  function confirm() {
+    if (!kontikkiId) {
+      setError("Select a kontikki.");
+      return;
+    }
+    if (requireOperator && !operatorId) {
+      setError("Select the operator for this kontikki.");
+      return;
+    }
+    onChange([...saved, { id: kontikkiId, operatorId }]);
+    setOpen(false);
+    setKontikkiId("");
+    setOperatorId("");
+    setError("");
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <p className="text-sm font-medium text-brand-dark">Kontikkis</p>
+      {kilns.length === 0 ? <p className="text-sm text-text-secondary">{emptyText}</p> : null}
+      {saved.map((item) => {
+        const kiln = kilns.find((row) => row.id === item.id);
+        const operator = operators.find((person) => person.id === item.operatorId);
+        return (
+          <div key={item.id} className="space-y-3 rounded-2xl border border-border p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="space-y-1">
+                <p className="text-base font-medium text-brand-dark">{kiln ? kilnLabel(kiln) : "Kontikki"}</p>
+                {requireOperator ? (
+                  <p className="text-sm text-text-secondary">Operator: {operator?.name ?? "Not set"}</p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => onChange(saved.filter((row) => row.id !== item.id))}
+                className="min-h-12 px-2 text-sm font-medium text-status-error"
+              >
+                Remove
+              </button>
+            </div>
+            <RunsFields runs={runs[item.id] ?? EMPTY_RUNS} onChange={(next) => onRunsChange(item.id, next)} />
+          </div>
+        );
+      })}
+      {open ? (
+        <div className="space-y-3 rounded-2xl border border-border bg-brand-surface p-4">
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-brand-dark">Kontikki</span>
+            <select className={inputClass} value={kontikkiId} onChange={(event) => setKontikkiId(event.target.value)}>
+              <option value="">{available.length ? "Select a kontikki" : "No kontikki left to add"}</option>
+              {available.map((kiln) => (
+                <option key={kiln.id} value={kiln.id}>
+                  {kilnLabel(kiln)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {requireOperator ? (
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-brand-dark">Operator</span>
+              <select className={inputClass} value={operatorId} onChange={(event) => setOperatorId(event.target.value)}>
+                <option value="">{operators.length ? "Select an operator" : "No operators yet"}</option>
+                {operators.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
+          ) : null}
+          {error ? <p className="text-sm text-status-error">{error}</p> : null}
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" onClick={confirm} className={primaryButton}>
+              Save kontikki
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setError("");
+              }}
+              className={outlineButton}
+            >
+              Cancel
+            </button>
+          </div>
         </div>
+      ) : (
+        <button
+          type="button"
+          disabled={available.length === 0}
+          onClick={() => setOpen(true)}
+          className={outlineButton}
+        >
+          Add kontikki
+        </button>
       )}
     </div>
   );
@@ -1379,7 +1512,7 @@ function siteToDraft(site: BatchSite): DraftSite {
     managerEmail: site.site_manager_email ?? "",
     managerMobile: site.site_manager_mobile ?? "",
     affiliation: affiliationFromZone(site),
-    kilnIds: [],
+    kilns: [],
   };
 }
 
@@ -1453,25 +1586,42 @@ function AssignKiln({
   batchId,
   placeId,
   kilns,
+  requireOperator = false,
   disabled,
   onChanged,
 }: {
   batchId: string;
   placeId: string;
   kilns: ProductionBatchDetail["unassigned_kilns"];
+  requireOperator?: boolean;
   disabled: boolean;
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
+  const operators = useOperators();
+  const [open, setOpen] = useState(false);
   const [kontikkiId, setKontikkiId] = useState("");
+  const [operatorId, setOperatorId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   async function assign() {
+    if (!kontikkiId) {
+      setError("Select a kontikki.");
+      return;
+    }
+    if (requireOperator && !operatorId) {
+      setError("Select the operator for this kontikki.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
-      onChanged(await assignProductionBatchKiln(batchId, placeId, kontikkiId));
+      const next = await assignProductionBatchKiln(batchId, placeId, kontikkiId);
+      if (requireOperator) await updateKontikki(kontikkiId, { operator_ids: [operatorId] });
+      onChanged(next);
+      setOpen(false);
       setKontikkiId("");
+      setOperatorId("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The kontikki could not be assigned.");
     } finally {
@@ -1479,36 +1629,69 @@ function AssignKiln({
     }
   }
 
+  if (!open) {
+    return (
+      <button type="button" disabled={disabled || kilns.length === 0} onClick={() => setOpen(true)} className={outlineButton}>
+        {kilns.length === 0 ? "No kontikki left to add" : "Add kontikki"}
+      </button>
+    );
+  }
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-        <label className="block flex-1 space-y-1">
-          <span className="text-sm font-medium text-brand-dark">Assign a kontikki</span>
+    <div className="space-y-3 rounded-2xl border border-border bg-brand-surface p-4">
+      <label className="block space-y-1">
+        <span className="text-sm font-medium text-brand-dark">Kontikki</span>
+        <select
+          className={inputClass}
+          value={kontikkiId}
+          disabled={disabled || saving}
+          onChange={(event) => setKontikkiId(event.target.value)}
+        >
+          <option value="">{kilns.length ? "Select a kontikki" : "No unassigned kontikki on this zone"}</option>
+          {kilns.map((kiln) => (
+            <option key={kiln.id} value={kiln.id}>
+              {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code
+                ? `${kiln.kontikki_code} · ${kiln.kontikki_name}`
+                : kiln.kontikki_code}
+            </option>
+          ))}
+        </select>
+      </label>
+      {requireOperator ? (
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-brand-dark">Operator</span>
           <select
             className={inputClass}
-            value={kontikkiId}
+            value={operatorId}
             disabled={disabled || saving}
-            onChange={(event) => setKontikkiId(event.target.value)}
+            onChange={(event) => setOperatorId(event.target.value)}
           >
-            <option value="">{kilns.length ? "Select a kontikki" : "No unassigned kontikki on this zone"}</option>
-            {kilns.map((kiln) => (
-              <option key={kiln.id} value={kiln.id}>
-                {kiln.kontikki_code}
-                {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code ? ` · ${kiln.kontikki_name}` : ""}
+            <option value="">{operators.length ? "Select an operator" : "No operators yet"}</option>
+            {operators.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}
               </option>
             ))}
           </select>
         </label>
+      ) : null}
+      {error ? <p className="text-sm text-status-error">{error}</p> : null}
+      <div className="flex flex-wrap gap-2.5">
+        <button type="button" disabled={disabled || saving} onClick={() => void assign()} className={primaryButton}>
+          {saving ? "Saving…" : "Save kontikki"}
+        </button>
         <button
           type="button"
-          disabled={disabled || saving || !kontikkiId}
-          onClick={() => void assign()}
-          className={primaryButton}
+          disabled={saving}
+          onClick={() => {
+            setOpen(false);
+            setError("");
+          }}
+          className={outlineButton}
         >
-          {saving ? "Assigning…" : "Assign kontikki"}
+          Cancel
         </button>
       </div>
-      {error ? <p className="text-sm text-status-error">{error}</p> : null}
     </div>
   );
 }
@@ -1571,11 +1754,12 @@ function RunsFields({
           onChange={(event) => onChange({ ...runs, video: event.target.value })}
         />
       </label>
-      <p className="rounded-xl bg-brand-surface px-3 py-2.5 text-sm text-brand-dark">
-        {result
-          ? `Dry bulk density used: ${result.density} kg/m³. That is the mean ${result.mean} minus one standard deviation ${result.standardDeviation}.`
-          : `Enter all three readings, each between ${BULK_DENSITY_MIN_KG_M3} and ${BULK_DENSITY_MAX_KG_M3} kg/m³, to see the density used.`}
-      </p>
+      {result ? (
+        <p className="rounded-xl bg-brand-surface px-3 py-2.5 text-sm text-brand-dark">
+          Dry bulk density used: {result.density} kg/m³. That is the mean {result.mean} minus one standard deviation{" "}
+          {result.standardDeviation}.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1656,5 +1840,5 @@ function formatDate(value: string): string {
 function modelLabel(model: Model): string {
   if (model === "hub") return "Hub";
   if (model === "mobile") return "Mobile";
-  return "Hub and mobile";
+  return "Hub + Mobile";
 }

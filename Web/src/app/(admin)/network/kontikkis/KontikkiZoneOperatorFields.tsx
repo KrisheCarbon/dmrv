@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { browserData } from "@/lib/awsDataBrowser";
-import { formatRoleLabel } from "@/lib/roles";
 
 export interface ZoneOption {
   id: string;
@@ -13,21 +12,13 @@ export interface ZoneOption {
   sites: Array<{ id: string; site_name: string }>;
 }
 
-export interface OperatorOption {
-  id: string;
-  full_name: string;
-  role: string;
-}
-
 interface KontikkiZoneOperatorFieldsProps {
   mode: "create" | "edit";
   zoneId: string;
-  operatorIds: string[];
   kontikkiId: string;
   kontikkiName: string;
   useModel: "hub" | "mobile";
   zoneSiteId: string;
-  kontikkiRecordId?: string | null;
   onKontikkiIdChange: (kontikkiId: string) => void;
   onKontikkiNameChange: (name: string) => void;
   onUseModelChange: (useModel: "hub" | "mobile") => void;
@@ -37,17 +28,10 @@ interface KontikkiZoneOperatorFieldsProps {
     registry: string,
     operationModel: "hub" | "mobile" | "both" | "",
   ) => void;
-  onOperatorIdsChange: (operatorIds: string[]) => void;
 }
 
 const inputClass =
   "w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-brand-green focus:ring-2 focus:ring-brand-green/20";
-
-function operatorLabel(operator: OperatorOption) {
-  const name = operator.full_name.trim() || "Unnamed";
-  if (operator.role === "climapreneur") return name;
-  return `${name} (${formatRoleLabel(operator.role)})`;
-}
 
 const lockedInputClass =
   "w-full cursor-not-allowed rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm text-neutral-700 outline-none";
@@ -55,20 +39,13 @@ const lockedInputClass =
 export default function KontikkiZoneOperatorFields({
   mode,
   zoneId,
-  operatorIds,
   kontikkiId,
   kontikkiName,
-  useModel,
-  kontikkiRecordId,
   onKontikkiIdChange,
   onKontikkiNameChange,
   onZoneChange,
-  onOperatorIdsChange,
 }: KontikkiZoneOperatorFieldsProps) {
   const [zones, setZones] = useState<ZoneOption[]>([]);
-  const [operators, setOperators] = useState<OperatorOption[]>([]);
-  const [loadingOperators, setLoadingOperators] = useState(true);
-  const [blockedOperatorIds, setBlockedOperatorIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     async function fetchZones() {
@@ -133,123 +110,7 @@ export default function KontikkiZoneOperatorFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoneId, zones]);
 
-  useEffect(() => {
-    async function fetchOperators() {
-      const showLoading = operators.length === 0;
-      if (showLoading) setLoadingOperators(true);
-
-      const db = await browserData();
-      const climapreneursQuery = db
-        .from("users")
-        .select("id, full_name, role")
-        .eq("role", "climapreneur")
-        .order("full_name");
-
-      const assignedQuery =
-        operatorIds.length > 0
-          ? db
-              .from("users")
-              .select("id, full_name, role")
-              .in("id", operatorIds)
-          : Promise.resolve({ data: [] as OperatorOption[] });
-
-      const supervisorLinksQuery = zoneId
-        ? db
-            .from("zone_supervisors")
-            .select("supervisor_id")
-            .eq("zone_id", zoneId)
-        : Promise.resolve({ data: [] as Array<{ supervisor_id: string }> });
-
-      const [climapreneursRes, assignedRes, supervisorLinksRes] =
-        await Promise.all([
-          climapreneursQuery,
-          assignedQuery,
-          supervisorLinksQuery,
-        ]);
-
-      const supervisorIds = (supervisorLinksRes.data ?? []).map(
-        (row) => row.supervisor_id as string,
-      );
-      const supervisorsRes =
-        supervisorIds.length > 0
-          ? await db
-              .from("users")
-              .select("id, full_name, role")
-              .in("id", supervisorIds)
-              .order("full_name")
-          : { data: [] as OperatorOption[] };
-
-      const byId = new Map<string, OperatorOption>();
-      for (const row of [
-        ...(climapreneursRes.data ?? []),
-        ...(supervisorsRes.data ?? []),
-        ...(assignedRes.data ?? []),
-      ]) {
-        byId.set(row.id, {
-          id: row.id,
-          full_name: row.full_name?.trim() || "Unnamed",
-          role: row.role ?? "climapreneur",
-        });
-      }
-
-      setOperators(
-        [...byId.values()].sort((a, b) =>
-          a.full_name.localeCompare(b.full_name),
-        ),
-      );
-
-      const [kilnRes, linkRes] = await Promise.all([
-        db.from("kontikkis").select("id, use_model"),
-        db.from("kontikki_operators").select("operator_id, kontikki_id"),
-      ]);
-      const blocked = new Set<string>();
-      if (!kilnRes.error && !linkRes.error) {
-        const useByKiln = new Map(
-          (kilnRes.data ?? []).map((kiln) => [kiln.id as string, kiln.use_model as string]),
-        );
-        for (const link of linkRes.data ?? []) {
-          if (link.kontikki_id === kontikkiRecordId) continue;
-          const other = useByKiln.get(link.kontikki_id as string);
-          if (
-            (useModel === "hub" && other === "mobile") ||
-            (useModel === "mobile" && other === "hub")
-          ) {
-            blocked.add(link.operator_id as string);
-          }
-        }
-      }
-      setBlockedOperatorIds(blocked);
-      setLoadingOperators(false);
-    }
-
-    fetchOperators();
-    // operatorIds joined: refetch when the assigned set changes, not on array identity.
-  }, [zoneId, operatorIds.join(","), useModel, kontikkiRecordId]);
-
-  const selectedZone = zones.find((zone) => zone.id === zoneId);
   const idLocked = mode === "edit" && kontikkiId.trim().length > 0;
-
-  const selectedOperators = useMemo(
-    () => operators.filter((operator) => operatorIds.includes(operator.id)),
-    [operators, operatorIds],
-  );
-  const availableOperators = useMemo(
-    () =>
-      operators.filter(
-        (operator) =>
-          !operatorIds.includes(operator.id) && !blockedOperatorIds.has(operator.id),
-      ),
-    [operators, operatorIds, blockedOperatorIds],
-  );
-
-  function addOperator(operatorId: string) {
-    if (!operatorId || operatorIds.includes(operatorId)) return;
-    onOperatorIdsChange([...operatorIds, operatorId]);
-  }
-
-  function removeOperator(operatorId: string) {
-    onOperatorIdsChange(operatorIds.filter((id) => id !== operatorId));
-  }
 
   return (
     <div className="space-y-5">
@@ -317,77 +178,6 @@ export default function KontikkiZoneOperatorFields({
             </option>
           ))}
         </select>
-      </div>
-
-      <div className="space-y-2">
-        <div>
-          <label className="text-sm font-medium text-neutral-700">
-            Operators *
-          </label>
-          <p className="mt-0.5 text-xs text-neutral-500">
-            Climapreneurs, plus supervisors assigned to this zone, can operate
-            this kontikki. An operator on a mobile kontikki cannot also be on a
-            hub kontikki.
-          </p>
-        </div>
-
-        <select
-          className={inputClass}
-          value=""
-          disabled={loadingOperators || availableOperators.length === 0}
-          onChange={(e) => {
-            addOperator(e.target.value);
-            e.target.value = "";
-          }}
-        >
-          <option value="">
-            {loadingOperators
-              ? "Loading operators..."
-              : availableOperators.length === 0
-                ? selectedOperators.length > 0
-                  ? "All eligible operators selected"
-                  : "No operators available"
-                : "Add operator..."}
-          </option>
-          {availableOperators.map((operator) => (
-            <option key={operator.id} value={operator.id}>
-              {operatorLabel(operator)}
-            </option>
-          ))}
-        </select>
-
-        {selectedOperators.length > 0 ? (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {selectedOperators.map((operator) => (
-              <span
-                key={operator.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-800"
-              >
-                <span className="text-neutral-500" aria-hidden>
-                  &#9679;
-                </span>
-                {operatorLabel(operator)}
-                <button
-                  type="button"
-                  onClick={() => removeOperator(operator.id)}
-                  className="ml-0.5 rounded-full px-1 text-neutral-400 transition hover:bg-neutral-200 hover:text-neutral-700"
-                  aria-label={`Remove ${operator.full_name}`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-neutral-500">No operators selected yet.</p>
-        )}
-
-        {!loadingOperators && operators.length === 0 ? (
-          <p className="text-xs text-amber-700">
-            No eligible operators found. Add climapreneurs under Users, or assign
-            a supervisor to this zone.
-          </p>
-        ) : null}
       </div>
     </div>
   );

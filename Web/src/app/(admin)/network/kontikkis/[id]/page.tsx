@@ -133,25 +133,6 @@ export default function KontikkiViewPage() {
     ? data.zone[0]
     : data.zone;
 
-  const operators =
-    data.kontikki_operators?.map((assignment) => {
-      const user = Array.isArray(assignment.users)
-        ? assignment.users[0]
-        : assignment.users;
-      return {
-        id: user?.id ?? assignment.operator_id,
-        name: user?.full_name?.trim() || "Unnamed operator",
-        role: user?.role ?? "",
-      };
-    }) ?? [];
-  const supervisors = operators.filter((person) => person.role === "supervisor");
-  const climapreneurs = operators.filter(
-    (person) => person.role === "climapreneur",
-  );
-  const otherOperators = operators.filter(
-    (person) => person.role !== "supervisor" && person.role !== "climapreneur",
-  );
-
   const topPhotos = normalizeKontikkiPhotoPaths(
     data.top_photo_urls,
     data.top_photo_url,
@@ -334,51 +315,6 @@ export default function KontikkiViewPage() {
         </dl>
       </section>
 
-      {readOnly ? null : (
-        <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm shadow-neutral-200/40">
-          <div className="border-b border-neutral-100 px-6 py-4">
-            <h2 className="text-lg font-semibold text-neutral-900">Operators</h2>
-            <p className="mt-0.5 text-sm text-neutral-500">
-              Supervisors and climapreneurs assigned to run this kontikki.
-            </p>
-          </div>
-          <div className="space-y-6 px-6 py-5">
-            <OperatorGroup heading="Supervisors" people={supervisors} />
-            <OperatorGroup heading="Climapreneurs" people={climapreneurs} />
-            {otherOperators.length > 0 ? (
-              <OperatorGroup heading="Other operators" people={otherOperators} />
-            ) : null}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function OperatorGroup({
-  heading,
-  people,
-}: {
-  heading: string;
-  people: Array<{ id: string; name: string }>;
-}) {
-  return (
-    <div>
-      <h3 className="text-sm font-medium text-neutral-900">{heading}</h3>
-      {people.length === 0 ? (
-        <p className="mt-2 text-sm text-neutral-500">None assigned.</p>
-      ) : (
-        <ul className="mt-2 space-y-2">
-          {people.map((person) => (
-            <li key={person.id} className="flex items-center gap-2 text-sm text-neutral-900">
-              <span className="text-neutral-400" aria-hidden>
-                &#9679;
-              </span>
-              <span>{person.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

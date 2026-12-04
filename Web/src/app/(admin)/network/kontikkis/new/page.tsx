@@ -23,8 +23,8 @@ function NewKontikkiContent() {
           Add Pyrolysis Unit (Kon-Tiki)
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          Register a new kontikki, assign operators, and upload photos and design
-          documents.
+          Register a new kontikki, and upload photos and design documents. The operator
+          for a mobile kontikki is chosen on the production batch.
         </p>
       </div>
 
