@@ -533,6 +533,49 @@ export type {
   SiteCompositeBatchCard,
   ReadResult,
 } from "./siteCompositeSample";
+export {
+  PRODUCTION_BATCH_SAMPLE_BUCKET,
+  PRODUCTION_BATCH_SAMPLE_PHOTO_TYPES,
+  PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
+  PRODUCTION_BATCH_RETENTION_YEARS,
+  PRODUCTION_BATCH_MIX_STEPS,
+  PRODUCTION_BATCH_CUSTODY_STEPS,
+  productionBatchSampleSteps,
+  isProductionBatchSampleStep,
+  productionBatchSampleStepCopy,
+  productionBatchSampleStatus,
+  productionBatchSampleStatusLabel,
+  productionBatchRetentionUntil,
+  readSampleQrCode,
+  readProductionBatchSamplePhotos,
+  readStoredDocument,
+  readLabReport,
+} from "./productionBatchSample";
+export type {
+  ProductionBatchMixStep,
+  ProductionBatchCustodyStep,
+  ProductionBatchSampleStep,
+  ProductionBatchSampleStatus,
+  ProductionBatchSamplePhotoInput,
+  ProductionBatchSamplePhotoRecord,
+  ProductionBatchDispatchRecord,
+  ProductionBatchReportRecord,
+  ProductionBatchSampleRecord,
+  ProductionBatchSiteProgress,
+  ProductionBatchSampleSummary,
+  ProductionBatchSampleDetail,
+  StoredDocumentInput,
+} from "./productionBatchSample";
+export {
+  readRemainderKilograms,
+  remainderBlockReason,
+  remainderRemainingKg,
+} from "./sampleRemainder";
+export type {
+  SampleRemainderSource,
+  SampleRemainderApplicationRecord,
+  SampleRemainderStock,
+} from "./sampleRemainder";
 export type {
   RainbowKontikkiWorkflowSection,
   RainbowBiomassLoad,

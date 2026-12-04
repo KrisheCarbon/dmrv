@@ -38,6 +38,10 @@ function formatTonnes(value: number): string {
   return `${value.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t`;
 }
 
+function sampleKey(productionBatchId: string, siteKey: string | null | undefined): string {
+  return `${productionBatchId}:${siteKey || "unassigned"}`;
+}
+
 function formatRuns(value: number): string {
   return value.toLocaleString("en-IN");
 }
@@ -45,6 +49,8 @@ function formatRuns(value: number): string {
 function cardFromLocal(saved: LocalSiteCompositeSample): SiteCompositeBatchCard {
   return {
     production_batch_id: saved.productionBatchId,
+    zone_site_id: saved.zoneSiteId ?? null,
+    site_key: saved.siteKey || "unassigned",
     batch_code: saved.batchCode,
     site_name: saved.siteName,
     feedstock_name: saved.feedstockName,
@@ -94,14 +100,16 @@ export default function SiteCompositeSampleScreen({ navigation }) {
     }, [load]),
   );
 
-  const selectedLocal = local.find((row) => row.productionBatchId === selectedId) ?? null;
+  const selectedLocal = local.find((row) => sampleKey(row.productionBatchId, row.siteKey) === selectedId) ?? null;
   const selected =
-    rows.find((row) => row.production_batch_id === selectedId) ??
+    rows.find((row) => sampleKey(row.production_batch_id, row.site_key) === selectedId) ??
     (selectedLocal ? cardFromLocal(selectedLocal) : null);
   const localOnly = local.filter(
-    (item) => !rows.some((row) => row.production_batch_id === item.productionBatchId),
+    (item) => !rows.some((row) => sampleKey(row.production_batch_id, row.site_key) === sampleKey(item.productionBatchId, item.siteKey)),
   );
-  const waiting = rows.filter((row) => !row.sample && !local.some((item) => item.productionBatchId === row.production_batch_id)).length;
+  const waiting = rows.filter(
+    (row) => !row.sample && !local.some((item) => sampleKey(item.productionBatchId, item.siteKey) === sampleKey(row.production_batch_id, row.site_key)),
+  ).length;
 
   return (
     <ScreenShell>
@@ -124,7 +132,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
         ) : (
           <>
             <Text style={styles.body}>
-              Take one sample after a production batch reaches 200 tonnes, from the feedstock bulk density, or 6 months after it started.
+              Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, from the feedstock bulk density, or 6 months after it started.
             </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -133,14 +141,14 @@ export default function SiteCompositeSampleScreen({ navigation }) {
             ) : null}
             {!loading && waiting > 0 ? (
               <Text style={styles.waiting}>
-                {waiting === 1 ? "1 batch needs a sample" : `${waiting} batches need a sample`}
+                {waiting === 1 ? "1 site needs a sample" : `${waiting} sites need a sample`}
               </Text>
             ) : null}
             {localOnly.map((saved) => (
               <Pressable
-                key={saved.productionBatchId}
+                key={sampleKey(saved.productionBatchId, saved.siteKey)}
                 style={styles.card}
-                onPress={() => setSelectedId(saved.productionBatchId)}
+                onPress={() => setSelectedId(sampleKey(saved.productionBatchId, saved.siteKey))}
               >
                 <Text style={styles.cardTitle}>{saved.siteName}</Text>
                 <Text style={styles.meta}>{saved.feedstockName}</Text>
@@ -150,10 +158,11 @@ export default function SiteCompositeSampleScreen({ navigation }) {
               </Pressable>
             ))}
             {rows.map((row) => {
-              const saved = local.find((item) => item.productionBatchId === row.production_batch_id);
+              const key = sampleKey(row.production_batch_id, row.site_key);
+              const saved = local.find((item) => sampleKey(item.productionBatchId, item.siteKey) === key);
               const status = row.sample ? "Synced" : saved?.syncStatus === "failed" ? "Failed" : saved ? "Saved on this phone" : "Sample not taken";
               return (
-                <Pressable key={row.production_batch_id} style={styles.card} onPress={() => setSelectedId(row.production_batch_id)}>
+                <Pressable key={key} style={styles.card} onPress={() => setSelectedId(key)}>
                   <Text style={styles.cardTitle}>{row.site_name}</Text>
                   <Text style={styles.meta}>{row.feedstock_name}</Text>
                   <Text style={styles.meta}>
@@ -231,7 +240,7 @@ function BatchSample({
         {formatTonnes(card.dry_biochar_tonnes)} from {formatRuns(card.run_count)} kiln runs. Closed on {card.close_reason}, {formatDay(card.ended_on)}.
       </Text>
       <Text style={styles.body}>
-        Mix the pile the operators have been filling, then photograph each step. This one bag stands for the whole batch.
+        Mix this site's pile, then photograph each step. This bag is the Site Composite Sample for this site. When every site in the zone has one, they are combined into the production batch sample.
       </Text>
 
       {card.sample ? (
@@ -278,7 +287,7 @@ function BatchSample({
               title={saved.syncStatus === "failed" ? "Retry" : "Upload now"}
               onPress={() => {
                 setSaving(true);
-                void retrySiteCompositeSample(card.production_batch_id)
+                void retrySiteCompositeSample(card.production_batch_id, card.site_key)
                   .then((result) => {
                     setMessage(result.message);
                     onChanged();
@@ -293,7 +302,7 @@ function BatchSample({
                 title="Retake photos"
                 variant="outline"
                 onPress={() => {
-                  void discardSiteCompositeSample(card.production_batch_id).then(onChanged);
+                  void discardSiteCompositeSample(card.production_batch_id, card.site_key).then(onChanged);
                 }}
               />
             ) : null}

@@ -364,6 +364,29 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
       updated_at INTEGER NOT NULL
     )`),
   );
+  await migrateSiteCompositeSiteKey(db);
+  await withLockRetry(() =>
+    db.execAsync(`CREATE TABLE IF NOT EXISTS production_batch_samples (
+      id TEXT PRIMARY KEY NOT NULL,
+      production_batch_id TEXT NOT NULL UNIQUE,
+      payload_json TEXT NOT NULL,
+      sync_status TEXT NOT NULL,
+      sync_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`),
+  );
+  await withLockRetry(() =>
+    db.execAsync(`CREATE TABLE IF NOT EXISTS sample_remainder_actions (
+      id TEXT PRIMARY KEY NOT NULL,
+      stock_key TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      sync_status TEXT NOT NULL,
+      sync_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`),
+  );
 
   return serializeDbMethods(db);
 }
@@ -381,6 +404,34 @@ async function renameColumnIfPresent(
   if (!names.has(from) || names.has(to)) return;
   await withLockRetry(() =>
     db.execAsync(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`),
+  );
+}
+
+async function migrateSiteCompositeSiteKey(db: SQLite.SQLiteDatabase): Promise<void> {
+  const columns = await withLockRetry(() =>
+    db.getAllAsync<{ name: string }>("PRAGMA table_info(site_composite_samples)"),
+  );
+  if (columns.length === 0 || columns.some((column) => column.name === "site_key")) return;
+  await withLockRetry(() =>
+    db.execAsync(`
+      CREATE TABLE site_composite_samples_next (
+        id TEXT PRIMARY KEY NOT NULL,
+        production_batch_id TEXT NOT NULL,
+        site_key TEXT NOT NULL DEFAULT 'unassigned',
+        payload_json TEXT NOT NULL,
+        sync_status TEXT NOT NULL,
+        sync_error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (production_batch_id, site_key)
+      );
+      INSERT INTO site_composite_samples_next
+        (id, production_batch_id, site_key, payload_json, sync_status, sync_error, created_at, updated_at)
+      SELECT id, production_batch_id, 'unassigned', payload_json, sync_status, sync_error, created_at, updated_at
+      FROM site_composite_samples;
+      DROP TABLE site_composite_samples;
+      ALTER TABLE site_composite_samples_next RENAME TO site_composite_samples;
+    `),
   );
 }
 

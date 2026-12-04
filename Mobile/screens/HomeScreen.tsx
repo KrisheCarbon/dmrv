@@ -135,9 +135,25 @@ const BASE_MODULES = [
   {
     id: "site-composite",
     title: "Site composite sample",
-    desc: "One sample after a production batch closes",
+    desc: "One sample from each site after a batch closes",
     active: true,
     screen: "SiteCompositeSample",
+    roles: ["admin", "manager", "supervisor"]
+  },
+  {
+    id: "production-batch-sample",
+    title: "Production batch sample",
+    desc: "Combine site samples and send one bag to the lab",
+    active: true,
+    screen: "ProductionBatchSample",
+    roles: ["admin", "manager", "supervisor"]
+  },
+  {
+    id: "sample-remainder",
+    title: "Sample remainder",
+    desc: "Weigh leftover sample biochar and apply it",
+    active: true,
+    screen: "SampleRemainder",
     roles: ["admin", "manager", "supervisor"]
   }
 ];

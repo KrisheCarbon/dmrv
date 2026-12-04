@@ -6,6 +6,8 @@ import { stopSyncListener, startSyncListener } from "../services/syncService";
 
 const PYRO_PHOTO_DIR = `${FileSystem.documentDirectory}pyrolysis-photos/`;
 const SITE_SAMPLE_PHOTO_DIR = `${FileSystem.documentDirectory}site-composite-samples/`;
+const BATCH_SAMPLE_PHOTO_DIR = `${FileSystem.documentDirectory}production-batch-samples/`;
+const REMAINDER_PHOTO_DIR = `${FileSystem.documentDirectory}sample-remainders/`;
 
 const ALL_TABLES = [
   "farmers",
@@ -28,6 +30,8 @@ const ALL_TABLES = [
   "biomass_collections",
   "encrypted_batches",
   "site_composite_samples",
+  "production_batch_samples",
+  "sample_remainder_actions",
 ];
 
 export async function clearPyrolysisPhotos(): Promise<void> {
@@ -54,6 +58,8 @@ export async function resetOfflineAppData(): Promise<void> {
   try {
     await clearPyrolysisPhotos();
     await FileSystem.deleteAsync(SITE_SAMPLE_PHOTO_DIR, { idempotent: true }).catch(() => undefined);
+    await FileSystem.deleteAsync(BATCH_SAMPLE_PHOTO_DIR, { idempotent: true }).catch(() => undefined);
+    await FileSystem.deleteAsync(REMAINDER_PHOTO_DIR, { idempotent: true }).catch(() => undefined);
     await resetLocalDatabase();
 
     const keys = await AsyncStorage.getAllKeys();

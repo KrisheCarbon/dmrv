@@ -23,10 +23,12 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { ObjectStorageService } from '../object-storage/object-storage.service';
 import { DATABASE_CLIENT } from '../database/database.module';
 
-interface ClosedBatchRow {
-  id: string;
+interface ClosedSiteRow {
+  production_batch_id: string;
   batch_code: string;
   site_name: string;
+  zone_site_id: string | null;
+  site_key: string;
   feedstock_name: string;
   zone_name: string;
   started_on: string;
@@ -38,10 +40,12 @@ interface ClosedBatchRow {
 interface SampleRow {
   id: string;
   production_batch_id: string;
+  zone_site_id: string | null;
   collector_name: string;
   collected_at: string;
   latitude: number | string;
   longitude: number | string;
+  remainder_kg: number | string | null;
   photos: unknown;
 }
 
@@ -55,10 +59,10 @@ export class SiteCompositeSamplesService {
   async list(user: AuthenticatedUser): Promise<SiteCompositeBatchCard[]> {
     this.assertView(user);
     await this.refreshDueBatches();
-    const batches = await this.closedBatches();
-    const samples = await this.samplesFor(batches.map((batch) => batch.id));
+    const batches = await this.closedSites();
+    const samples = await this.samplesFor(batches.map((batch) => batch.production_batch_id));
     const cards = await Promise.all(
-      batches.map((batch) => this.card(batch, samples.get(batch.id) ?? null)),
+      batches.map((batch) => this.card(batch, samples.get(this.sampleKey(batch)) ?? null)),
     );
     cards.sort((left, right) => {
       const leftOpen = left.sample ? 1 : 0;
@@ -79,32 +83,33 @@ export class SiteCompositeSamplesService {
       }
     }
 
-    const { data: batch, error: batchError } = await this.db
-      .from('rainbow_production_batches')
-      .select('id, ended_on')
-      .eq('id', input.production_batch_id)
-      .maybeSingle();
-    if (batchError) throw new BadRequestException(batchError.message);
-    if (!batch) throw new BadRequestException('That production batch was not found.');
-    if (!batch.ended_on) {
+    const sites = (await this.closedSites()).filter(
+      (site) => site.production_batch_id === input.production_batch_id,
+    );
+    if (sites.length === 0) {
       throw new BadRequestException(
         'The site composite sample can be taken after 200 tonnes, from the feedstock bulk density, or 6 months after production started.',
       );
     }
+    const zoneSiteId = this.resolveSite(input.zone_site_id, sites);
 
-    const { data: existing, error: existingError } = await this.db
+    let existingQuery = this.db
       .from('rainbow_site_composite_samples')
       .select('id')
-      .eq('production_batch_id', input.production_batch_id)
-      .maybeSingle();
+      .eq('production_batch_id', input.production_batch_id);
+    existingQuery = zoneSiteId
+      ? existingQuery.eq('zone_site_id', zoneSiteId)
+      : existingQuery.is('zone_site_id', null);
+    const { data: existing, error: existingError } = await existingQuery.maybeSingle();
     if (existingError) throw new BadRequestException(existingError.message);
     if (existing) {
-      throw new BadRequestException('This batch already has a Site Composite Sample.');
+      throw new BadRequestException('This site already has a Site Composite Sample.');
     }
 
     const collectorName = await this.collectorName(user.id);
     const { error } = await this.db.from('rainbow_site_composite_samples').insert({
       production_batch_id: input.production_batch_id,
+      zone_site_id: zoneSiteId,
       collected_by: user.id,
       collector_name: collectorName,
       collected_at: input.collected_at,
@@ -115,7 +120,11 @@ export class SiteCompositeSamplesService {
     if (error) throw new BadRequestException(error.message);
 
     const saved = await this.list(user);
-    const match = saved.find((row) => row.production_batch_id === input.production_batch_id);
+    const match = saved.find(
+      (row) =>
+        row.production_batch_id === input.production_batch_id &&
+        row.zone_site_id === zoneSiteId,
+    );
     if (!match?.sample) {
       throw new NotFoundException('The sample was saved but could not be read back.');
     }
@@ -127,16 +136,30 @@ export class SiteCompositeSamplesService {
     if (error) throw new BadRequestException(error.message);
   }
 
-  private async closedBatches(): Promise<ClosedBatchRow[]> {
+  private async closedSites(): Promise<ClosedSiteRow[]> {
     const { data, error } = await this.db
-      .from('closed_rainbow_production_batches')
+      .from('closed_rainbow_production_batch_sites')
       .select(
-        'id, batch_code, site_name, feedstock_name, zone_name, started_on, ended_on, dry_biochar_tonnes, run_count',
+        'production_batch_id, batch_code, site_name, zone_site_id, site_key, feedstock_name, zone_name, started_on, ended_on, dry_biochar_tonnes, run_count',
       )
       .order('ended_on', { ascending: false })
-      .limit(500);
+      .limit(1000);
     if (error) throw new BadRequestException(error.message);
-    return (data ?? []) as ClosedBatchRow[];
+    return (data ?? []) as ClosedSiteRow[];
+  }
+
+  private sampleKey(site: { production_batch_id: string; site_key: string }): string {
+    return `${site.production_batch_id}:${site.site_key}`;
+  }
+
+  private resolveSite(requested: string | null, sites: ClosedSiteRow[]): string | null {
+    if (requested) {
+      const match = sites.find((site) => site.zone_site_id === requested);
+      if (!match) throw new BadRequestException('That site is not part of this production batch.');
+      return match.zone_site_id;
+    }
+    if (sites.length === 1) return sites[0].zone_site_id;
+    throw new BadRequestException('Choose the site this sample came from.');
   }
 
   private async samplesFor(batchIds: string[]): Promise<Map<string, SampleRow>> {
@@ -144,20 +167,25 @@ export class SiteCompositeSamplesService {
     if (batchIds.length === 0) return found;
     const { data, error } = await this.db
       .from('rainbow_site_composite_samples')
-      .select('id, production_batch_id, collector_name, collected_at, latitude, longitude, photos')
-      .in('production_batch_id', batchIds);
+      .select(
+        'id, production_batch_id, zone_site_id, collector_name, collected_at, latitude, longitude, remainder_kg, photos',
+      )
+      .in('production_batch_id', [...new Set(batchIds)]);
     if (error) throw new BadRequestException(error.message);
     for (const row of (data ?? []) as SampleRow[]) {
-      found.set(row.production_batch_id, row);
+      const siteKey = row.zone_site_id ?? 'unassigned';
+      found.set(`${row.production_batch_id}:${siteKey}`, row);
     }
     return found;
   }
 
-  private async card(batch: ClosedBatchRow, sample: SampleRow | null): Promise<SiteCompositeBatchCard> {
+  private async card(batch: ClosedSiteRow, sample: SampleRow | null): Promise<SiteCompositeBatchCard> {
     const tonnes = Number(batch.dry_biochar_tonnes);
     return {
-      production_batch_id: batch.id,
+      production_batch_id: batch.production_batch_id,
       batch_code: batch.batch_code,
+      zone_site_id: batch.zone_site_id,
+      site_key: batch.site_key,
       site_name: batch.site_name,
       feedstock_name: batch.feedstock_name,
       zone_name: batch.zone_name,
@@ -197,12 +225,14 @@ export class SiteCompositeSamplesService {
       collected_at: row.collected_at,
       latitude: Number(row.latitude),
       longitude: Number(row.longitude),
+      remainder_kg: row.remainder_kg == null ? null : Number(row.remainder_kg),
       photos,
     };
   }
 
   private readCreate(body: unknown): {
     production_batch_id: string;
+    zone_site_id: string | null;
     collected_at: string;
     latitude: number;
     longitude: number;
@@ -215,6 +245,11 @@ export class SiteCompositeSamplesService {
     const productionBatchId = typeof row.production_batch_id === 'string' ? row.production_batch_id : '';
     if (!/^[0-9a-f-]{36}$/i.test(productionBatchId)) {
       throw new BadRequestException('Choose a closed production batch.');
+    }
+    const zoneSiteRaw = typeof row.zone_site_id === 'string' ? row.zone_site_id.trim() : '';
+    const zoneSiteId = zoneSiteRaw.length > 0 ? zoneSiteRaw : null;
+    if (zoneSiteId && !/^[0-9a-f-]{36}$/i.test(zoneSiteId)) {
+      throw new BadRequestException('Choose the site this sample came from.');
     }
     const collectedAt = typeof row.collected_at === 'string' ? row.collected_at : '';
     if (!Number.isFinite(Date.parse(collectedAt))) {
@@ -232,6 +267,7 @@ export class SiteCompositeSamplesService {
     if (!photos.ok) throw new BadRequestException(photos.error);
     return {
       production_batch_id: productionBatchId,
+      zone_site_id: zoneSiteId,
       collected_at: new Date(collectedAt).toISOString(),
       latitude,
       longitude,

@@ -20,6 +20,8 @@ import { getApplicationEntry, syncApplicationEntry } from "./applicationService"
 import { getPackedBag, syncPackedBag } from "./packingService";
 import { getBiomassCollection, syncBiomassCollection } from "./biomassCollectionService";
 import { syncEncryptedKilnBatches } from "./kiln/kilnSyncService";
+import { syncPendingProductionBatchSamples } from "./productionBatchSampleService";
+import { syncPendingRemainderActions } from "./sampleRemainderService";
 import { syncPendingSiteCompositeSamples } from "./siteCompositeSampleService";
 import { getStoredAuthUser } from "./auth";
 import { getUserProfile } from "./userProfile";
@@ -348,9 +350,17 @@ async function runSyncQueue() {
       console.warn("[sync] site composite sample sync failed:", syncErrorMessage(err));
       return { synced: 0, failed: 1 };
     });
+    const batchSampleSync = await syncPendingProductionBatchSamples().catch((err) => {
+      console.warn("[sync] production batch sample sync failed:", syncErrorMessage(err));
+      return { synced: 0, failed: 1 };
+    });
+    const remainderSync = await syncPendingRemainderActions().catch((err) => {
+      console.warn("[sync] sample remainder sync failed:", syncErrorMessage(err));
+      return { synced: 0, failed: 1 };
+    });
     result = {
-      synced: result.synced + sampleSync.synced,
-      failed: result.failed + sampleSync.failed,
+      synced: result.synced + sampleSync.synced + batchSampleSync.synced + remainderSync.synced,
+      failed: result.failed + sampleSync.failed + batchSampleSync.failed + remainderSync.failed,
     };
 
     return result;

@@ -27,6 +27,8 @@ export interface LocalSiteCompositePhoto {
 export interface LocalSiteCompositeSample {
   id: string;
   productionBatchId: string;
+  zoneSiteId: string | null;
+  siteKey: string;
   batchCode: string;
   siteName: string;
   feedstockName: string;
@@ -49,9 +51,10 @@ export async function listSiteCompositeBatches(): Promise<SiteCompositeBatchCard
   const db = await getDb();
   for (const row of rows) {
     if (!row.sample) continue;
-    await db.runAsync("DELETE FROM site_composite_samples WHERE production_batch_id = ?", [
-      row.production_batch_id,
-    ]);
+    await db.runAsync(
+      "DELETE FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+      [row.production_batch_id, row.site_key],
+    );
   }
   return rows;
 }
@@ -84,7 +87,7 @@ export async function saveSiteCompositeSample(input: {
     const photo = input.photos[step.key];
     stored.push({
       step: step.key,
-      uri: await persistPhoto(photo.uri, input.card.production_batch_id, step.key),
+      uri: await persistPhoto(photo.uri, input.card.production_batch_id, input.card.site_key, step.key),
       metadata: photo.metadata,
     });
   }
@@ -92,6 +95,8 @@ export async function saveSiteCompositeSample(input: {
   const record: LocalSiteCompositeSample = {
     id: generateId(),
     productionBatchId: input.card.production_batch_id,
+    zoneSiteId: input.card.zone_site_id,
+    siteKey: input.card.site_key,
     batchCode: input.card.batch_code,
     siteName: input.card.site_name,
     feedstockName: input.card.feedstock_name,
@@ -110,30 +115,39 @@ export async function saveSiteCompositeSample(input: {
   };
 
   await writeLocal(record);
-  return syncSiteCompositeSample(record.productionBatchId);
+  return syncSiteCompositeSample(record.productionBatchId, record.siteKey);
 }
 
-export async function retrySiteCompositeSample(productionBatchId: string): Promise<SiteCompositeSyncResult> {
-  return syncSiteCompositeSample(productionBatchId);
+export async function retrySiteCompositeSample(
+  productionBatchId: string,
+  siteKey: string,
+): Promise<SiteCompositeSyncResult> {
+  return syncSiteCompositeSample(productionBatchId, siteKey);
 }
 
-export async function discardSiteCompositeSample(productionBatchId: string): Promise<void> {
-  const current = await readLocal(productionBatchId);
+export async function discardSiteCompositeSample(
+  productionBatchId: string,
+  siteKey: string,
+): Promise<void> {
+  const current = await readLocal(productionBatchId, siteKey);
   const db = await getDb();
-  await db.runAsync("DELETE FROM site_composite_samples WHERE production_batch_id = ?", [productionBatchId]);
+  await db.runAsync(
+    "DELETE FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+    [productionBatchId, siteKey],
+  );
   if (!current) return;
   await Promise.all(current.photos.map((photo) => FileSystem.deleteAsync(photo.uri, { idempotent: true })));
 }
 
 export async function syncPendingSiteCompositeSamples(): Promise<{ synced: number; failed: number }> {
   const db = await getDb();
-  const rows = await db.getAllAsync<{ production_batch_id: string }>(
-    "SELECT production_batch_id FROM site_composite_samples WHERE sync_status IN ('pending', 'failed')",
+  const rows = await db.getAllAsync<{ production_batch_id: string; site_key: string }>(
+    "SELECT production_batch_id, site_key FROM site_composite_samples WHERE sync_status IN ('pending', 'failed')",
   );
   let synced = 0;
   let failed = 0;
   for (const row of rows) {
-    const result = await syncSiteCompositeSample(row.production_batch_id).catch(() => null);
+    const result = await syncSiteCompositeSample(row.production_batch_id, row.site_key).catch(() => null);
     if (!result) {
       failed += 1;
       continue;
@@ -144,8 +158,11 @@ export async function syncPendingSiteCompositeSamples(): Promise<{ synced: numbe
   return { synced, failed };
 }
 
-async function syncSiteCompositeSample(productionBatchId: string): Promise<SiteCompositeSyncResult> {
-  const current = await readLocal(productionBatchId);
+async function syncSiteCompositeSample(
+  productionBatchId: string,
+  siteKey: string,
+): Promise<SiteCompositeSyncResult> {
+  const current = await readLocal(productionBatchId, siteKey);
   if (!current) throw new Error("That sample is not on this phone.");
 
   const net = await NetInfo.fetch();
@@ -185,6 +202,7 @@ async function syncSiteCompositeSample(productionBatchId: string): Promise<SiteC
       method: "POST",
       body: JSON.stringify({
         production_batch_id: current.productionBatchId,
+        zone_site_id: current.zoneSiteId,
         collected_at: current.collectedAt,
         latitude: current.latitude,
         longitude: current.longitude,
@@ -192,18 +210,20 @@ async function syncSiteCompositeSample(productionBatchId: string): Promise<SiteC
       }),
     });
     const db = await getDb();
-    await db.runAsync("DELETE FROM site_composite_samples WHERE production_batch_id = ?", [
-      productionBatchId,
-    ]);
+    await db.runAsync(
+      "DELETE FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+      [productionBatchId, siteKey],
+    );
     await Promise.all(nextPhotos.map((photo) => FileSystem.deleteAsync(photo.uri, { idempotent: true })));
     return { uploaded: true, record: null, message: "Synced" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The sample could not be uploaded.";
     if (message.includes("already has a Site Composite Sample")) {
       const db = await getDb();
-      await db.runAsync("DELETE FROM site_composite_samples WHERE production_batch_id = ?", [
-        productionBatchId,
-      ]);
+      await db.runAsync(
+        "DELETE FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+        [productionBatchId, siteKey],
+      );
       await Promise.all(current.photos.map((photo) => FileSystem.deleteAsync(photo.uri, { idempotent: true })));
       return { uploaded: true, record: null, message: "Synced" };
     }
@@ -230,17 +250,20 @@ async function mark(
 async function writeLocal(record: LocalSiteCompositeSample): Promise<void> {
   const db = await getDb();
   const now = Date.now();
-  await db.runAsync("DELETE FROM site_composite_samples WHERE production_batch_id = ?", [
-    record.productionBatchId,
-  ]);
+  const siteKey = record.siteKey || "unassigned";
+  await db.runAsync(
+    "DELETE FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+    [record.productionBatchId, siteKey],
+  );
   await db.runAsync(
     `INSERT INTO site_composite_samples
-      (id, production_batch_id, payload_json, sync_status, sync_error, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (id, production_batch_id, site_key, payload_json, sync_status, sync_error, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       record.id,
       record.productionBatchId,
-      JSON.stringify(record),
+      siteKey,
+      JSON.stringify({ ...record, siteKey }),
       record.syncStatus,
       record.syncError,
       now,
@@ -249,11 +272,14 @@ async function writeLocal(record: LocalSiteCompositeSample): Promise<void> {
   );
 }
 
-async function readLocal(productionBatchId: string): Promise<LocalSiteCompositeSample | null> {
+async function readLocal(
+  productionBatchId: string,
+  siteKey: string,
+): Promise<LocalSiteCompositeSample | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ payload_json: string; sync_status: string; sync_error: string | null }>(
-    "SELECT payload_json, sync_status, sync_error FROM site_composite_samples WHERE production_batch_id = ?",
-    [productionBatchId],
+    "SELECT payload_json, sync_status, sync_error FROM site_composite_samples WHERE production_batch_id = ? AND site_key = ?",
+    [productionBatchId, siteKey],
   );
   if (!row) return null;
   const parsed = parseLocal(row.payload_json);
@@ -269,7 +295,11 @@ function parseLocal(payload: string): LocalSiteCompositeSample | null {
   try {
     const value = JSON.parse(payload) as LocalSiteCompositeSample;
     if (!value?.productionBatchId || !Array.isArray(value.photos)) return null;
-    return value;
+    return {
+      ...value,
+      zoneSiteId: value.zoneSiteId ?? null,
+      siteKey: value.siteKey || "unassigned",
+    };
   } catch {
     return null;
   }
@@ -278,11 +308,12 @@ function parseLocal(payload: string): LocalSiteCompositeSample | null {
 async function persistPhoto(
   localUri: string,
   productionBatchId: string,
+  siteKey: string,
   step: SiteCompositeSampleStep,
 ): Promise<string> {
   const normalized = normalizeImageUri(localUri);
   if (!normalized) throw new Error("Invalid photo path.");
-  const directory = `${PHOTO_DIR}${productionBatchId}/`;
+  const directory = `${PHOTO_DIR}${productionBatchId}/${siteKey}/`;
   if (normalized.startsWith(directory)) return normalized;
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
   const destination = `${directory}${step}.jpg`;

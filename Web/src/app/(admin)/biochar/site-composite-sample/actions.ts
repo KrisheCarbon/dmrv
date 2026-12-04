@@ -9,6 +9,7 @@ export async function listSiteCompositeSamples() {
 
 export async function createSiteCompositeSample(payload: {
   production_batch_id: string;
+  zone_site_id: string | null;
   collected_at: string;
   latitude: number;
   longitude: number;

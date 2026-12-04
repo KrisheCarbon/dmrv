@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import {
@@ -23,6 +24,10 @@ function formatDay(value: string): string {
   const index = Number(month) - 1;
   if (!year || !day || index < 0 || index > 11) return value;
   return `${Number(day)} ${MONTHS[index]} ${year}`;
+}
+
+function sampleKey(row: { production_batch_id: string; site_key: string }): string {
+  return `${row.production_batch_id}:${row.site_key}`;
 }
 
 function formatTonnes(value: number): string {
@@ -59,14 +64,33 @@ export default function SiteCompositeSamplePage() {
 
   const canView = role ? canViewSiteCompositeSample(role) : false;
   const canCollect = role ? canCollectSiteCompositeSample(role) : false;
-  const selected = rows.find((row) => row.production_batch_id === selectedId) ?? null;
+  const selected = rows.find((row) => sampleKey(row) === selectedId) ?? null;
   const waiting = rows.filter((row) => !row.sample).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Site composite sample"
-        description="Take one sample after a production batch reaches 200 tonnes, calculated from the feedstock bulk density, or 6 months after production started."
+        description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, calculated from the feedstock bulk density, or 6 months after production started."
+        action={
+          <DownloadExcelButton
+            filename="site-composite-samples.xlsx"
+            sheet="Site composite"
+            columns={[
+              { label: "Batch", key: "batch_code" },
+              { label: "Site", key: "site_name" },
+              { label: "Zone", key: "zone_name" },
+              { label: "Feedstock", key: "feedstock_name" },
+              { label: "Started", key: "started_on" },
+              { label: "Ended", key: "ended_on" },
+              { label: "Dry biochar (t)", key: "dry_biochar_tonnes" },
+              { label: "Runs", key: "run_count" },
+              { label: "Closed because", key: "close_reason" },
+              { label: "Sample", value: (row) => (row.sample ? "Collected" : "Needed") },
+            ]}
+            rows={rows}
+          />
+        }
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view site composite samples.</p>
@@ -88,7 +112,7 @@ export default function SiteCompositeSamplePage() {
         <div className="space-y-3">
           {!loading && waiting > 0 ? (
             <p className="text-sm font-medium text-status-warning">
-              {waiting === 1 ? "1 batch needs a sample" : `${waiting} batches need a sample`}
+              {waiting === 1 ? "1 site needs a sample" : `${waiting} sites need a sample`}
             </p>
           ) : null}
           {!loading && rows.length === 0 ? (
@@ -96,9 +120,9 @@ export default function SiteCompositeSamplePage() {
           ) : null}
           {rows.map((row) => (
             <button
-              key={row.production_batch_id}
+              key={sampleKey(row)}
               type="button"
-              onClick={() => setSelectedId(row.production_batch_id)}
+              onClick={() => setSelectedId(sampleKey(row))}
               className="flex min-h-12 w-full flex-col items-start gap-1 rounded-2xl border border-border bg-white px-4 py-3 text-left"
             >
               <span className="text-base font-medium text-brand-dark">{row.site_name}</span>
@@ -172,6 +196,7 @@ function BatchDetail({
       }
       const saved = await createSiteCompositeSample({
         production_batch_id: card.production_batch_id,
+        zone_site_id: card.zone_site_id,
         collected_at: capturedAt,
         latitude: position.latitude,
         longitude: position.longitude,
@@ -235,7 +260,7 @@ function BatchDetail({
           }}
         >
           <p className="text-sm text-text-secondary">
-            Photograph each mixing step. On a phone, each photo keeps its own GPS and time. Here, the browser location is stored with the photos.
+            Photograph each mixing step for this site. On a phone, each photo keeps its own GPS and time. Here, the browser location is stored with the photos. When every site in the zone has a sample, they are combined into the production batch sample.
           </p>
           {SITE_COMPOSITE_SAMPLE_STEPS.map((step) => (
             <label key={step.key} className="block space-y-1">

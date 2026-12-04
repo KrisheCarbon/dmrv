@@ -11,6 +11,7 @@ export const OBJECT_STORAGE_BUCKETS = [
   "training-sessions",
   "inspections",
   "site-composite-samples",
+  "production-batch-samples",
   "payment-proofs",
   "biochar-producers",
   "partners",

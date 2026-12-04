@@ -38,7 +38,7 @@ export const SITE_COMPOSITE_SAMPLE_STEPS = [
     key: "sample",
     label: "Site Composite Sample",
     detail:
-      "Take a small amount from 10 spots in that pile and combine them. This bag is the sample for the batch.",
+      "Take a small amount from 10 spots in that pile and combine them. This bag is the Site Composite Sample for this site.",
   },
 ] as const;
 
@@ -73,6 +73,7 @@ export interface SiteCompositeSampleRecord {
   collected_at: string;
   latitude: number;
   longitude: number;
+  remainder_kg: number | null;
   photos: SiteCompositeSamplePhotoRecord[];
 }
 
@@ -80,6 +81,9 @@ export interface SiteCompositeSampleRecord {
 export interface SiteCompositeBatchCard {
   production_batch_id: string;
   batch_code: string;
+  zone_site_id: string | null;
+  /** `zone_site_id`, or `unassigned` when the kiln runs have no site. */
+  site_key: string;
   site_name: string;
   feedstock_name: string;
   zone_name: string;

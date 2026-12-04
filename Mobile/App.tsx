@@ -38,6 +38,8 @@ import DashboardHubScreen from "./screens/DashboardHubScreen";
 import PaymentsScreen from "./screens/PaymentsScreen";
 import TrainingsScreen from "./screens/TrainingsScreen";
 import InspectionsScreen from "./screens/InspectionsScreen";
+import ProductionBatchSampleScreen from "./screens/ProductionBatchSampleScreen";
+import SampleRemainderScreen from "./screens/SampleRemainderScreen";
 import SiteCompositeSampleScreen from "./screens/SiteCompositeSampleScreen";
 import UpdatesScreen from "./screens/UpdatesScreen";
 import DashboardModuleScreen from "./screens/DashboardModuleScreen";
@@ -132,6 +134,8 @@ function MainStack() {
       <Stack.Screen name="Trainings" component={screen(TrainingsScreen)} />
       <Stack.Screen name="Inspections" component={screen(InspectionsScreen)} />
       <Stack.Screen name="SiteCompositeSample" component={screen(SiteCompositeSampleScreen)} />
+      <Stack.Screen name="ProductionBatchSample" component={screen(ProductionBatchSampleScreen)} />
+      <Stack.Screen name="SampleRemainder" component={screen(SampleRemainderScreen)} />
       <Stack.Screen name="Updates" component={screen(UpdatesScreen)} />
       <Stack.Screen
         name="DashboardModule"
