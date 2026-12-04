@@ -13,10 +13,8 @@ import {
   saveProductionBatchKilnDensity,
   setProductionBatchModel,
   setProductionBatchPlaces,
-  type ProductionBatchDetail,
-  type ProductionBatchKiln,
-  type ProductionBatchSummary,
 } from "./actions";
+import type { ProductionBatchDetail, ProductionBatchKiln, ProductionBatchSummary } from "./types";
 
 const inputClass =
   "min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-brand-dark";

@@ -1,0 +1,47 @@
+export interface ProductionBatchKiln {
+  id: string;
+  place_id: string;
+  kontikki_id: string;
+  kontikki_code: string;
+  kontikki_name: string;
+  feedstock_id: string | null;
+  feedstock_name: string;
+  density_run_1_kg_m3: number | null;
+  density_run_2_kg_m3: number | null;
+  density_run_3_kg_m3: number | null;
+  density_run_1_on: string | null;
+  density_run_2_on: string | null;
+  density_run_3_on: string | null;
+  density_video_url: string | null;
+  biochar_bulk_density_kg_m3: number | null;
+}
+
+export interface ProductionBatchPlace {
+  id: string;
+  kind: "hub" | "mobile";
+  zone_site_id: string | null;
+  site_name: string;
+  kilns: ProductionBatchKiln[];
+}
+
+export interface ProductionBatchSummary {
+  id: string;
+  batch_code: string;
+  zone_id: string;
+  zone_name: string;
+  feedstock_id: string | null;
+  feedstock_name: string;
+  started_on: string;
+  ended_on: string | null;
+  dry_biochar_tonnes: number;
+  operation_model: "hub" | "mobile" | "both" | null;
+  days: number;
+  place_count: number;
+  kiln_count: number;
+}
+
+export interface ProductionBatchDetail extends ProductionBatchSummary {
+  places: ProductionBatchPlace[];
+  unassigned_kilns: Array<{ id: string; kontikki_code: string; kontikki_name: string }>;
+  zone_sites: Array<{ id: string; site_name: string }>;
+}
