@@ -42,11 +42,24 @@ export interface ProductionBatchSummary {
 
 export interface ProductionBatchDetail extends ProductionBatchSummary {
   places: ProductionBatchPlace[];
-  unassigned_kilns: Array<{ id: string; kontikki_code: string; kontikki_name: string }>;
-  zone_sites: Array<{
+  unassigned_kilns: Array<{
     id: string;
-    site_name: string;
-    site_manager_name: string | null;
-    site_location: { place_name?: string | null; lat?: number; lng?: number } | null;
+    kontikki_code: string;
+    kontikki_name: string;
+    use_model: "hub" | "mobile" | null;
   }>;
+  zone_sites: BatchSite[];
+}
+
+export interface BatchSite {
+  id: string;
+  site_name: string;
+  site_manager_name: string | null;
+  site_manager_email: string | null;
+  site_manager_mobile: string | null;
+  site_location: { place_name?: string | null; lat?: number; lng?: number; address?: string | null } | null;
+  boundary_geojson: unknown;
+  partner_organization_id: string | null;
+  is_individual_contributor: boolean;
+  is_from_krishe: boolean;
 }

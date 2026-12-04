@@ -24,6 +24,13 @@ export async function createProductionBatch(payload: {
   });
 }
 
+export async function setProductionBatchFeedstock(id: string, feedstock_id: string) {
+  return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/feedstock`, {
+    method: "PATCH",
+    body: JSON.stringify({ feedstock_id }),
+  });
+}
+
 export async function setProductionBatchModel(id: string, operation_model: "hub" | "mobile" | "both") {
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/model`, {
     method: "PATCH",
@@ -51,6 +58,27 @@ export async function addProductionBatchSite(
   });
 }
 
+export async function updateProductionBatchSite(
+  id: string,
+  siteId: string,
+  payload: {
+    site_name: string;
+    site_location: { lat: number; lng: number; place_name?: string | null; address?: string | null };
+    boundary_geojson: unknown;
+    site_manager_name: string;
+    site_manager_email: string;
+    site_manager_mobile: string;
+    partner_organization_id?: string | null;
+    is_individual_contributor?: boolean;
+    is_from_krishe?: boolean;
+  },
+) {
+  return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/sites/${siteId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function setProductionBatchPlaces(id: string, zone_site_ids: string[]) {
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/places`, {
     method: "PATCH",
@@ -62,6 +90,12 @@ export async function assignProductionBatchKiln(id: string, place_id: string, ko
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/kilns`, {
     method: "POST",
     body: JSON.stringify({ place_id, kontikki_id }),
+  });
+}
+
+export async function removeProductionBatchKiln(id: string, kilnId: string) {
+  return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/kilns/${kilnId}`, {
+    method: "DELETE",
   });
 }
 
