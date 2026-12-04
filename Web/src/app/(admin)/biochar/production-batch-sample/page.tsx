@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
@@ -70,6 +71,40 @@ export default function ProductionBatchSamplePage() {
       <PageHeader
         title="Production batch sample"
         description="One lab sample for each zone batch. It is ready when every site composite sample in that batch has been collected."
+        action={
+          <DownloadExcelButton
+            filename="production-batch-samples.xlsx"
+            sheet="Batch samples"
+            columns={[
+              { label: "Batch", key: "batch" },
+              { label: "Zone", key: "zone" },
+              { label: "Feedstock", key: "feedstock" },
+              { label: "Started", key: "started" },
+              { label: "Ended", key: "ended" },
+              { label: "Dry biochar (t)", key: "tonnes" },
+              { label: "Closed because", key: "reason" },
+              { label: "Sites", key: "sites" },
+              { label: "Sites collected", key: "collected" },
+              { label: "Status", key: "status" },
+              { label: "Sample id", key: "sample" },
+              { label: "Sample code", key: "code" },
+            ]}
+            rows={rows.map((row) => ({
+              batch: row.batch_code,
+              zone: row.zone_name,
+              feedstock: row.feedstock_name,
+              started: row.started_on.slice(0, 10),
+              ended: row.ended_on.slice(0, 10),
+              tonnes: row.dry_biochar_tonnes,
+              reason: row.close_reason.replaceAll("_", " "),
+              sites: row.site_count,
+              collected: row.sites_collected,
+              status: productionBatchSampleStatusLabel(row.status),
+              sample: row.sample_id,
+              code: row.sample_qr_code,
+            }))}
+          />
+        }
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view production batch samples.</p>

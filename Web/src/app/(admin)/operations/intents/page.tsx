@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import Modal from "@/components/Modal";
 import {
   fetchIntents,
@@ -110,13 +111,27 @@ export default function RegisterIntentAdminPage() {
       <div className="max-w-6xl mx-auto space-y-6">
 
         {/* HEADER */}
-        <header className="space-y-1">
-          <h1 className="text-2xl Sbold text-gray-900">
-            Intents Management
-          </h1>
-          <p className="text-sm Snormal text-gray-500">
-            Review, approve, or reject submitted intents
-          </p>
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-2xl Sbold text-gray-900">
+              Intents Management
+            </h1>
+            <p className="text-sm Snormal text-gray-500">
+              Review, approve, or reject submitted intents
+            </p>
+          </div>
+          <DownloadExcelButton
+            filename="intents.xlsx"
+            sheet="Intents"
+            columns={[
+              ...columns.map((col) => ({
+                label: col.replaceAll("_", " "),
+                key: col,
+              })),
+              { label: "Status", key: "status" },
+            ]}
+            rows={intents}
+          />
         </header>
 
 

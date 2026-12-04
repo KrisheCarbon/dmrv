@@ -9,6 +9,7 @@ import {
   type ApplicationEntryReviewStatus,
   type ApplicationPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
+import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -32,9 +33,71 @@ import {
   type ApplicationEntryTableRow,
 } from "./applicationLib";
 
+function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[] {
+  const links = entries.flatMap((entry) =>
+    entry.pyrolysis_links.map((link) => ({ entry, link })),
+  );
+  const bags = entries.flatMap((entry) =>
+    (entry.bag_links ?? []).map((bag) => ({ entry, bag })),
+  );
+  return [
+    {
+      name: "Application",
+      columns: [
+        { label: "Time", value: (row) => formatDateTime(row.applied_at) },
+        { label: "Farm", value: (row) => row.farm_name ?? null },
+        { label: "Plot", value: (row) => row.field_code ?? null },
+        { label: "Farm acres", value: (row) => row.farm_area_acres ?? null },
+        { label: "Applied acres", value: (row) => row.application_area_acres ?? null },
+        { label: "Location", value: (row) => row.location_address ?? null },
+        { label: "Media", value: (row) => formatMediaType(row) },
+        { label: "Delivered kg", value: (row) => row.delivered_kg ?? null },
+        { label: "Buyer", value: (row) => row.buyer_name ?? null },
+        { label: "Buyer contact", value: (row) => row.buyer_contact ?? null },
+        { label: "Operator", value: (row) => row.operator_name },
+        { label: "Comment", value: (row) => row.comment ?? null },
+        { label: "Photo inside farm", value: (row) => (row.photo_inside_farm == null ? null : row.photo_inside_farm ? "Yes" : "No") },
+        { label: "Photo distance (m)", value: (row) => row.photo_distance_from_applied_m ?? null },
+        { label: "Submission", value: (row) => row.status },
+        { label: "Status", value: (row) => formatReviewStatus(resolveReviewStatus(row)) },
+        { label: "Reviewer", value: (row) => row.entry_status?.reviewer?.full_name ?? null },
+        { label: "Reviewer notes", value: (row) => row.entry_status?.reviewer_notes ?? null },
+        { label: "Reviewed", value: (row) => formatDateTime(row.entry_status?.reviewed_at) },
+        { label: "Kiln runs", value: (row) => row.pyrolysis_links.length },
+        { label: "Bags", value: (row) => row.bag_links?.length ?? 0 },
+      ],
+      rows: entries,
+    },
+    {
+      name: "Kiln runs",
+      columns: [
+        { label: "Time", value: (row) => formatDateTime(row.entry.applied_at) },
+        { label: "Farm", value: (row) => row.entry.farm_name ?? null },
+        { label: "Batch", value: (row) => formatLinkedBatchLabel(row.link) },
+        { label: "Kontikki", value: (row) => row.link.kontikki_code ?? null },
+        { label: "Zone", value: (row) => row.link.zone_name ?? null },
+      ],
+      rows: links,
+    },
+    {
+      name: "Bags",
+      columns: [
+        { label: "Time", value: (row) => formatDateTime(row.entry.applied_at) },
+        { label: "Farm", value: (row) => row.entry.farm_name ?? null },
+        { label: "Bag", value: (row) => row.bag.qr_code },
+        { label: "Weight kg", value: (row) => row.bag.weight_kg },
+        { label: "Batch", value: (row) => row.bag.batch_number ?? row.bag.production_batch_label ?? null },
+        { label: "Kontikki", value: (row) => row.bag.kontikki_code ?? null },
+      ],
+      rows: bags,
+    },
+  ];
+}
+
 export default function ApplicationPage() {
   const router = useRouter();
   const [rows, setRows] = useState<ApplicationEntryTableRow[]>([]);
+  const [entries, setEntries] = useState<ApplicationEntryDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -54,6 +117,7 @@ export default function ApplicationPage() {
 
     try {
       const data = await listApplicationEntries();
+      setEntries(data);
       setRows(
         data.map((entry) => ({
           id: entry.id,
@@ -76,6 +140,7 @@ export default function ApplicationPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load application entries");
+      setEntries([]);
       setRows([]);
     }
 
@@ -145,15 +210,23 @@ export default function ApplicationPage() {
         selectedId ? BIOCHAR_DRAWER_OFFSET_CLASS : ""
       }`}
     >
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-          Application
-        </h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Biochar applied on an onboarded farm. Farm acres are the mapped plot.
-          Applied acres are the polygon drawn where the biochar went. The photo must be
-          inside the farm and within 100 m of that applied area.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            Application
+          </h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Biochar applied on an onboarded farm. Farm acres are the mapped plot.
+            Applied acres are the polygon drawn where the biochar went. The photo must be
+            inside the farm and within 100 m of that applied area.
+          </p>
+        </div>
+        <DownloadExcelButton
+          filename="application.xlsx"
+          sheets={applicationSheets(
+            entries.filter((entry) => filteredRows.some((row) => row.id === entry.id)),
+          )}
+        />
       </div>
 
       {error ? (

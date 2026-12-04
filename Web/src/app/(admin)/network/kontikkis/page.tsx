@@ -4,6 +4,7 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { listKontikkis } from "./actions";
 import {
@@ -45,6 +46,11 @@ export default function KontikkisPage() {
                 ? "Not measured"
                 : `${k.biochar_bulk_density_kg_m3} kg/m³`,
             operators: resolveOperatorNames(k),
+            density_run_1: k.density_run_1_kg_m3 ?? null,
+            density_run_2: k.density_run_2_kg_m3 ?? null,
+            density_run_3: k.density_run_3_kg_m3 ?? null,
+            density_measured_on: k.density_measured_on?.slice(0, 10) ?? null,
+            density_video: k.density_video_url ?? null,
             status:
               k.status === "inactive"
                 ? "Inactive"
@@ -77,14 +83,37 @@ export default function KontikkisPage() {
             Manage pyrolysis units across your zone network.
           </p>
         </div>
-        {readOnly ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="kontikkis.xlsx"
+            sheet="Kontikkis"
+            columns={[
+              { label: "Kontikki ID", key: "kontikki_code" },
+              { label: "Name", key: "kontikki_name" },
+              { label: "Use", key: "use_model" },
+              { label: "Module ID", key: "module_id" },
+              { label: "Zone", key: "zone" },
+              { label: "Capacity", key: "capacity" },
+              { label: "Dry bulk density", key: "bulk_density" },
+              { label: "Density run 1", key: "density_run_1" },
+              { label: "Density run 2", key: "density_run_2" },
+              { label: "Density run 3", key: "density_run_3" },
+              { label: "Density measured", key: "density_measured_on" },
+              { label: "Density videos", key: "density_video" },
+              ...(readOnly ? [] : [{ label: "Operators", key: "operators" }]),
+              { label: "Status", key: "status" },
+            ]}
+            rows={kontikkis}
+          />
+          {readOnly ? null : (
           <Link
             href="/network/kontikkis/new"
             className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
           >
             + Add kontikki
           </Link>
-        )}
+          )}
+        </div>
       </div>
 
       {error ? (

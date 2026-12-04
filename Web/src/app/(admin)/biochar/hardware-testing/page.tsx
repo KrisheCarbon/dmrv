@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { listHardwareImeis, loadHardwareTest, type HardwareTestLoad } from "./actions";
 import {
@@ -243,6 +244,23 @@ export default function HardwareTestingPage() {
       <PageHeader
         title="Hardware testing"
         description="Type an IMEI and test it. A tested IMEI stays in the list until you remove it. Each selected port is plotted on its own graph."
+        action={
+          <DownloadExcelButton
+            filename="hardware-test.xlsx"
+            sheet="Readings"
+            columns={[
+              { label: "Received", value: (row) => formatWhen(row.received_at) },
+              { label: "Device", key: "device_id" },
+              ...HARDWARE_PORTS.map((port) => ({
+                label: port,
+                value: (row: (typeof readings)[number]) =>
+                  readPort(row.payload, port, port === "T1" && !payloadHasPortFields(row.payload))
+                    .celsius,
+              })),
+            ]}
+            rows={readings}
+          />
+        }
       />
 
       <form

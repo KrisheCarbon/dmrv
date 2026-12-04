@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -109,14 +110,27 @@ export default function FeedstockPage() {
             chains.
           </p>
         </div>
-        {readOnly ? null : (
-        <Link
-          href="/biochar/feedstock/new"
-          className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-        >
-          + Add feedstock
-        </Link>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="feedstock.xlsx"
+            sheet="Feedstock"
+            columns={[
+              { label: "Biomass", key: "biomass_type" },
+              { label: "Zone", key: "zone" },
+              { label: "Lab status", key: "lab_status" },
+              { label: "Carbon content", key: "carbon_content" },
+            ]}
+            rows={filteredRows}
+          />
+          {readOnly ? null : (
+            <Link
+              href="/biochar/feedstock/new"
+              className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+            >
+              + Add feedstock
+            </Link>
+          )}
+        </div>
       </div>
 
       {error ? (

@@ -7,6 +7,7 @@ import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
+import DownloadBiomassCollectionButton from "./DownloadBiomassCollectionButton";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import BiomassCollectionPanel from "./BiomassCollectionPanel";
 import {
@@ -143,15 +144,18 @@ export default function BiomassCollectionPage() {
         selectedId ? BIOCHAR_DRAWER_OFFSET_CLASS : ""
       }`}
     >
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-          Biomass collection
-        </h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Tractor loads photographed at a chosen farm plot, and again when unloaded at the
-          production site. A load more than 1 km from the farm polygon is flagged in yellow.
-          Within 1 km is shown in green. Farm acres come from the mapped plot.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            Biomass collection
+          </h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Tractor loads photographed at a chosen farm plot, and again when unloaded at the
+            production site. A load more than 1 km from the farm polygon is flagged in yellow.
+            Within 1 km is shown in green. Farm acres come from the mapped plot.
+          </p>
+        </div>
+        <DownloadBiomassCollectionButton />
       </div>
 
       {error ? (

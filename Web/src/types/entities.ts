@@ -110,6 +110,11 @@ export interface KontikkiTableRow extends DbRow {
   operators: string;
   status: string;
   use_model: string;
+  density_run_1?: number | null;
+  density_run_2?: number | null;
+  density_run_3?: number | null;
+  density_measured_on?: string | null;
+  density_video?: string | null;
 }
 
 export interface ClusterPerson {

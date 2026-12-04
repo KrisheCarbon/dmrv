@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { formatRoleLabel } from "@/lib/roles";
 import RateCardForm from "./RateCardForm";
@@ -129,7 +130,27 @@ export default function PaymentsPage() {
             payment needs a proof file.
           </p>
         </div>
-        {canManage ? (
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="payments.xlsx"
+            sheet="Payments"
+            columns={[
+              { label: "Name", key: "name" },
+              { label: "Role", key: "role" },
+              { label: "Owed", key: "owed" },
+              { label: "Paid", key: "paid" },
+              { label: "Still to pay", key: "balance" },
+            ]}
+            rows={(statement?.people ?? []).map((person) => ({
+              id: person.id,
+              name: person.name,
+              role: formatRoleLabel(person.role),
+              owed: person.owed,
+              paid: person.paid,
+              balance: person.balance,
+            }))}
+          />
+          {canManage ? (
           <button
             type="button"
             onClick={() => openPayment()}
@@ -137,7 +158,8 @@ export default function PaymentsPage() {
           >
             Record a payment
           </button>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2.5">

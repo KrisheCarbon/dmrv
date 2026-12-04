@@ -4,6 +4,7 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listZones } from "./actions";
@@ -76,14 +77,67 @@ export default function ZonesPage() {
             Manage zones across your network.
           </p>
         </div>
-        {readOnly ? null : (
-          <Link
-            href="/network/zones/new"
-            className="rounded-xl bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-          >
-            + Add zone
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="zones.xlsx"
+            loadSheets={async () => {
+              const data = unwrapQuery(await listZones(), "Failed to load zones");
+              const sites = data.flatMap((zone) =>
+                (zone.zone_sites ?? []).map((site) => ({
+                  zone: zone.name ?? "—",
+                  site: site.site_name?.trim() || "—",
+                  model: site.site_model ? formatSiteModel(site.site_model) : "—",
+                  manager: site.site_manager_name?.trim() || "—",
+                  villages:
+                    site.zone_site_villages
+                      ?.map((item) => item.cluster_villages?.village_name)
+                      .filter(Boolean)
+                      .join(", ") || "—",
+                  partner: site.partner_organizations?.org_name ?? "—",
+                  contributor: site.is_individual_contributor ? "Yes" : "No",
+                  krishe: site.is_from_krishe ? "Yes" : "No",
+                })),
+              );
+              return [
+                {
+                  name: "Zones",
+                  columns: [
+                    { label: "Name", key: "name" },
+                    { label: "Contact", key: "contact" },
+                    { label: "Class", key: "zoneClass" },
+                    { label: "Registry", key: "registry" },
+                    { label: "Model", key: "model" },
+                    { label: "Sites", key: "sites" },
+                    { label: "Status", key: "status" },
+                  ],
+                  rows: zones,
+                },
+                {
+                  name: "Sites",
+                  columns: [
+                    { label: "Zone", key: "zone" },
+                    { label: "Site", key: "site" },
+                    { label: "Model", key: "model" },
+                    { label: "Site manager", key: "manager" },
+                    { label: "Villages", key: "villages" },
+                    { label: "Partner", key: "partner" },
+                    { label: "Individual contributor", key: "contributor" },
+                    { label: "From KriSHE", key: "krishe" },
+                  ],
+                  rows: sites,
+                },
+              ];
+            }}
+          />
+          {readOnly ? null : (
+            <Link
+              href="/network/zones/new"
+              className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+            >
+              + Add zone
+            </Link>
+          )}
+        </div>
       </div>
 
       {error ? (

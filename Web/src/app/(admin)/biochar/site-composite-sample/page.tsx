@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import {
@@ -71,6 +72,44 @@ export default function SiteCompositeSamplePage() {
       <PageHeader
         title="Site composite sample"
         description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, using each kiln's dry bulk density, or 6 months after production started."
+        action={
+          <DownloadExcelButton
+            filename="site-composite-samples.xlsx"
+            sheet="Site samples"
+            columns={[
+              { label: "Batch", key: "batch" },
+              { label: "Zone", key: "zone" },
+              { label: "Site", key: "site" },
+              { label: "Feedstock", key: "feedstock" },
+              { label: "Started", key: "started" },
+              { label: "Ended", key: "ended" },
+              { label: "Dry biochar (t)", key: "tonnes" },
+              { label: "Kiln runs", key: "runs" },
+              { label: "Closed because", key: "reason" },
+              { label: "Sample taken", key: "taken" },
+              { label: "Collected", key: "collected" },
+              { label: "Collected by", key: "collector" },
+              { label: "Remainder kg", key: "remainder" },
+              { label: "Photos", key: "photos" },
+            ]}
+            rows={rows.map((row) => ({
+              batch: row.batch_code,
+              zone: row.zone_name,
+              site: row.site_name,
+              feedstock: row.feedstock_name,
+              started: formatDay(row.started_on),
+              ended: formatDay(row.ended_on),
+              tonnes: row.dry_biochar_tonnes,
+              runs: row.run_count,
+              reason: row.close_reason.replaceAll("_", " "),
+              taken: row.sample ? "Yes" : "No",
+              collected: row.sample ? formatDay(row.sample.collected_at) : null,
+              collector: row.sample?.collector_name ?? null,
+              remainder: row.sample?.remainder_kg ?? null,
+              photos: row.sample?.photos.length ?? 0,
+            }))}
+          />
+        }
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view site composite samples.</p>

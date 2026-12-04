@@ -3,11 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable, {
   DEFAULT_TABLE_QUERY,
   type DataTableQuery,
 } from "@/components/table/DataTable";
 import { listFarmsPage } from "../farms/actions";
+import { listFarmFields } from "../fields/actions";
+import { listFarmerConsents } from "./actions";
+import { buildFarmerWorkbook } from "./farmerWorkbook";
+import { listSoilTests } from "../soil-tests/actions";
 import FarmerChecklist from "./FarmerChecklist";
 import { sampleToneClass, sampleToneLabel } from "./farmerLib";
 import FarmerPortrait from "@/components/FarmerPortrait";
@@ -129,6 +134,42 @@ function FilterCheck() {
   );
 }
 
+function mapFarmerRow(farm: FarmerListItem): FarmerRow {
+  const village = [farm.village, farm.mandal, farm.district].filter(Boolean).join(", ");
+  const totalAcresValue = Number(farm.total_land_size);
+  const farmCount = Number(farm.farm_count) || 0;
+  const activeFarms = Number(farm.active_farm_count) || 0;
+  const farmAcresValue = Number(farm.farm_acres);
+  const sampleTone = asTone(farm.sample_tone);
+  return {
+    id: farm.id,
+    name: farm.farmer_name,
+    photo: farm.farmer_photo_url || "",
+    mobile: farm.mobile_number ?? "—",
+    village: village || farm.address || "—",
+    cluster: farm.cluster?.name?.trim() || "—",
+    state: farm.state?.trim() || "—",
+    farmerOnboarded: formatOnboardedDate(farm.created_at),
+    farmerOnboardedAt: dateSortValue(farm.created_at),
+    farmOnboarded: formatOnboardedDate(farm.farm_onboarded_at),
+    farmOnboardedAt: dateSortValue(farm.farm_onboarded_at),
+    totalAcres: formatAcres(Number.isFinite(totalAcresValue) ? totalAcresValue : null),
+    totalAcresValue: Number.isFinite(totalAcresValue) ? totalAcresValue : 0,
+    farmAcres:
+      activeFarms > 0 && Number.isFinite(farmAcresValue) ? formatAcres(farmAcresValue) : "—",
+    farmAcresValue: Number.isFinite(farmAcresValue) ? farmAcresValue : 0,
+    farms: farmCount > 0 ? String(farmCount) : "None",
+    farmCount,
+    sample: farm.latest_sample_status
+      ? soilTestStatusLabel(farm.latest_sample_status)
+      : sampleToneLabel(sampleTone),
+    hasFarms: farmCount > 0,
+    sampleTone,
+    hasReport: Boolean(farm.has_report),
+    hasCompleteProfile: Boolean(farm.profile_complete),
+  };
+}
+
 function recordSummary(selected: RecordKey[]) {
   if (selected.length === 0) return "All farmers";
   if (selected.includes("farmer")) return "Farmers with no farm yet";
@@ -196,48 +237,7 @@ export default function FarmersPage() {
     setQuery((current) => ({ ...current, page: 1 }));
   }
 
-  const rows = useMemo(() => {
-    return farms.map((farm): FarmerRow => {
-      const village = [farm.village, farm.mandal, farm.district]
-        .filter(Boolean)
-        .join(", ");
-      const totalAcresValue = Number(farm.total_land_size);
-      const farmCount = Number(farm.farm_count) || 0;
-      const activeFarms = Number(farm.active_farm_count) || 0;
-      const farmAcresValue = Number(farm.farm_acres);
-      const sampleTone = asTone(farm.sample_tone);
-      return {
-        id: farm.id,
-        name: farm.farmer_name,
-        photo: farm.farmer_photo_url || "",
-        mobile: farm.mobile_number ?? "—",
-        village: village || farm.address || "—",
-        cluster: farm.cluster?.name?.trim() || "—",
-        state: farm.state?.trim() || "—",
-        farmerOnboarded: formatOnboardedDate(farm.created_at),
-        farmerOnboardedAt: dateSortValue(farm.created_at),
-        farmOnboarded: formatOnboardedDate(farm.farm_onboarded_at),
-        farmOnboardedAt: dateSortValue(farm.farm_onboarded_at),
-        totalAcres: formatAcres(
-          Number.isFinite(totalAcresValue) ? totalAcresValue : null,
-        ),
-        totalAcresValue: Number.isFinite(totalAcresValue) ? totalAcresValue : 0,
-        farmAcres: activeFarms > 0 && Number.isFinite(farmAcresValue)
-          ? formatAcres(farmAcresValue)
-          : "—",
-        farmAcresValue: Number.isFinite(farmAcresValue) ? farmAcresValue : 0,
-        farms: farmCount > 0 ? String(farmCount) : "None",
-        farmCount,
-        sample: farm.latest_sample_status
-          ? soilTestStatusLabel(farm.latest_sample_status)
-          : sampleToneLabel(sampleTone),
-        hasFarms: farmCount > 0,
-        sampleTone,
-        hasReport: Boolean(farm.has_report),
-        hasCompleteProfile: Boolean(farm.profile_complete),
-      };
-    });
-  }, [farms]);
+  const rows = useMemo(() => farms.map(mapFarmerRow), [farms]);
 
   return (
     <div className="space-y-4">
@@ -252,14 +252,62 @@ export default function FarmersPage() {
               : "Farmer info, farms, soil samples, and reports."}
           </p>
         </div>
-        {readOnly ? null : (
-        <Link
-          href="/network/farmers/new"
-          className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-        >
-          + Add farmer
-        </Link>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="farmers.xlsx"
+            loadSheets={async () => {
+              const filters: Record<string, string> = {};
+              for (const [key, value] of Object.entries(query.filters)) {
+                if (SERVER_FILTERS[key]) filters[SERVER_FILTERS[key]] = value;
+              }
+              const collected: FarmerListItem[] = [];
+              let page = 1;
+              let totalRows = 0;
+              do {
+                const farmResult = await listFarmsPage({
+                  page,
+                  pageSize: 100,
+                  sort: query.sortKey,
+                  dir: query.sortDir,
+                  filters,
+                  record: record.length > 0 ? record.join(",") : undefined,
+                });
+                if (farmResult.error || farmResult.data == null) {
+                  throw new Error(farmResult.error || "Failed to load farmers");
+                }
+                collected.push(...(farmResult.data.rows as FarmerListItem[]));
+                totalRows = farmResult.data.total;
+                page += 1;
+              } while (collected.length < totalRows && page <= 200);
+              const farmerIds = new Set(collected.map((farmer) => farmer.id));
+              const [fieldsResult, testsResult, consentsResult] = await Promise.all([
+                listFarmFields(),
+                listSoilTests(),
+                listFarmerConsents(),
+              ]);
+              if (fieldsResult.error) throw new Error(fieldsResult.error);
+              if (testsResult.error) throw new Error(testsResult.error);
+              if (consentsResult.error) throw new Error(consentsResult.error);
+              return buildFarmerWorkbook({
+                farmers: collected,
+                fields: (fieldsResult.data ?? []).filter((field) => farmerIds.has(field.farm_id)),
+                tests: (testsResult.data ?? []).filter((test) => farmerIds.has(test.farm_id)),
+                consents: (consentsResult.data ?? []).filter((consent) =>
+                  farmerIds.has(consent.farm_id),
+                ),
+                includeMobile: !readOnly,
+              });
+            }}
+          />
+          {readOnly ? null : (
+            <Link
+              href="/network/farmers/new"
+              className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+            >
+              + Add farmer
+            </Link>
+          )}
+        </div>
       </div>
 
       {error ? (

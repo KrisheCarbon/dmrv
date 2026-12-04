@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listFarms } from "./actions";
@@ -53,12 +54,26 @@ export default function FarmsPage() {
             Manage farmer records, crops, and biomass potential.
           </p>
         </div>
-        <Link
-          href="/network/farms/new"
-          className="rounded-xl bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-        >
-          + Add farm
-        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="farms.xlsx"
+            sheet="Farms"
+            columns={[
+              { label: "Farmer name", key: "name" },
+              { label: "Mobile", key: "mobile" },
+              { label: "Address", key: "address" },
+              { label: "Land (acres)", key: "landSize" },
+              { label: "Potential biomass (tons)", key: "biomass" },
+            ]}
+            rows={rows}
+          />
+          <Link
+            href="/network/farms/new"
+            className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+          >
+            + Add farm
+          </Link>
+        </div>
       </div>
 
       {error ? (

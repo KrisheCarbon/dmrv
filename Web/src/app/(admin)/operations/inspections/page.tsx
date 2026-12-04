@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import FileDrop from "@/components/FileDrop";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
@@ -90,18 +91,35 @@ export default function OperationsInspectionsPage() {
             One zone per visit, with the report and photos.
           </p>
         </div>
-        {canManage && !adding ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedId(null);
-              router.push(`${pathname}?new=1`);
-            }}
-            className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white"
-          >
-            Add entry
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="inspections.xlsx"
+            sheet="Inspections"
+            columns={[
+              { label: "Date and time", key: "when" },
+              { label: "Inspector", key: "inspector" },
+              { label: "Zone", key: "zone" },
+            ]}
+            rows={rows.map((row) => ({
+              id: row.id,
+              when: formatWhen(row.held_at),
+              inspector: row.inspector_name,
+              zone: row.zone.name,
+            }))}
+          />
+          {canManage && !adding ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedId(null);
+                router.push(`${pathname}?new=1`);
+              }}
+              className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white"
+            >
+              Add entry
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {error ? (

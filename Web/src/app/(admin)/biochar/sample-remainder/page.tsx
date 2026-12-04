@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { uploadOpsFiles } from "@/lib/uploadOpsFiles";
@@ -51,6 +52,59 @@ export default function SampleRemainderPage() {
       <PageHeader
         title="Sample remainder"
         description="Weigh the biochar left after sampling and apply it to a farmer. This is separate from bag mixing. A site pile waits for the lab report. The retention pile also waits two years."
+        action={
+          <DownloadExcelButton
+            filename="sample-remainder.xlsx"
+            sheets={[
+              {
+                name: "Piles",
+                columns: [
+                  { label: "Batch", key: "batch" },
+                  { label: "Zone", key: "zone" },
+                  { label: "Site", key: "site" },
+                  { label: "Source", key: "source" },
+                  { label: "Weighed kg", key: "weighed" },
+                  { label: "Applied kg", key: "applied" },
+                  { label: "Remaining kg", key: "remaining" },
+                  { label: "Can apply", key: "eligible" },
+                  { label: "Waiting because", key: "blocked" },
+                ],
+                rows: rows.map((row) => ({
+                  batch: row.batch_code,
+                  zone: row.zone_name,
+                  site: row.site_name,
+                  source: row.source.replaceAll("_", " "),
+                  weighed: row.weighed_kg,
+                  applied: row.applied_kg,
+                  remaining: row.remaining_kg,
+                  eligible: row.eligible ? "Yes" : "No",
+                  blocked: row.blocked_reason,
+                })),
+              },
+              {
+                name: "Applications",
+                columns: [
+                  { label: "Batch", key: "batch" },
+                  { label: "Site", key: "site" },
+                  { label: "Farmer", key: "farmer" },
+                  { label: "Applied", key: "applied" },
+                  { label: "Weight kg", key: "weight" },
+                  { label: "Notes", key: "notes" },
+                ],
+                rows: rows.flatMap((row) =>
+                  row.applications.map((application) => ({
+                    batch: row.batch_code,
+                    site: row.site_name,
+                    farmer: application.farmer_name,
+                    applied: application.applied_on.slice(0, 10),
+                    weight: application.weight_kg,
+                    notes: application.notes,
+                  })),
+                ),
+              },
+            ]}
+          />
+        }
       />
       {!canView && role ? <p className="text-sm text-status-error">You cannot view sample remainders.</p> : null}
       {error ? <p className="text-sm text-status-error">{error}</p> : null}

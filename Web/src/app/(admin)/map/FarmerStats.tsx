@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import { getFarmerMapStats } from "./actions";
 import type {
   FarmerMapMetricSet,
@@ -210,7 +211,56 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
             Farmer leads are profiles saved without a farm polygon yet.
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 items-start gap-2.5">
+          <DownloadExcelButton
+            filename="stats.xlsx"
+            sheets={[
+              {
+                name: "Overall",
+                columns: [
+                  { label: "Measure", key: "label" },
+                  { label: "Value", key: "value" },
+                ],
+                rows: OVERALL_CARDS.map((card) => ({
+                  label: card.label,
+                  value: stats ? stats.overall[card.key] : 0,
+                })),
+              },
+              {
+                name: "Clusters",
+                columns: [
+                  { label: "Cluster", key: "name" },
+                  ...WORK_KEYS.map((key) => ({ label: WORK_LABELS[key], key })),
+                ],
+                rows: clusters,
+              },
+              {
+                name: "Climapreneurs",
+                columns: [
+                  { label: "Name", key: "name" },
+                  { label: "Clusters", value: (row: (typeof climapreneurs)[number]) => row.clusters.join(", ") },
+                  ...WORK_KEYS.map((key) => ({ label: WORK_LABELS[key], key })),
+                ],
+                rows: climapreneurs,
+              },
+              {
+                name: "Supervisors",
+                columns: [
+                  { label: "Name", key: "name" },
+                  { label: "Clusters", value: (row: (typeof supervisors)[number]) => row.clusters.join(", ") },
+                  {
+                    label: "Climapreneurs",
+                    value: (row: (typeof supervisors)[number]) => row.climapreneurNames.join(", "),
+                  },
+                  ...WORK_KEYS.map((key) => ({
+                    label: WORK_LABELS[key],
+                    value: (row: (typeof supervisors)[number]) => row.withClimapreneurs[key],
+                  })),
+                ],
+                rows: supervisors,
+              },
+            ]}
+          />
           <button
             type="button"
             onClick={() => void load()}

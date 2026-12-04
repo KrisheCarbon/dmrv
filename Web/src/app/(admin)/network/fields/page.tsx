@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listFarmFields } from "./actions";
@@ -59,13 +60,28 @@ export default function NetworkFieldsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-          Fields
-        </h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Field plots onboarded for farmers. Area is stored in acres.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            Fields
+          </h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Field plots onboarded for farmers. Area is stored in acres.
+          </p>
+        </div>
+        <DownloadExcelButton
+          filename="fields.xlsx"
+          sheet="Fields"
+          columns={[
+            { label: "Farmer", key: "farmer" },
+            { label: "Field ID", key: "fieldCode" },
+            { label: "Ownership", key: "ownership" },
+            { label: "Acres", key: "area" },
+            { label: "Crop", key: "crop" },
+            { label: "Season", key: "season" },
+          ]}
+          rows={rows}
+        />
       </div>
 
       {error ? (

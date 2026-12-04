@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import DataTable from "@/components/table/DataTable";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
@@ -112,6 +113,21 @@ export default function SensorDataPage() {
       <PageHeader
         title="Sensor data"
         description="Every stored reading for a sensor, filtered by date and time. Times are India Standard Time. Batch recordings from the kiln app are below."
+        action={
+          <DownloadExcelButton
+            filename="sensor-batches.xlsx"
+            sheet="Sensor batches"
+            columns={[
+              { label: "Batch", key: "batch_name" },
+              { label: "Kontikki", key: "kontikki_code" },
+              { label: "Sensor ID", key: "kiln_id" },
+              { label: "Start (UTC)", key: "start_time" },
+              { label: "Duration", key: "duration" },
+              { label: "Points", key: "data_points" },
+            ]}
+            rows={rows}
+          />
+        }
       />
 
       <LiveSensors />

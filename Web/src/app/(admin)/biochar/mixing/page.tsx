@@ -9,6 +9,7 @@ import {
   type MixingEntryReviewStatus,
   type MixingPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
+import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -32,9 +33,53 @@ import {
 
 type MixingTableRow = MixingEntryTableRow;
 
+function mixingSheets(entries: MixingEntryDetail[]): ExcelSheet<any>[] {
+  const links = entries.flatMap((entry) =>
+    entry.pyrolysis_links.map((link) => ({ entry, link })),
+  );
+  return [
+    {
+      name: "Mixing",
+      columns: [
+        { label: "Time", value: (row) => formatDateTime(row.started_at) },
+        { label: "Farm", value: (row) => row.farm_name ?? null },
+        { label: "Location", value: (row) => row.location_address ?? null },
+        { label: "Material", value: (row) => formatMaterial(row) },
+        { label: "Ratio", value: (row) => formatRatio(row.material_to_biochar_ratio) },
+        { label: "Biochar kg", value: (row) => row.biochar_kg ?? null },
+        { label: "Bag", value: (row) => row.bag_code ?? null },
+        { label: "Buyer", value: (row) => row.buyer_name ?? null },
+        { label: "Buyer contact", value: (row) => row.buyer_contact ?? null },
+        { label: "Operator", value: (row) => row.operator_name },
+        { label: "Comment", value: (row) => row.comment ?? null },
+        { label: "Submission", value: (row) => row.status },
+        { label: "Status", value: (row) => formatReviewStatus(resolveReviewStatus(row)) },
+        { label: "Reviewer", value: (row) => row.entry_status?.reviewer?.full_name ?? null },
+        { label: "Reviewer notes", value: (row) => row.entry_status?.reviewer_notes ?? null },
+        { label: "Reviewed", value: (row) => formatDateTime(row.entry_status?.reviewed_at) },
+        { label: "Kiln runs", value: (row) => row.pyrolysis_links.length },
+      ],
+      rows: entries,
+    },
+    {
+      name: "Kiln runs",
+      columns: [
+        { label: "Time", value: (row) => formatDateTime(row.entry.started_at) },
+        { label: "Farm", value: (row) => row.entry.farm_name ?? null },
+        { label: "Batch", value: (row) => formatLinkedBatchLabel(row.link) },
+        { label: "Kontikki", value: (row) => row.link.kontikki_code ?? null },
+        { label: "Zone", value: (row) => row.link.zone_name ?? null },
+        { label: "Protocol", value: (row) => row.link.protocol ?? null },
+      ],
+      rows: links,
+    },
+  ];
+}
+
 export default function MixingPage() {
   const router = useRouter();
   const [rows, setRows] = useState<MixingTableRow[]>([]);
+  const [entries, setEntries] = useState<MixingEntryDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -54,6 +99,7 @@ export default function MixingPage() {
 
     try {
       const data = await listMixingEntries();
+      setEntries(data);
       setRows(
         data.map((entry) => ({
           id: entry.id,
@@ -71,6 +117,7 @@ export default function MixingPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load mixing entries");
+      setEntries([]);
       setRows([]);
     }
 
@@ -140,13 +187,21 @@ export default function MixingPage() {
         selectedId ? BIOCHAR_DRAWER_OFFSET_CLASS : ""
       }`}
     >
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-          Mixing
-        </h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Select a row to review inline, or open an entry on its own page.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            Mixing
+          </h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Select a row to review inline, or open an entry on its own page.
+          </p>
+        </div>
+        <DownloadExcelButton
+          filename="mixing.xlsx"
+          sheets={mixingSheets(
+            entries.filter((entry) => filteredRows.some((row) => row.id === entry.id)),
+          )}
+        />
       </div>
 
       {error ? (

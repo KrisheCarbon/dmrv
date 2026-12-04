@@ -4,6 +4,7 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { listClusters } from "./actions";
 import type { ClusterDetail, ClusterTableRow } from "@/types";
@@ -69,14 +70,31 @@ export default function ClustersPage() {
             Village groups with assigned supervisors and climapreneurs.
           </p>
         </div>
-        {readOnly ? null : (
-          <Link
-            href="/network/clusters/new"
-            className="rounded-xl bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-          >
-            + Add cluster
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="clusters.xlsx"
+            sheet="Clusters"
+            columns={[
+              { label: "Cluster", key: "name" },
+              { label: "Villages", key: "villages" },
+              ...(readOnly
+                ? []
+                : [
+                    { label: "Supervisors", key: "supervisors" as const },
+                    { label: "Climapreneurs", key: "climapreneurs" as const },
+                  ]),
+            ]}
+            rows={rows}
+          />
+          {readOnly ? null : (
+            <Link
+              href="/network/clusters/new"
+              className="inline-flex min-h-14 items-center rounded-xl bg-brand-dark px-4 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
+            >
+              + Add cluster
+            </Link>
+          )}
+        </div>
       </div>
 
       {error ? (

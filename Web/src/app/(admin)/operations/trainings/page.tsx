@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import FileDrop from "@/components/FileDrop";
 import LocationPicker from "@/components/maps/Locationpicker";
@@ -101,18 +102,37 @@ export default function OperationsTrainingsPage() {
             Sessions held for zones, with the attendance sheet, materials, and photos.
           </p>
         </div>
-        {canManage && !adding ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedId(null);
-              router.push(`${pathname}?new=1`);
-            }}
-            className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white"
-          >
-            Add entry
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <DownloadExcelButton
+            filename="trainings.xlsx"
+            sheet="Trainings"
+            columns={[
+              { label: "Date and time", key: "when" },
+              { label: "Trainer", key: "trainer" },
+              { label: "Zones", key: "zones" },
+              { label: "Location", key: "location" },
+            ]}
+            rows={rows.map((row) => ({
+              id: row.id,
+              when: formatWhen(row.held_at),
+              trainer: row.trainer_name,
+              zones: row.zones.map((zone) => zone.name).join(", ") || "—",
+              location: row.location_label?.trim() || "Map location",
+            }))}
+          />
+          {canManage && !adding ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedId(null);
+                router.push(`${pathname}?new=1`);
+              }}
+              className="min-h-14 rounded-xl bg-brand-dark px-4 text-sm font-medium text-white"
+            >
+              Add entry
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {error ? (

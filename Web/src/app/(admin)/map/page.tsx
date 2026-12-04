@@ -7,6 +7,7 @@ import type { FarmFieldRecord } from "@krishecarbon/shared";
 import { listFarms } from "../network/farms/actions";
 import { listFarmFields } from "../network/fields/actions";
 import type { FarmDetail } from "@/types";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import type { MapFarmPoint } from "./points";
 import FarmerStats from "./FarmerStats";
 
@@ -171,13 +172,29 @@ export default function MapPage() {
         <div className="border-b border-gray-100 px-4 py-4">
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-xl Sbold tracking-tight text-gray-900">Map</h1>
-            <button
-              type="button"
-              onClick={() => setView("stats")}
-              className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs Smedium text-gray-800 hover:bg-gray-50"
-            >
-              Stats
-            </button>
+            <div className="flex items-start gap-2.5">
+              <DownloadExcelButton
+                filename="map-points.xlsx"
+                sheet="Farms"
+                columns={[
+                  { label: "Farmer", key: "farmerName" },
+                  { label: "Plot", key: "fieldCode" },
+                  { label: "Place", key: "place" },
+                  { label: "Crop", key: "cropName" },
+                  { label: "Acres", key: "areaAcres" },
+                  { label: "Latitude", key: "latitude" },
+                  { label: "Longitude", key: "longitude" },
+                ]}
+                rows={visiblePoints}
+              />
+              <button
+                type="button"
+                onClick={() => setView("stats")}
+                className="inline-flex min-h-12 items-center rounded-xl border border-brand-dark bg-white px-4 text-sm font-medium text-brand-dark"
+              >
+                Stats
+              </button>
+            </div>
           </div>
           <p className="mt-1 text-sm text-gray-500">
             India map of where work happens. Farm GPS points are live.

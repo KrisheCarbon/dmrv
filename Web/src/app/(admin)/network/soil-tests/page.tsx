@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import Modal from "@/components/Modal";
 import SignedStorageLink from "@/components/SignedStorageLink";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
@@ -122,13 +123,30 @@ export default function NetworkSoilTestsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-          Soil tests
-        </h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Mark samples received and upload the lab PDF. Climapreneurs see reports on the farmer record.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            Soil tests
+          </h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Mark samples received and upload the lab PDF. Climapreneurs see reports on the farmer record.
+          </p>
+        </div>
+        <DownloadExcelButton
+          filename="soil-tests.xlsx"
+          sheet="Soil tests"
+          columns={[
+            { label: "Sample number", key: "code" },
+            { label: "Farmer", key: "farmer" },
+            { label: "Fields", key: "fields" },
+            { label: "Sample date", key: "date" },
+            { label: "Last crop", key: "last_crop" },
+            { label: "Next crop", key: "next_crop" },
+            { label: "Supervisor", key: "supervisor" },
+            { label: "Status", key: "status" },
+          ]}
+          rows={rows}
+        />
       </div>
 
       {error ? (
