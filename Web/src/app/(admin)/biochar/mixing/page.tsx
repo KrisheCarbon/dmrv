@@ -104,7 +104,11 @@ export default function MixingPage() {
     setError(null);
 
     try {
-      const data = await listMixingEntries();
+      const listed = await listMixingEntries();
+      if (listed.error || !listed.data) {
+        throw new Error(listed.error || "Failed to load mixing entries");
+      }
+      const data = listed.data;
       setEntries(data);
       setRows(
         data.map((entry) => ({

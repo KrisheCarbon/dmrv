@@ -20,6 +20,7 @@ import {
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import { fetchAllPages } from '../database/fetch-all-pages';
+import { fetchAllPagesOmittingMissing } from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   assignedFieldClusterIds,
@@ -67,6 +68,7 @@ export interface MobileNetworkKontikki {
 
 export interface MobileNetworkFeedstock {
   id: string;
+  name?: string | null;
   biomass_type: string;
   lab_status: string;
   zone_id: string;
@@ -1100,12 +1102,9 @@ export class MobileNetworkService {
   ): Promise<MobileNetworkFeedstock[]> {
     if (zoneIds && zoneIds.length === 0) return [];
 
-    const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
-      let query = this.db
-        .from('feedstocks')
-        .select(
-          `
+    const feedstockSelect = `
         id,
+        name,
         biomass_type,
         lab_status,
         zone_id,
@@ -1117,8 +1116,13 @@ export class MobileNetworkService {
           contact_name,
           mobile_number
         )
-      `,
-        )
+      `;
+    const rows = await fetchAllPagesOmittingMissing<Record<string, unknown>>(
+      feedstockSelect,
+      (select, from, to) => {
+      let query = this.db
+        .from('feedstocks')
+        .select(select)
         .is('deleted_at', null)
         .order('biomass_type', { ascending: true })
         .range(from, to);
@@ -1138,6 +1142,7 @@ export class MobileNetworkService {
 
       return {
         id: row.id as string,
+        name: (row.name as string | null) ?? null,
         biomass_type: row.biomass_type as string,
         lab_status: row.lab_status as string,
         zone_id: row.zone_id as string,

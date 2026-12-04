@@ -10,12 +10,14 @@ import {
   canAccessNetwork,
   canViewNetwork,
   conservativeDryBulkDensity,
+  feedstockOptionLabel,
   isDmrvViewer,
   withoutPeopleForDmrvViewer,
   type DatabaseClient,
 } from '@krishecarbon/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { selectOmittingMissing } from '../database/missing-column';
 import { normalizeSiteBoundary } from '../zones/site-boundary';
 
 export type BatchOperationModel = 'hub' | 'mobile' | 'both';
@@ -170,6 +172,7 @@ export class ProductionBatchesService {
   async list(user: AuthenticatedUser): Promise<ProductionBatchSummary[]> {
     this.assertCanView(user);
     const rows = await this.explicitRows();
+    await this.applyFeedstockLabels(rows);
     const zones = await this.zoneNames(rows.map((row) => row.zone_id));
     const counts = await this.counts(rows.map((row) => row.id));
     return rows.map((row) => this.summary(row, zones, counts));
@@ -178,6 +181,7 @@ export class ProductionBatchesService {
   async findById(user: AuthenticatedUser, id: string): Promise<ProductionBatchDetail> {
     this.assertCanView(user);
     const batch = await this.requireExplicit(id);
+    await this.applyFeedstockLabels([batch]);
     const [zones, counts, places, kilns, sites, unassigned] = await Promise.all([
       this.zoneNames([batch.zone_id]),
       this.counts([batch.id]),
@@ -265,15 +269,24 @@ export class ProductionBatchesService {
     const feedstockId = payload.feedstock_id?.trim() ?? '';
     if (!feedstockId) throw new BadRequestException('Choose a feedstock.');
     if (feedstockId === batch.feedstock_id) return this.findById(user, id);
-    const { data: feed, error: feedError } = await this.db
-      .from('feedstocks')
-      .select('id, biomass_type')
-      .eq('id', feedstockId)
-      .is('deleted_at', null)
-      .maybeSingle();
-    if (feedError) throw new BadRequestException(feedError.message);
-    const feedName = (feed?.biomass_type as string | undefined)?.trim();
-    if (!feedName) throw new BadRequestException('Choose a feedstock.');
+    const feed = await selectOmittingMissing<{
+      id: string;
+      name?: string | null;
+      biomass_type?: string | null;
+    }>(
+      'id, name, biomass_type',
+      (select) =>
+        this.db
+          .from('feedstocks')
+          .select(select)
+          .eq('id', feedstockId)
+          .is('deleted_at', null)
+          .maybeSingle(),
+    );
+    const feedName = feed ? feedstockOptionLabel(feed) : '';
+    if (!feedName || feedName === 'Feedstock') {
+      throw new BadRequestException('Choose a feedstock.');
+    }
     const { data: clash, error: clashError } = await this.db
       .from('rainbow_production_batches')
       .select('id')
@@ -630,6 +643,24 @@ export class ProductionBatchesService {
       if (count) count.kilns += 1;
     }
     return counts;
+  }
+
+  /** Show cotton - 1 on the batch even when the stored label is still the material. */
+  private async applyFeedstockLabels(rows: BatchRow[]): Promise<void> {
+    const ids = [...new Set(rows.map((row) => row.feedstock_id).filter((id): id is string => Boolean(id)))];
+    if (ids.length === 0) return;
+    const data = await selectOmittingMissing<
+      { id: string; name?: string | null; biomass_type?: string | null }[]
+    >('id, name, biomass_type', (select) =>
+      this.db.from('feedstocks').select(select).in('id', ids),
+    );
+    const labels = new Map(
+      (data ?? []).map((row) => [String(row.id), feedstockOptionLabel(row)]),
+    );
+    for (const row of rows) {
+      const label = row.feedstock_id ? labels.get(row.feedstock_id) : undefined;
+      if (label) row.feedstock_name = label;
+    }
   }
 
   private summary(

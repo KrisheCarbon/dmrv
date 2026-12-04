@@ -10,6 +10,7 @@ import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
 import { listFeedstocks } from "./actions";
 import {
+  feedstockOptionLabel,
   feedstockSearchIndex,
   formatLabStatus,
   LAB_STATUS_OPTIONS,
@@ -21,6 +22,7 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 
 type FeedstockListRow = {
   id: string;
+  name: string;
   biomass_type: string;
   zone: string;
   zone_id: string;
@@ -56,6 +58,7 @@ export default function FeedstockPage() {
           const zone = resolveFeedstockZone(feedstock);
           return {
             id: feedstock.id,
+            name: feedstockOptionLabel(feedstock),
             biomass_type: feedstock.biomass_type,
             zone: zoneLabel(zone),
             zone_id: zone?.id ?? feedstock.zone_id,
@@ -115,6 +118,7 @@ export default function FeedstockPage() {
             filename="feedstock.xlsx"
             sheet="Feedstock"
             columns={[
+              { label: "Name", key: "name" },
               { label: "Biomass", key: "biomass_type" },
               { label: "Zone", key: "zone" },
               { label: "Lab status", key: "lab_status" },
@@ -146,7 +150,7 @@ export default function FeedstockPage() {
         onAddSearchFilter={addSearchFilter}
         onRemoveSearchFilter={removeSearchFilter}
         onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search biomass, zone, lab notes, preparation instructions…"
+        searchPlaceholder="Search name, biomass, zone, lab notes, preparation instructions…"
         filteredCount={filteredRows.length}
         totalCount={rows.length}
         filters={[
@@ -172,6 +176,7 @@ export default function FeedstockPage() {
           filtersActive ? "No feedstock matches your search or filters" : "No data found"
         }
         columns={[
+          { key: "name", label: "Name" },
           { key: "biomass_type", label: "Biomass type" },
           { key: "zone", label: "Zone" },
           { key: "carbon_content", label: "Carbon content" },

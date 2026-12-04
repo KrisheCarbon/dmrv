@@ -66,10 +66,14 @@ export default function MixingEntryReviewPanel({
       setError(null);
 
       try {
-        const [entry, reviewAllowed] = await Promise.all([
+        const [listed, reviewAllowed] = await Promise.all([
           getMixingEntry(entryId),
           canCurrentUserReviewMixingEntries(),
         ]);
+        if (listed.error || !listed.data) {
+          throw new Error(listed.error || "Failed to load mixing entry");
+        }
+        const entry = listed.data;
 
         if (cancelled) return;
 

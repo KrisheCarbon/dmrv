@@ -37,6 +37,7 @@ interface FeedstockFormProps {
 }
 
 interface FeedstockFormState {
+  name: string;
   biomass_type: string;
   zone_id: string;
   carbon_content_percent: string;
@@ -65,6 +66,7 @@ function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
     : feedstock.zone;
 
   return {
+    name: feedstock.name ?? "",
     biomass_type: feedstock.biomass_type,
     zone_id: zone?.id ?? feedstock.zone_id ?? "",
     carbon_content_percent:
@@ -84,6 +86,7 @@ function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
 
 function emptyFormState(): FeedstockFormState {
   return {
+    name: "",
     biomass_type: "",
     zone_id: "",
     carbon_content_percent: "",
@@ -292,8 +295,10 @@ export default function FeedstockForm({
     }
 
     const registry = zones.find((zone) => zone.id === form.zone_id)?.registry;
+    const name = form.name.trim();
     if (registry === "rainbow") {
       return {
+        name: name || null,
         biomass_type: form.biomass_type.trim(),
         zone_id: form.zone_id,
         biomass_preparation_instruction:
@@ -331,6 +336,7 @@ export default function FeedstockForm({
     }
 
     return {
+      name: name || null,
       biomass_type: form.biomass_type.trim(),
       zone_id: form.zone_id,
       carbon_content_percent: carbonContent,
@@ -482,6 +488,22 @@ export default function FeedstockForm({
         </h3>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className={labelClass}>Name</label>
+            <input
+              className={inputClass}
+              value={form.name}
+              onChange={(e) => updateField("name", e.target.value)}
+              placeholder={
+                form.biomass_type.trim()
+                  ? `${form.biomass_type.trim()} - 1`
+                  : "cotton - 1"
+              }
+            />
+            <p className="text-xs text-neutral-500">
+              This is the name on a batch, such as cotton - 1. Leave it blank and the next number is filled in. Biomass type stays the material, such as cotton or corn cobs.
+            </p>
+          </div>
           <div className="space-y-1.5">
             <label className={labelClass}>Biomass type *</label>
             <input

@@ -13,6 +13,7 @@ import {
   MOISTURE_READING_COUNT,
   PYROLYSIS_KONTIKKI_SECTIONS,
   RAINBOW_KONTIKKI_SECTIONS,
+  feedstockOptionLabel,
   rainbowRequiredMoistureCount,
   RAINBOW_MOISTURE_READING_COUNT,
   RAINBOW_CORN_MOISTURE_READING_COUNT,
@@ -585,8 +586,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       feedstockOptions.map((item) => ({
         value: item.id,
         label: item.zone?.name
-          ? `${item.biomass_type} (${item.zone.name})`
-          : item.biomass_type,
+          ? `${feedstockOptionLabel(item)} (${item.zone.name})`
+          : feedstockOptionLabel(item),
       })),
     [feedstockOptions],
   );
@@ -1360,7 +1361,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     const feedstock = feedstockOptions.find((item) => item.id === feedstockId);
     updateInfoDraft({
       feedstock_id: feedstockId || null,
-      feedstock_name: feedstock?.biomass_type ?? "",
+      feedstock_name: feedstock ? feedstockOptionLabel(feedstock) : "",
     });
   }
 

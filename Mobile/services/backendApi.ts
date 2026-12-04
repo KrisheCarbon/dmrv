@@ -340,6 +340,7 @@ export interface NetworkKontikki {
 
 export interface NetworkFeedstock {
   id: string;
+  name?: string | null;
   biomass_type: string;
   lab_status: string;
   zone_id: string;

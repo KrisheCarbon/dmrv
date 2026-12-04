@@ -6,8 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { DatabaseClient } from '@krishecarbon/shared';
-import { canManageZones, isDmrvViewer } from '@krishecarbon/shared';
+import { canManageZones, isDmrvViewer, nextFeedstockName } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { columnMissingFrom, selectOmittingMissing } from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
 export type FeedstockLabStatus =
@@ -22,6 +23,8 @@ export type MethaneCompensationStrategy =
 
 export interface FeedstockRecord {
   id: string;
+  /** Shown wherever this feedstock is chosen, such as cotton - 1. */
+  name?: string | null;
   biomass_type: string;
   zone_id: string;
   biochar_bulk_density_kg_m3?: number | null;
@@ -55,6 +58,7 @@ export interface FeedstockRecord {
 }
 
 export interface CreateFeedstockPayload {
+  name?: string | null;
   biomass_type: string;
   zone_id: string;
   carbon_content_percent?: number | null;
@@ -74,6 +78,7 @@ export interface UpdateFeedstockPayload extends Partial<CreateFeedstockPayload> 
 
 const FEEDSTOCK_LIST_SELECT = `
   id,
+  name,
   biomass_type,
   zone_id,
   carbon_content_percent,
@@ -121,17 +126,17 @@ export class FeedstocksService {
   async findAll(user: AuthenticatedUser): Promise<FeedstockRecord[]> {
     this.assertCanView(user);
 
-    const { data, error } = await this.db
-      .from('feedstocks')
-      .select(FEEDSTOCK_LIST_SELECT)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false });
+    const data = await selectOmittingMissing<FeedstockRecord[]>(
+      FEEDSTOCK_LIST_SELECT,
+      (select) =>
+        this.db
+          .from('feedstocks')
+          .select(select)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false }),
+    );
 
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
-
-    return (data ?? []) as unknown as FeedstockRecord[];
+    return data ?? [];
   }
 
   async findById(user: AuthenticatedUser, id: string): Promise<FeedstockRecord> {
@@ -162,16 +167,31 @@ export class FeedstocksService {
     this.assertCanManage(user);
     const registry = await this.registryFor(payload.zone_id);
     this.validatePayload(payload, false, registry);
+    const name = await this.resolveName(payload.biomass_type, payload.name);
 
-    const { data, error } = await this.db
+    let { data, error } = await this.db
       .from('feedstocks')
       .insert({
         ...this.withoutDensity(payload),
+        name,
         created_by: user.id,
         updated_at: new Date().toISOString(),
       })
       .select('id')
       .single();
+
+    if (error && columnMissingFrom(error.message) === 'name') {
+      const { name: _name, ...withoutName } = this.withoutDensity(payload);
+      ({ data, error } = await this.db
+        .from('feedstocks')
+        .insert({
+          ...withoutName,
+          created_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .select('id')
+        .single());
+    }
 
     if (error) {
       throw new BadRequestException(error.message);
@@ -191,16 +211,33 @@ export class FeedstocksService {
     if (Object.keys(payload).length > 0) {
       const registry = await this.registryFor(existing.zone_id);
       const next = this.withoutDensity(payload);
+      if (payload.name !== undefined || payload.biomass_type !== undefined) {
+        next.name = await this.resolveName(
+          payload.biomass_type ?? existing.biomass_type,
+          payload.name === undefined ? existing.name : payload.name,
+          id,
+        );
+      }
       this.validatePayload(next, true, registry);
       if (registry !== 'rainbow') this.assertLabReportPresent(existing, next);
-      const { error } = await this.db
+      const saved = {
+        ...next,
+        updated_at: new Date().toISOString(),
+      };
+      let { error } = await this.db
         .from('feedstocks')
-        .update({
-          ...next,
-          updated_at: new Date().toISOString(),
-        })
+        .update(saved)
         .eq('id', id)
         .is('deleted_at', null);
+
+      if (error && columnMissingFrom(error.message) === 'name') {
+        const { name: _name, ...withoutName } = saved;
+        ({ error } = await this.db
+          .from('feedstocks')
+          .update(withoutName)
+          .eq('id', id)
+          .is('deleted_at', null));
+      }
 
       if (error) {
         throw new BadRequestException(error.message);
@@ -240,6 +277,42 @@ export class FeedstocksService {
     return next;
   }
 
+  private async resolveName(
+    type: string,
+    requested?: string | null,
+    exceptId?: string,
+  ): Promise<string> {
+    const material = type.trim();
+    const wanted = requested?.trim() ?? '';
+    const { data, error } = await this.db
+      .from('feedstocks')
+      .select('id, name, biomass_type')
+      .is('deleted_at', null);
+    if (error) {
+      if (columnMissingFrom(error.message) === 'name') return wanted || material;
+      throw new BadRequestException(error.message);
+    }
+    const rows = (data ?? []).filter((row) => String(row.id) !== exceptId);
+    const name =
+      wanted ||
+      nextFeedstockName(
+        material,
+        rows.map((row) => String(row.name ?? '')),
+      );
+    const taken = rows.some(
+      (row) => String(row.name ?? '').trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (taken) {
+      throw new BadRequestException(
+        `That name is already used. The next free name is ${nextFeedstockName(
+          material,
+          rows.map((row) => String(row.name ?? '')),
+        )}.`,
+      );
+    }
+    return name;
+  }
+
   private async registryFor(zoneId?: string | null): Promise<string | null> {
     if (!zoneId) return null;
     const { data, error } = await this.db
@@ -261,6 +334,10 @@ export class FeedstocksService {
       if (!payload.biomass_type?.trim()) {
         throw new BadRequestException('Biomass type is required.');
       }
+    }
+
+    if (payload.name != null && payload.name.trim() && payload.name.trim().length > 80) {
+      throw new BadRequestException('Feedstock name must be 80 characters or fewer.');
     }
 
     if (!partial || payload.zone_id !== undefined) {

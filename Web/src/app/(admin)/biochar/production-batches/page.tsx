@@ -27,6 +27,7 @@ import {
   selectValueToAffiliation,
 } from "../../network/zones/zoneLib";
 import { listKontikkis } from "../../network/kontikkis/actions";
+import { feedstockOptionLabel } from "../feedstock/feedstockLib";
 import { listFeedstocks } from "../feedstock/actions";
 import { listZones } from "../../network/zones/actions";
 import {
@@ -585,7 +586,7 @@ function CreateBatch({
                 <option value="">Select feedstock</option>
                 {feedstocks.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.biomass_type}
+                    {feedstockOptionLabel(item)}
                   </option>
                 ))}
               </select>
@@ -852,7 +853,7 @@ function BatchDetail({
                 <option value="">Select feedstock</option>
                 {feedstocks.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.biomass_type}
+                    {feedstockOptionLabel(item)}
                   </option>
                 ))}
               </select>

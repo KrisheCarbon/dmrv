@@ -26,7 +26,10 @@ import {
   type GeoPoint,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
-import { fetchAllPages } from '../database/fetch-all-pages';
+import {
+  fetchAllPagesOmittingMissing,
+  selectOmittingMissing,
+} from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import { clusterPeerIds } from '../farms/farm-visibility';
@@ -122,18 +125,20 @@ export class BiomassCollectionsService {
   }
 
   async getCollection(user: AuthenticatedUser, id: string): Promise<BiomassCollectionRecord> {
-    let query = this.db.from('biomass_collections').select(COLLECTION_SELECT).eq('id', id);
-
+    let clauses: string[] | null = null;
     if (!this.seesEveryCollection(user)) {
-      const clauses = biomassVisibilityClauses(
-        ...(await this.fieldVisibility(user)),
-      );
+      clauses = biomassVisibilityClauses(...(await this.fieldVisibility(user)));
       if (clauses.length === 0) throw new NotFoundException('Biomass collection not found.');
-      query = query.or(clauses.join(','));
     }
 
-    const { data, error } = await query.maybeSingle();
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      COLLECTION_SELECT,
+      (select) => {
+        let query = this.db.from('biomass_collections').select(select).eq('id', id);
+        if (clauses) query = query.or(clauses.join(','));
+        return query.maybeSingle();
+      },
+    );
     if (!data) throw new NotFoundException('Biomass collection not found.');
     const mapped = this.mapRow(data);
     await this.attachSources([mapped]);
@@ -719,11 +724,11 @@ export class BiomassCollectionsService {
   private loadCollectionPages(
     restrict: (query: ReturnType<DatabaseClient['from']>) => ReturnType<DatabaseClient['from']>,
   ): Promise<Record<string, unknown>[]> {
-    return fetchAllPages<Record<string, unknown>>((from, to) =>
+    return fetchAllPagesOmittingMissing(COLLECTION_SELECT, (select, from, to) =>
       restrict(
         this.db
           .from('biomass_collections')
-          .select(COLLECTION_SELECT)
+          .select(select)
           .order('loaded_at', { ascending: false })
           .range(from, to),
       ),

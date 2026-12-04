@@ -138,8 +138,13 @@ export default function BiomassCollectionPanel({
   useEffect(() => {
     let cancelled = false;
     getBiomassCollection(collectionId)
-      .then((record) => {
-        if (!cancelled) setData(record);
+      .then((result) => {
+        if (cancelled) return;
+        if (result.error || !result.data) {
+          setError(result.error || "Failed to load biomass collection");
+          return;
+        }
+        setData(result.data);
       })
       .catch((err) => {
         if (!cancelled) {

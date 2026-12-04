@@ -874,6 +874,7 @@ export {
   formatBiomassTonnes,
   biomassAcresLimitMessage,
 } from "./biomassCollection";
+export { feedstockOptionLabel, nextFeedstockName } from "./feedstock";
 export { toPostgresJson } from "./postgresJson";
 export { entryPersonName, clientCreatedAt } from "./entryPerson";
 export type { EntryPerson } from "./entryPerson";

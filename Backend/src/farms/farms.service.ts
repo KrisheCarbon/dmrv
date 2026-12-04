@@ -21,6 +21,7 @@ import {
 } from '@krishecarbon/shared';
 import { namesById } from '../common/entry-person';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { columnMissingFrom } from '../database/missing-column';
 import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
@@ -468,14 +469,16 @@ export class FarmsService {
     const needsUpload = rows.some((row) => row.uploaded_at === undefined);
     const uploads = new Map<string, { uploaded_at?: string | null; created_by?: string | null }>();
     if (needsUpload) {
-      const { data, error } = await this.db
+      const ids = rows.map((row) => row.id);
+      let result = await this.db
         .from('farms')
         .select('id, uploaded_at, created_by')
-        .in(
-          'id',
-          rows.map((row) => row.id),
-        );
-      if (error) throw new BadRequestException(error.message);
+        .in('id', ids);
+      if (result.error && columnMissingFrom(result.error.message) === 'uploaded_at') {
+        result = await this.db.from('farms').select('id, created_by').in('id', ids);
+      }
+      if (result.error) throw new BadRequestException(result.error.message);
+      const { data } = result;
       for (const row of data ?? []) {
         uploads.set(String(row.id), {
           uploaded_at: (row.uploaded_at as string | null) ?? null,

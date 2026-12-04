@@ -1,3 +1,4 @@
+import { feedstockOptionLabel } from "@krishecarbon/shared";
 import type {
   FeedstockDetail,
   FeedstockLabStatus,
@@ -6,7 +7,10 @@ import type {
 } from "@/types";
 import { buildSearchIndex } from "@/lib/searchIndex";
 
+export { feedstockOptionLabel };
+
 export type FeedstockSavePayload = {
+  name?: string | null;
   biomass_type: string;
   zone_id: string;
   carbon_content_percent?: number | null;
@@ -92,6 +96,8 @@ export function feedstockSearchIndex(feedstock: FeedstockDetail): string {
   const zone = resolveFeedstockZone(feedstock);
   return buildSearchIndex(
     feedstock.id,
+    feedstock.name,
+    feedstockOptionLabel(feedstock),
     feedstock.biomass_type,
     zoneLabel(zone),
     zone?.name,

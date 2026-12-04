@@ -1,5 +1,6 @@
 "use client";
 
+import { feedstockOptionLabel } from "@krishecarbon/shared";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
@@ -20,6 +21,7 @@ const buttonClass =
 export interface RainbowCreditInputs {
   feedstocks: {
     id: string;
+    name?: string | null;
     biomass_type: string;
     zone?: { name?: string } | { name?: string }[] | null;
   }[];
@@ -54,7 +56,7 @@ function zoneName(
 
 function feedstockLabel(inputs: RainbowCreditInputs, id: unknown): string {
   const row = inputs.feedstocks.find((item) => item.id === id);
-  return row ? `${row.biomass_type}${zoneName(row)}` : String(id ?? "—");
+  return row ? `${feedstockOptionLabel(row)}${zoneName(row)}` : String(id ?? "—");
 }
 
 function textOf(row: Record<string, unknown>, key: string): string {
@@ -511,7 +513,7 @@ function FeedstockSelect({ inputs }: { inputs: RainbowCreditInputs }) {
         <option value="">Select a feedstock</option>
         {inputs.feedstocks.map((row) => (
           <option key={row.id} value={row.id}>
-            {row.biomass_type}
+            {feedstockOptionLabel(row)}
             {zoneName(row)}
           </option>
         ))}

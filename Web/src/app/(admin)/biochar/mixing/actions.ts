@@ -1,6 +1,6 @@
 "use server";
 
-import { backendFetch } from "@/lib/backendApi";
+import { backendFetch, backendQuery } from "@/lib/backendApi";
 import { fetchPortalProfile } from "@/lib/portalRole";
 import { canReviewMixingEntries } from "@krishecarbon/shared";
 import type { SubmitMixingEntryStatusPayload } from "@krishecarbon/shared";
@@ -12,11 +12,11 @@ export async function canCurrentUserReviewMixingEntries() {
 }
 
 export async function listMixingEntries() {
-  return backendFetch<MixingEntryListItem[]>("/mixing-entries");
+  return backendQuery<MixingEntryListItem[]>("/mixing-entries");
 }
 
 export async function getMixingEntry(id: string) {
-  return backendFetch<MixingEntryDetail>(`/mixing-entries/${id}`);
+  return backendQuery<MixingEntryDetail>(`/mixing-entries/${id}`);
 }
 
 export async function submitMixingEntryStatus(

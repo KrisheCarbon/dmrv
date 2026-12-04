@@ -48,10 +48,14 @@ export default function BiomassCollectionPage() {
     setError(null);
 
     try {
-      const [data, sites] = await Promise.all([
+      const [listed, sites] = await Promise.all([
         listBiomassCollections(),
         listBiomassDropSites().catch(() => [] as BiomassDropSiteOption[]),
       ]);
+      if (listed.error || !listed.data) {
+        throw new Error(listed.error || "Failed to load biomass collections");
+      }
+      const data = listed.data;
       setDropSites(sites);
       setRows(
         data.map((record) => {

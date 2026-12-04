@@ -1,6 +1,6 @@
 "use server";
 
-import { backendFetch } from "@/lib/backendApi";
+import { backendFetch, backendQuery } from "@/lib/backendApi";
 import type { BiomassCollectionRecord } from "@krishecarbon/shared";
 
 export type BiomassDropSiteOption = {
@@ -10,7 +10,7 @@ export type BiomassDropSiteOption = {
 };
 
 export async function listBiomassCollections() {
-  return backendFetch<BiomassCollectionRecord[]>("/biomass-collections");
+  return backendQuery<BiomassCollectionRecord[]>("/biomass-collections");
 }
 
 /** Every production site this person is allowed to use, including sites with no trips yet. */
@@ -19,5 +19,5 @@ export async function listBiomassDropSites() {
 }
 
 export async function getBiomassCollection(id: string) {
-  return backendFetch<BiomassCollectionRecord>(`/biomass-collections/${id}`);
+  return backendQuery<BiomassCollectionRecord>(`/biomass-collections/${id}`);
 }

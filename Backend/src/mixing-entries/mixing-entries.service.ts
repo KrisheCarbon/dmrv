@@ -28,6 +28,7 @@ import {
   type SubmitMixingEntryStatusPayload,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { selectOmittingMissing } from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import {
@@ -1068,16 +1069,20 @@ export class MixingEntriesService {
     portal: boolean,
     options: { operatorIds?: string[]; ids?: string[] },
   ): Promise<Array<MixingEntryRecord | MixingEntryPortalRecord>> {
-    let query = this.db
-      .from(tables.entries)
-      .select(entrySelect(tables, portal))
-      .order('started_at', { ascending: false });
-    if (options.operatorIds && options.operatorIds.length > 0) {
-      query = query.in('operator_id', options.operatorIds);
-    }
-    if (options.ids) query = query.in('id', options.ids);
-    const { data, error } = await query;
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>[]>(
+      entrySelect(tables, portal),
+      (select) => {
+        let query = this.db
+          .from(tables.entries)
+          .select(select)
+          .order('started_at', { ascending: false });
+        if (options.operatorIds && options.operatorIds.length > 0) {
+          query = query.in('operator_id', options.operatorIds);
+        }
+        if (options.ids) query = query.in('id', options.ids);
+        return query;
+      },
+    );
     const rows = (data ?? []) as unknown as Record<string, unknown>[];
     return rows.map((row) => {
       const shaped = this.shapeEntry(row, tables);

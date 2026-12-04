@@ -7,6 +7,7 @@ import SignedStorageLink from "@/components/SignedStorageLink";
 import { FEEDSTOCK_DOCS_BUCKET } from "@/lib/uploadFeedstockAssets";
 import { deleteFeedstock, getFeedstock } from "../actions";
 import {
+  feedstockOptionLabel,
   formatDate,
   formatLabStatus,
   formatMethaneStrategy,
@@ -141,7 +142,7 @@ export default function FeedstockDetailsPage() {
           ← Back to feedstock
         </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
-          {data.biomass_type}
+          {feedstockOptionLabel(data)}
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
           {zoneLabel(zone)}
@@ -178,6 +179,7 @@ export default function FeedstockDetailsPage() {
         </div>
 
         <dl className="px-6 py-2">
+          <DetailRow label="Name">{feedstockOptionLabel(data)}</DetailRow>
           <DetailRow label="Biomass type">{data.biomass_type}</DetailRow>
           <DetailRow label="Zone">
             {zone?.id ? (

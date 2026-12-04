@@ -33,6 +33,7 @@ import {
   type SubmitApplicationEntryStatusPayload,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { selectOmittingMissing } from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 import {
@@ -208,26 +209,31 @@ export class ApplicationEntriesService {
     user: AuthenticatedUser,
   ): Promise<ApplicationEntryRecord[] | ApplicationEntryPortalRecord[]> {
     if (this.seesEveryEntry(user)) {
-      const { data, error } = await this.db
-        .from('application_entries')
-        .select(ENTRY_PORTAL_SELECT)
-        .order('applied_at', { ascending: false });
-
-      if (error) throw new BadRequestException(error.message);
+      const data = await selectOmittingMissing<Record<string, unknown>[]>(
+        ENTRY_PORTAL_SELECT,
+        (select) =>
+          this.db
+            .from('application_entries')
+            .select(select)
+            .order('applied_at', { ascending: false }),
+      );
       return this.withApplicationAreas((data ?? []).map((row) => this.mapPortalEntryRow(row)));
     }
 
     this.assertMobileAccess(user);
     const peers = await clusterPeerIds(this.db, user);
 
-    let query = this.db
-      .from('application_entries')
-      .select(ENTRY_PORTAL_SELECT)
-      .order('applied_at', { ascending: false });
-    if (peers) query = query.in('operator_id', peers);
-    const { data, error } = await query;
-
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>[]>(
+      ENTRY_PORTAL_SELECT,
+      (select) => {
+        let query = this.db
+          .from('application_entries')
+          .select(select)
+          .order('applied_at', { ascending: false });
+        if (peers) query = query.in('operator_id', peers);
+        return query;
+      },
+    );
     return this.withApplicationAreas((data ?? []).map((row) => this.mapPortalEntryRow(row)));
   }
 
@@ -236,13 +242,15 @@ export class ApplicationEntriesService {
     id: string,
   ): Promise<ApplicationEntryRecord | ApplicationEntryPortalRecord> {
     if (this.seesEveryEntry(user)) {
-      const { data, error } = await this.db
-        .from('application_entries')
-        .select(ENTRY_PORTAL_SELECT)
-        .eq('id', id)
-        .maybeSingle();
-
-      if (error) throw new BadRequestException(error.message);
+      const data = await selectOmittingMissing<Record<string, unknown>>(
+        ENTRY_PORTAL_SELECT,
+        (select) =>
+          this.db
+            .from('application_entries')
+            .select(select)
+            .eq('id', id)
+            .maybeSingle(),
+      );
       if (!data) throw new NotFoundException('Application entry not found.');
       const [record] = await this.withApplicationAreas([this.mapPortalEntryRow(data)]);
       if (!record) throw new NotFoundException('Application entry not found.');
@@ -252,14 +260,14 @@ export class ApplicationEntriesService {
     this.assertMobileAccess(user);
     const peers = await clusterPeerIds(this.db, user);
 
-    let query = this.db
-      .from('application_entries')
-      .select(ENTRY_PORTAL_SELECT)
-      .eq('id', id);
-    if (peers) query = query.in('operator_id', peers);
-    const { data, error } = await query.maybeSingle();
-
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      ENTRY_PORTAL_SELECT,
+      (select) => {
+        let query = this.db.from('application_entries').select(select).eq('id', id);
+        if (peers) query = query.in('operator_id', peers);
+        return query.maybeSingle();
+      },
+    );
     if (!data) throw new NotFoundException('Application entry not found.');
     const [record] = await this.withApplicationAreas([this.mapPortalEntryRow(data)]);
     if (!record) throw new NotFoundException('Application entry not found.');

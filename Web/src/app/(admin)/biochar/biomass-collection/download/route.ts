@@ -9,8 +9,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const records = await listBiomassCollections();
-    const body = await buildBiomassCollectionWorkbook(records);
+    const listed = await listBiomassCollections();
+    if (listed.error || !listed.data) {
+      throw new Error(listed.error || "Could not load biomass collections.");
+    }
+    const body = await buildBiomassCollectionWorkbook(listed.data);
     const filename = biomassCollectionExportFilename();
     return new Response(new Uint8Array(body), {
       headers: {

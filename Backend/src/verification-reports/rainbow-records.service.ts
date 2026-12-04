@@ -23,6 +23,7 @@ import {
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { DATABASE_CLIENT } from '../database/database.module';
 import { fetchAllPages } from '../database/fetch-all-pages';
+import { selectOmittingMissing } from '../database/missing-column';
 import { PyrolysisBatchesService } from '../pyrolysis-batches/pyrolysis-batches.service';
 import { buildRainbowPackage, type RainbowPackage } from './rainbow-package';
 
@@ -629,12 +630,15 @@ export class RainbowRecordsService {
   }
 
   private async loadFeedstocks() {
-    const { data, error } = await this.db
-      .from('feedstocks')
-      .select('id, biomass_type, zone:zones(name)')
-      .is('deleted_at', null)
-      .order('biomass_type');
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<
+      { id: string; name?: string | null; biomass_type: string; zone?: unknown }[]
+    >('id, name, biomass_type, zone:zones(name)', (select) =>
+      this.db
+        .from('feedstocks')
+        .select(select)
+        .is('deleted_at', null)
+        .order('biomass_type'),
+    );
     return data ?? [];
   }
 

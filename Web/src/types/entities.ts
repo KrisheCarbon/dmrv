@@ -508,6 +508,7 @@ export interface FeedstockZoneRef extends DbRow {
 
 export interface FeedstockDetail extends DbRow {
   id: string;
+  name?: string | null;
   biomass_type: string;
   zone_id: string;
   carbon_content_percent?: number | null;
@@ -531,6 +532,7 @@ export interface FeedstockDetail extends DbRow {
 
 export interface FeedstockTableRow extends DbRow {
   id: string;
+  name: string;
   biomass_type: string;
   zone: string;
   zone_id: string;
