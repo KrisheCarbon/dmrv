@@ -1,4 +1,5 @@
 import type { ExcelSheet } from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import {
   soilTestStatusLabel,
   type FarmFieldRecord,
@@ -146,6 +147,11 @@ export function buildFarmerWorkbook(input: {
         return reported || row.has_report ? "Yes" : "No";
       },
     },
+    ...excelEntryColumns<FarmerExportRow>({
+      by: (row) => row.entered_by_name,
+      started: (row) => row.created_at,
+      received: (row) => row.uploaded_at ?? row.created_at,
+    }),
   ];
 
   const cropRows = farmers.flatMap((farmer) =>
@@ -176,6 +182,11 @@ export function buildFarmerWorkbook(input: {
         { label: "Sowing", value: (row) => day(row.sowing_date) },
         { label: "Harvest", value: (row) => day(row.harvest_date) },
         { label: "Notes", value: (row) => text(row.notes) },
+        ...excelEntryColumns<FarmFieldRecord>({
+          by: (row) => row.entered_by_name,
+          started: (row) => row.created_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
       ],
       rows: fields,
     },
@@ -189,6 +200,11 @@ export function buildFarmerWorkbook(input: {
         { label: "Sowing", value: (row) => day(row.crop.sowing_date) },
         { label: "Harvest", value: (row) => day(row.crop.estimated_harvest_date) },
         { label: "Biomass rate (t/acre)", value: (row) => acres(row.crop.biomass_rate) },
+        ...excelEntryColumns<{ farmer: FarmerExportRow; crop: FarmDetail["crops"][number] }>({
+          by: (row) => row.farmer.entered_by_name,
+          started: (row) => row.farmer.created_at,
+          received: (row) => row.farmer.uploaded_at ?? row.farmer.created_at,
+        }),
       ],
       rows: cropRows,
     },
@@ -243,6 +259,11 @@ export function buildFarmerWorkbook(input: {
           label: "Report source",
           value: (row) => text(latestReport(row.reports)?.source),
         },
+        ...excelEntryColumns<SoilTestRecord>({
+          by: (row) => row.entered_by_name,
+          started: (row) => row.created_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
         {
           label: "Results",
           value: (row) => text(latestReport(row.reports)?.results_summary),
@@ -275,6 +296,11 @@ export function buildFarmerWorkbook(input: {
         { label: "Valid to", value: (row) => day(row.valid_to) },
         { label: "Reference", value: (row) => text(row.agreement_reference) },
         { label: "Notes", value: (row) => text(row.evidence_notes) },
+        ...excelEntryColumns<FarmerConsentRecord>({
+          by: (row) => row.entered_by_name,
+          started: (row) => row.created_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
       ],
       rows: consents,
     },

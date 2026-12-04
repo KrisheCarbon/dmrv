@@ -9,6 +9,7 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessWebPortal,
+  entryPersonName,
   isDmrvViewer,
   canReviewPyrolysisBatches,
   isRainbowMoistureComplete,
@@ -67,6 +68,12 @@ export interface PyrolysisBatchListItem {
   moisture_readings?: (number | null)[];
   created_at?: string;
   updated_at?: string;
+  /** Phone clock when the operator saved the first section. */
+  entered_at?: string | null;
+  /** Server clock when the submitted run arrived. */
+  uploaded_at?: string | null;
+  /** First and last name of the operator who entered the run. */
+  entered_by_name?: string | null;
   /** True when sensor data shows this run fell below 350°C. */
   temperature_flagged?: boolean;
   temperature_lowest_c?: number | null;
@@ -211,13 +218,17 @@ const BATCH_LIST_SELECT = `
   moisture_reading_5,
   created_at,
   updated_at,
+  uploaded_at,
+  info_saved_at,
   csi_pyrolysis_sessions!inner (
     id,
     status,
     operator_id,
     users:operator_id (
       id,
-      full_name
+      full_name,
+      first_name,
+      last_name
     )
   ),
   kontikkis (
@@ -538,6 +549,7 @@ export class PyrolysisBatchesService {
         zone_name,
         created_at,
         updated_at,
+        uploaded_at,
         info_saved_at,
         moisture_saved_at,
         production_saved_at,
@@ -553,7 +565,9 @@ export class PyrolysisBatchesService {
           operator_id,
           users:operator_id (
             id,
-            full_name
+            full_name,
+            first_name,
+            last_name
           )
         ),
         kontikkis (
@@ -585,7 +599,10 @@ export class PyrolysisBatchesService {
         session_id: row.session_id as string,
         session_status: session?.status as PyrolysisSessionStatus,
         operator_id: session?.operator_id as string,
-        operator_name: (operator?.full_name as string) ?? '—',
+        operator_name: this.personName(operator),
+        entered_by_name: entryPersonName(operator as { first_name?: string | null; last_name?: string | null; full_name?: string | null }),
+        entered_at: (row.info_saved_at as string) ?? (row.created_at as string) ?? null,
+        uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
         zone_id: (kontikki?.zone_id as string) ?? null,
         zone_name:
           (zone?.name as string) ?? (row.zone_name as string) ?? '—',
@@ -716,6 +733,18 @@ export class PyrolysisBatchesService {
     }
   }
 
+  private personName(user: unknown): string {
+    return (
+      entryPersonName(
+        user as {
+          first_name?: string | null;
+          last_name?: string | null;
+          full_name?: string | null;
+        },
+      ) ?? '—'
+    );
+  }
+
   private mapListItem(row: Record<string, unknown>): PyrolysisBatchListItem {
     const session = this.unwrap(row.csi_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
@@ -734,7 +763,10 @@ export class PyrolysisBatchesService {
       session_id: row.session_id as string,
       session_status: session?.status as PyrolysisSessionStatus,
       operator_id: session?.operator_id as string,
-      operator_name: (operator?.full_name as string) ?? '—',
+      operator_name: this.personName(operator),
+      entered_by_name: entryPersonName(operator as { first_name?: string | null; last_name?: string | null; full_name?: string | null }),
+      entered_at: (row.info_saved_at as string) ?? (row.created_at as string) ?? null,
+      uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
       zone_id: (kontikki?.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? '—',
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,

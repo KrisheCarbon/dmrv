@@ -93,6 +93,8 @@ export interface ApplicationEntryRecord {
   bag_links?: ApplicationBagLinkRecord[];
   created_at?: string;
   updated_at?: string;
+  /** Server clock when this application record first arrived. */
+  uploaded_at?: string | null;
 }
 
 export interface AvailableApplicationPyrolysisBatch {

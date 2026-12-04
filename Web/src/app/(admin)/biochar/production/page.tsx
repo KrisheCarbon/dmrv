@@ -9,6 +9,7 @@ import {
   type PyrolysisBatchStatusValue,
 } from "@krishecarbon/shared";
 import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
@@ -76,6 +77,11 @@ function productionSheets(batches: PyrolysisBatchListItem[]): ExcelSheet<any>[] 
         { label: "Lowest temperature (°C)", value: (row) => row.temperature_lowest_c ?? null },
         { label: "Temperature note", value: (row) => row.temperature_block_message ?? null },
         { label: "Recorded", value: (row) => productionDay(row.created_at) },
+        ...excelEntryColumns<PyrolysisBatchListItem>({
+          by: (row) => row.entered_by_name ?? row.operator_name,
+          started: (row) => row.entered_at ?? row.created_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
       ],
       rows: batches,
     },

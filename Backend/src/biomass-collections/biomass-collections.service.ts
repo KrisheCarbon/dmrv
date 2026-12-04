@@ -8,6 +8,7 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
+  entryPersonName,
   isDmrvViewer,
   biomassAcresLimitMessage,
   checkLoadedPhotoNearFarm,
@@ -54,8 +55,11 @@ const COLLECTION_SELECT = `
   users:operator_id (
     id,
     full_name,
+    first_name,
+    last_name,
     email
-  )
+  ),
+  uploaded_at
 `;
 
 @Injectable()
@@ -564,6 +568,8 @@ export class BiomassCollectionsService {
 
   private mapRow(row: Record<string, unknown>): BiomassCollectionRecord {
     const operator = this.unwrap(row.users) as {
+      first_name?: string | null;
+      last_name?: string | null;
       full_name?: string | null;
       email?: string | null;
     } | null;
@@ -571,7 +577,7 @@ export class BiomassCollectionsService {
     return {
       id: String(row.id),
       operator_id: String(row.operator_id),
-      operator_name: operator?.full_name?.trim() || null,
+      operator_name: entryPersonName(operator),
       operator_email: operator?.email?.trim() || null,
       farm_id: (row.farm_id as string) ?? null,
       farm_name: (row.farm_name as string) ?? null,
@@ -594,6 +600,7 @@ export class BiomassCollectionsService {
       status: 'submitted',
       created_at: row.created_at as string | undefined,
       updated_at: row.updated_at as string | undefined,
+      uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
     };
   }
 

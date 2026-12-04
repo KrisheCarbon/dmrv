@@ -890,7 +890,10 @@ async function syncCreateFarmer(
   onProgress?.(30);
 
   const farmerPhotoUrl = await resolveFarmerPhotoUrl(farmer);
-  const payload = farmerToApiPayload({ ...farmer, farmerPhotoUrl });
+  const payload = {
+    ...farmerToApiPayload({ ...farmer, farmerPhotoUrl }),
+    created_at: new Date(farmer.createdAt).toISOString(),
+  };
 
   const data = await backendFetch<FarmerRow>("/farms", {
     method: "POST",

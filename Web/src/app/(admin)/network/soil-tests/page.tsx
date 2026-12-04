@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import Modal from "@/components/Modal";
 import SignedStorageLink from "@/components/SignedStorageLink";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
@@ -144,6 +145,11 @@ export default function NetworkSoilTestsPage() {
             { label: "Next crop", key: "next_crop" },
             { label: "Supervisor", key: "supervisor" },
             { label: "Status", key: "status" },
+            ...excelEntryColumns<SoilTableRow>({
+              by: (row) => row.raw.entered_by_name,
+              started: (row) => row.raw.created_at,
+              received: (row) => row.raw.uploaded_at ?? row.raw.created_at,
+            }),
           ]}
           rows={rows}
         />

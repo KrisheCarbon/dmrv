@@ -10,6 +10,7 @@ import {
   type ApplicationPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
 import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -65,6 +66,11 @@ function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[]
         { label: "Reviewed", value: (row) => formatDateTime(row.entry_status?.reviewed_at) },
         { label: "Kiln runs", value: (row) => row.pyrolysis_links.length },
         { label: "Bags", value: (row) => row.bag_links?.length ?? 0 },
+        ...excelEntryColumns<ApplicationEntryDetail>({
+          by: (row) => row.operator_name,
+          started: (row) => row.applied_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
       ],
       rows: entries,
     },

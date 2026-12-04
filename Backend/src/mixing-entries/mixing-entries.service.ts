@@ -8,6 +8,7 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
+  entryPersonName,
   canAccessNetwork,
   isDmrvViewer,
   canReviewMixingEntries,
@@ -81,7 +82,7 @@ const MIX_TABLES = [CSI_MIX, RAINBOW_MIX];
 
 function entrySelect(tables: MixTables, portal: boolean): string {
   const operator = portal
-    ? `users:operator_id (id, full_name),`
+    ? `users:operator_id (id, full_name, first_name, last_name),`
     : '';
   return `
     id,
@@ -106,6 +107,7 @@ function entrySelect(tables: MixTables, portal: boolean): string {
     status,
     created_at,
     updated_at,
+    uploaded_at,
     ${operator}
     ${tables.links} (
       pyrolysis_batch_id,
@@ -1168,6 +1170,7 @@ export class MixingEntriesService {
       ),
       created_at: row.created_at as string | undefined,
       updated_at: row.updated_at as string | undefined,
+      uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
     };
   }
 
@@ -1241,12 +1244,16 @@ export class MixingEntriesService {
     row: Record<string, unknown>,
     protocol: MixRegistry = 'csi',
   ): MixingEntryPortalRecord {
-    const operator = this.unwrap(row.users) as { full_name?: string | null } | null;
+    const operator = this.unwrap(row.users) as {
+      first_name?: string | null;
+      last_name?: string | null;
+      full_name?: string | null;
+    } | null;
     const base = this.mapEntryRow(row, protocol);
 
     return {
       ...base,
-      operator_name: operator?.full_name?.trim() || 'Unknown',
+      operator_name: entryPersonName(operator) || 'Unknown',
       review_status: base.entry_status?.status ?? 'pending_review',
       reviewed_at: base.entry_status?.reviewed_at ?? null,
     };

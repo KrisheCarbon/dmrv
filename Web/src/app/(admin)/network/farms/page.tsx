@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listFarms } from "./actions";
@@ -29,6 +30,9 @@ export default function FarmsPage() {
           address: f.address ?? "—",
           landSize: Number(f.total_land_size) || 0,
           biomass: Number(f.estimated_biomass) || 0,
+          enteredBy: f.entered_by_name ?? null,
+          started: f.created_at ?? null,
+          received: f.uploaded_at ?? f.created_at ?? null,
         })),
       );
     } catch (err) {
@@ -64,6 +68,11 @@ export default function FarmsPage() {
               { label: "Address", key: "address" },
               { label: "Land (acres)", key: "landSize" },
               { label: "Potential biomass (tons)", key: "biomass" },
+              ...excelEntryColumns<FarmerTableRow>({
+                by: (row) => row.enteredBy,
+                started: (row) => row.started,
+                received: (row) => row.received,
+              }),
             ]}
             rows={rows}
           />

@@ -65,6 +65,8 @@ export interface MixingEntryRecord {
   pyrolysis_links: MixingPyrolysisLinkRecord[];
   created_at?: string;
   updated_at?: string;
+  /** Server clock when this mixing record first arrived. */
+  uploaded_at?: string | null;
 }
 
 export interface AvailableMixingPyrolysisBatch {

@@ -10,6 +10,7 @@ import {
   type MixingPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
 import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -58,6 +59,11 @@ function mixingSheets(entries: MixingEntryDetail[]): ExcelSheet<any>[] {
         { label: "Reviewer notes", value: (row) => row.entry_status?.reviewer_notes ?? null },
         { label: "Reviewed", value: (row) => formatDateTime(row.entry_status?.reviewed_at) },
         { label: "Kiln runs", value: (row) => row.pyrolysis_links.length },
+        ...excelEntryColumns<MixingEntryDetail>({
+          by: (row) => row.operator_name,
+          started: (row) => row.started_at,
+          received: (row) => row.uploaded_at ?? row.created_at,
+        }),
       ],
       rows: entries,
     },

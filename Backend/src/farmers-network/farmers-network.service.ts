@@ -9,6 +9,7 @@ import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
   canAccessWebPortal,
+  clientCreatedAt,
   farmContainingPoint,
   formatSoilSampleCode,
   hasMappedBoundary,
@@ -37,6 +38,7 @@ import {
 import { historyForPatch, writeKeepingEnteredValues } from '../farms/edit-history';
 import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { namesById } from '../common/entry-person';
 
 const FIELD_SELECT = `
   id,
@@ -62,6 +64,7 @@ const FIELD_SELECT = `
   created_by,
   created_at,
   updated_at,
+  uploaded_at,
   farm:farms (
     id,
     farmer_name,
@@ -84,6 +87,7 @@ const CONSENT_SELECT = `
   created_by,
   created_at,
   updated_at,
+  uploaded_at,
   farm:farms (
     id,
     farmer_name
@@ -114,6 +118,7 @@ const SOIL_TEST_SELECT = `
   created_by,
   created_at,
   updated_at,
+  uploaded_at,
   farm:farms (
     id,
     farmer_name,
@@ -265,6 +270,19 @@ export class FarmersNetworkService {
     return [];
   }
 
+  private async withEnteredBy<T extends { created_by?: string | null }>(
+    rows: T[],
+  ): Promise<Array<T & { entered_by_name: string | null }>> {
+    const names = await namesById(
+      this.db,
+      rows.map((row) => row.created_by),
+    );
+    return rows.map((row) => ({
+      ...row,
+      entered_by_name: (row.created_by && names.get(row.created_by)) || null,
+    }));
+  }
+
   private mapField(row: Record<string, unknown>): FarmFieldRecord {
     const farmRaw = row.farm;
     const farm = this.asArray(farmRaw)[0] as FarmFieldRecord['farm'] | undefined;
@@ -378,7 +396,7 @@ export class FarmersNetworkService {
       return query;
     });
 
-    const fields = rows.map((row) => this.mapField(row));
+    const fields = await this.withEnteredBy(rows.map((row) => this.mapField(row)));
     return isDmrvViewer(user.role) ? fields.map((field) => toDmrvViewerField(field)) : fields;
   }
 
@@ -483,6 +501,7 @@ export class FarmersNetworkService {
       harvest_date: payload.harvest_date || null,
       crop_photos: payload.crop_photos ?? [],
       created_by: user.id,
+      ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
     const { data, error } = await this.db
@@ -589,7 +608,7 @@ export class FarmersNetworkService {
       return query;
     });
 
-    return rows.map((row) => this.mapConsent(row));
+    return this.withEnteredBy(rows.map((row) => this.mapConsent(row)));
   }
 
   async createConsent(
@@ -615,6 +634,7 @@ export class FarmersNetworkService {
       photo_captures: payload.photo_captures ?? [],
       evidence_notes: payload.evidence_notes || null,
       created_by: user.id,
+      ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
     const { data, error } = await this.db
@@ -764,7 +784,7 @@ export class FarmersNetworkService {
           .order('sample_date', { ascending: false })
           .range(from, to),
       );
-      return rows.map((row) => this.mapSoilTest(row));
+      return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row)));
     }
 
     const farmIds = await this.visibleFarmIds(user);
@@ -804,7 +824,7 @@ export class FarmersNetworkService {
         ? await load(null)
         : await this.rowsForFarmChunks(farmIds, load);
 
-    return rows.map((row) => this.mapSoilTest(row));
+    return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row)));
   }
 
   /** One query when every farm is visible; otherwise one query per farm-id group, without duplicates. */
@@ -1046,6 +1066,7 @@ export class FarmersNetworkService {
           ? user.id
           : null,
       created_by: user.id,
+      ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
     const { data, error } = await this.db

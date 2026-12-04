@@ -69,6 +69,8 @@ export interface BiomassCollectionRecord {
   status: BiomassCollectionStatus;
   created_at?: string;
   updated_at?: string;
+  /** Server clock when this collection first arrived. */
+  uploaded_at?: string | null;
 }
 
 /** One farm a tractor load was collected from. A trip can include several. */

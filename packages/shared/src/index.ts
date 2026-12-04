@@ -223,6 +223,10 @@ export interface Farmer extends DbRow {
   assigned_to?: string;
   created_at?: string;
   updated_at?: string;
+  /** Server clock when this farmer record first arrived. */
+  uploaded_at?: string | null;
+  /** First and last name of the account that created this farmer. */
+  entered_by_name?: string | null;
 }
 
 /** Crop row stored in farms.crops JSON (web + mobile portal). */
@@ -261,6 +265,8 @@ export interface FarmUpsertPayload {
   farmer_photo_url?: string | null;
   /** Rainbow: the farmer agrees this project holds the sole credit right. */
   credit_rights_acknowledged?: boolean;
+  /** Phone clock when the farmer record was first saved on the device. */
+  created_at?: string;
 }
 
 /** Resolves the tonnes/acre rate for a crop, preferring any rate stored on the crop itself. */
@@ -865,6 +871,8 @@ export {
   biomassAcresLimitMessage,
 } from "./biomassCollection";
 export { toPostgresJson } from "./postgresJson";
+export { entryPersonName, clientCreatedAt } from "./entryPerson";
+export type { EntryPerson } from "./entryPerson";
 export type {
   BiomassCollectionStatus,
   BiomassCollectionRecord,

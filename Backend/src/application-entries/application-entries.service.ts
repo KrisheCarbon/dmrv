@@ -13,6 +13,7 @@ import {
   applicationBoundaryPoints,
   applicationPolygonInsideFarm,
   canAccessMobileApp,
+  entryPersonName,
   canReviewApplicationEntries,
   isDmrvViewer,
   checkApplicationPhoto,
@@ -65,9 +66,12 @@ const ENTRY_PORTAL_SELECT = `
   status,
   created_at,
   updated_at,
+  uploaded_at,
   users:operator_id (
     id,
-    full_name
+    full_name,
+    first_name,
+    last_name
   ),
   application_pyrolysis_links (
     pyrolysis_batch_id,
@@ -1006,6 +1010,7 @@ export class ApplicationEntriesService {
       ),
       created_at: row.created_at as string | undefined,
       updated_at: row.updated_at as string | undefined,
+      uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
     };
   }
 
@@ -1067,12 +1072,16 @@ export class ApplicationEntriesService {
   }
 
   private mapPortalEntryRow(row: Record<string, unknown>): ApplicationEntryPortalRecord {
-    const operator = this.unwrap(row.users) as { full_name?: string | null } | null;
+    const operator = this.unwrap(row.users) as {
+      first_name?: string | null;
+      last_name?: string | null;
+      full_name?: string | null;
+    } | null;
     const base = this.mapEntryRow(row);
 
     return {
       ...base,
-      operator_name: operator?.full_name?.trim() || 'Unknown',
+      operator_name: entryPersonName(operator) || 'Unknown',
       review_status: base.entry_status?.status ?? 'pending_review',
       reviewed_at: base.entry_status?.reviewed_at ?? null,
     };

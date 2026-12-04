@@ -45,6 +45,9 @@ export interface PyrolysisBatchListItem extends DbRow {
   moisture_readings?: (number | null)[];
   created_at?: string;
   updated_at?: string;
+  entered_at?: string | null;
+  uploaded_at?: string | null;
+  entered_by_name?: string | null;
   temperature_flagged?: boolean;
   temperature_lowest_c?: number | null;
   temperature_block_message?: string | null;

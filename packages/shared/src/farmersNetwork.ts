@@ -424,6 +424,8 @@ export interface FarmFieldRecord {
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+  uploaded_at?: string | null;
+  entered_by_name?: string | null;
   farm?: {
     id: string;
     farmer_name?: string | null;
@@ -452,6 +454,8 @@ export interface FarmFieldUpsertPayload {
   sowing_date?: string | null;
   harvest_date?: string | null;
   crop_photos?: string[];
+  /** Phone clock when this plot was first saved on the device. */
+  created_at?: string;
 }
 
 /** Where one consent photo was taken. Same order as `photos`. */
@@ -478,6 +482,8 @@ export interface FarmerConsentRecord {
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+  uploaded_at?: string | null;
+  entered_by_name?: string | null;
   farm?: {
     id: string;
     farmer_name?: string | null;
@@ -496,6 +502,8 @@ export interface FarmerConsentUpsertPayload {
   photos?: string[];
   photo_captures?: ConsentPhotoCapture[];
   evidence_notes?: string | null;
+  /** Phone clock when this consent was first saved on the device. */
+  created_at?: string;
 }
 
 export const MIN_SOIL_SAMPLE_SITES = 4;
@@ -777,6 +785,8 @@ export interface SoilTestRecord {
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+  uploaded_at?: string | null;
+  entered_by_name?: string | null;
   farm?: {
     id: string;
     farmer_name?: string | null;
@@ -819,6 +829,8 @@ export interface SoilTestUpsertPayload {
   next_crop?: string | null;
   submitted_to_supervisor_id?: string | null;
   status?: string;
+  /** Phone clock when this sample was first saved on the device. */
+  created_at?: string;
 }
 
 export interface SoilTestReviewPayload {

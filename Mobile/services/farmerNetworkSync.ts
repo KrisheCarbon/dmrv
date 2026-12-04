@@ -90,6 +90,7 @@ export async function syncFarmField(localId: string, operation: string): Promise
     sowing_date: field.sowingDate,
     harvest_date: field.harvestDate,
     crop_photos: cropPhotos,
+    ...(operation === "update" ? {} : { created_at: new Date(field.createdAt).toISOString() }),
   };
 
   const remote =
@@ -166,6 +167,9 @@ export async function syncFarmerConsent(localId: string): Promise<void> {
       photos: uploaded,
       photo_captures: parseConsentCaptures(row.photo_captures_json),
       evidence_notes: row.evidence_notes,
+      ...(row.server_id || !Number(row.created_at)
+        ? {}
+        : { created_at: new Date(Number(row.created_at)).toISOString() }),
     }),
   });
 
@@ -261,6 +265,7 @@ export async function syncSoilTest(localId: string, operation: string): Promise<
         next_crop: test.nextCrop,
         submitted_to_supervisor_id: test.submittedToSupervisorId,
         status: test.status,
+        created_at: new Date(test.createdAt).toISOString(),
       }),
     });
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { excelEntryColumns } from "@/lib/excelEntry";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listFarmFields } from "./actions";
@@ -18,6 +19,9 @@ interface FieldTableRow {
   crop: string;
   season: string;
   farmId: string;
+  enteredBy: string | null;
+  started: string | null;
+  received: string | null;
   [key: string]: unknown;
 }
 
@@ -45,6 +49,9 @@ export default function NetworkFieldsPage() {
           crop: field.crop_name || "—",
           season: field.season ? fieldSeasonLabel(field.season) : "—",
           farmId: field.farm_id,
+          enteredBy: field.entered_by_name ?? null,
+          started: field.created_at ?? null,
+          received: field.uploaded_at ?? field.created_at ?? null,
         })),
       );
     } catch (err) {
@@ -79,6 +86,11 @@ export default function NetworkFieldsPage() {
             { label: "Acres", key: "area" },
             { label: "Crop", key: "crop" },
             { label: "Season", key: "season" },
+            ...excelEntryColumns<FieldTableRow>({
+              by: (row) => row.enteredBy,
+              started: (row) => row.started,
+              received: (row) => row.received,
+            }),
           ]}
           rows={rows}
         />

@@ -10,6 +10,7 @@ import {
   canAccessMobileApp,
   canAccessNetwork,
   canAccessWebPortal,
+  clientCreatedAt,
   isDmrvViewer,
   toDmrvViewerFarm,
   normalizeIndianMobile,
@@ -18,6 +19,7 @@ import {
   type Farmer,
   type PagedResult,
 } from '@krishecarbon/shared';
+import { namesById } from '../common/entry-person';
 import { DATABASE_CLIENT } from '../database/database.module';
 import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -43,6 +45,7 @@ const FARM_LIST_SELECT = `
   total_land_size,
   farmer_photo_url,
   created_at,
+  created_by,
   cluster_id,
   cluster_name,
   profile_complete,
@@ -121,7 +124,9 @@ export class FarmsService {
           .order('created_at', { ascending: false })
           .range(from, to),
       );
-      return rows.map((row) => toDmrvViewerFarm(this.withCluster(row)));
+      return this.withEntryDetails(
+        rows.map((row) => toDmrvViewerFarm(this.withCluster(row))),
+      );
     }
 
     const seeAll = seesEveryFarm(user.role);
@@ -146,7 +151,7 @@ export class FarmsService {
       return query;
     });
 
-    return rows.map((row) => this.withCluster(row));
+    return this.withEntryDetails(rows.map((row) => this.withCluster(row)));
   }
 
   /**
@@ -208,10 +213,9 @@ export class FarmsService {
 
     const { data, error, count } = await request;
     if (error) throw new BadRequestException(error.message);
+    const enriched = await this.withEntryDetails((data ?? []) as FarmerListRow[]);
     return {
-      rows: ((data ?? []) as FarmerListRow[]).map((row) =>
-        this.toListRow(row, viewer),
-      ),
+      rows: enriched.map((row) => this.toListRow(row, viewer)),
       total: count ?? 0,
       page,
       pageSize,
@@ -276,10 +280,17 @@ export class FarmsService {
     await this.assertRainbowFarmer(payload, location.cluster_id);
     const mobile = await this.uniqueMobile(payload.mobile_number);
 
+    const started = clientCreatedAt(payload.created_at);
+    const { created_at: _started, uploaded_at: _received, entered_by_name: _name, ...fields } =
+      payload as FarmUpsertPayload & {
+        uploaded_at?: unknown;
+        entered_by_name?: unknown;
+      };
     const { data, error } = await this.db
       .from('farms')
       .insert({
-        ...payload,
+        ...fields,
+        ...(started ? { created_at: started } : {}),
         ...(mobile ? { mobile_number: mobile } : {}),
         created_by: user.id,
         assigned_to: user.id,
@@ -331,6 +342,10 @@ export class FarmsService {
       ...location,
     };
     delete patch.edit_history;
+    delete patch.created_at;
+    delete patch.uploaded_at;
+    delete patch.entered_by_name;
+    delete patch.created_by;
     const history = historyForPatch(
       (current as Record<string, unknown> | null) ?? null,
       patch,
@@ -445,6 +460,43 @@ export class FarmsService {
     if (!clusterId) return false;
     const clusters = await assignedFieldClusterIds(this.db, user);
     return clusters.includes(clusterId);
+  }
+
+  /** Attach who created the farmer and when the server received the row. */
+  private async withEntryDetails<T extends Farmer>(rows: T[]): Promise<T[]> {
+    if (rows.length === 0) return rows;
+    const needsUpload = rows.some((row) => row.uploaded_at === undefined);
+    const uploads = new Map<string, { uploaded_at?: string | null; created_by?: string | null }>();
+    if (needsUpload) {
+      const { data, error } = await this.db
+        .from('farms')
+        .select('id, uploaded_at, created_by')
+        .in(
+          'id',
+          rows.map((row) => row.id),
+        );
+      if (error) throw new BadRequestException(error.message);
+      for (const row of data ?? []) {
+        uploads.set(String(row.id), {
+          uploaded_at: (row.uploaded_at as string | null) ?? null,
+          created_by: (row.created_by as string | null) ?? null,
+        });
+      }
+    }
+    const names = await namesById(
+      this.db,
+      rows.map((row) => uploads.get(row.id)?.created_by ?? row.created_by),
+    );
+    return rows.map((row) => {
+      const extra = uploads.get(row.id);
+      const createdBy = extra?.created_by ?? row.created_by ?? null;
+      return {
+        ...row,
+        created_by: createdBy ?? undefined,
+        uploaded_at: row.uploaded_at ?? extra?.uploaded_at ?? null,
+        entered_by_name: (createdBy && names.get(createdBy)) || null,
+      };
+    });
   }
 
   /** List row: cluster name from the view, and no mobile or photo for viewers. */

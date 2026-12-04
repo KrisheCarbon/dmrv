@@ -178,6 +178,9 @@ export interface FarmerTableRow extends DbRow {
   address: string;
   landSize: number;
   biomass: number;
+  enteredBy?: string | null;
+  started?: string | null;
+  received?: string | null;
 }
 
 /** Full row from the public.farms table. */
@@ -211,6 +214,8 @@ export interface FarmDetail extends DbRow {
   assigned_to: string;
   created_at?: string;
   updated_at?: string;
+  uploaded_at?: string | null;
+  entered_by_name?: string | null;
 }
 
 export interface FarmerCrop {
