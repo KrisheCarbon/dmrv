@@ -122,6 +122,8 @@ function draftProof(data: PyrolysisKontikkiData): RainbowProcessProof {
   return {
     lastLayerConfirmed: Boolean(data.last_layer_confirmed),
     flameCurtainPhoto: data.flame_curtain_photo_local_uri || data.flame_curtain_photo_url,
+    volumeLevelPhoto: data.volume_level_photo_local_uri || data.volume_level_photo_url,
+    volumePercent: data.volume_percent ?? null,
     quenchStartPhoto:
       first?.photo_local_uri ||
       first?.photo_url ||
@@ -261,6 +263,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const [stagePhotos, setStagePhotos] = useState<PyrolysisStagePhotos>({});
   const [biomassLoads, setBiomassLoads] = useState<RainbowBiomassLoad[]>([]);
   const [quenchMode, setQuenchMode] = useState<"photos" | "video">("photos");
+  const [volumeText, setVolumeText] = useState("");
+  const [volumeError, setVolumeError] = useState<string | null>(null);
   const [yieldDraft, setYieldDraft] = useState({
     yield_percent: null as number | null,
     comment: "",
@@ -366,6 +370,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       flame_curtain_photo_local_uri: payload.flame_curtain_photo_local_uri ?? null,
       flame_curtain_photo_url: payload.flame_curtain_photo_url ?? null,
       flame_curtain_photo_metadata: payload.flame_curtain_photo_metadata ?? null,
+      volume_level_photo_local_uri: payload.volume_level_photo_local_uri ?? null,
+      volume_level_photo_url: payload.volume_level_photo_url ?? null,
+      volume_level_photo_metadata: payload.volume_level_photo_metadata ?? null,
+      volume_percent: payload.volume_percent ?? null,
       quench_start_photo_local_uri: payload.quench_start_photo_local_uri ?? null,
       quench_start_photo_url: payload.quench_start_photo_url ?? null,
       quench_start_photo_metadata: payload.quench_start_photo_metadata ?? null,
@@ -411,6 +419,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     setQuenchMode(
       payload.quench_video_local_uri || payload.quench_video_url ? "video" : "photos",
     );
+    setVolumeText(payload.volume_percent != null ? String(payload.volume_percent) : "");
+    setVolumeError(null);
     const storedMoisture = payload.moisture_readings ?? [];
     const moisture =
       kontikki.standard === "rainbow"
@@ -987,12 +997,18 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     }
   }
 
-  async function handleProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
+  async function handleProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
     await reviewCapturedPhoto(kind, async (photo) => {
       if (kind === "flame") {
         saveProcessDraft({
           flame_curtain_photo_local_uri: photo.uri,
           flame_curtain_photo_metadata: photo.metadata,
+        });
+      } else if (kind === "volume") {
+        saveProcessDraft({
+          volume_level_photo_local_uri: photo.uri,
+          volume_level_photo_metadata: photo.metadata,
+          volume_level_photo_url: null,
         });
       } else if (kind === "quench-start") {
         saveProcessDraft({
@@ -1008,12 +1024,24 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     });
   }
 
-  function handleRemoveProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
+  function handleRemoveProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
     if (kind === "flame") {
       saveProcessDraft({
         flame_curtain_photo_local_uri: null,
         flame_curtain_photo_url: null,
         flame_curtain_photo_metadata: null,
+        volume_level_photo_local_uri: null,
+        volume_level_photo_url: null,
+        volume_level_photo_metadata: null,
+        volume_percent: null,
+      });
+      setVolumeText("");
+      setVolumeError(null);
+    } else if (kind === "volume") {
+      saveProcessDraft({
+        volume_level_photo_local_uri: null,
+        volume_level_photo_url: null,
+        volume_level_photo_metadata: null,
       });
     } else if (kind === "quench-start") {
       saveProcessDraft({
@@ -1128,7 +1156,13 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         flame_curtain_photo_local_uri: null,
         flame_curtain_photo_url: null,
         flame_curtain_photo_metadata: null,
+        volume_level_photo_local_uri: null,
+        volume_level_photo_url: null,
+        volume_level_photo_metadata: null,
+        volume_percent: null,
       };
+      setVolumeText("");
+      setVolumeError(null);
       setInfoDraft(cleared);
       queueAutoSave("layers", { ...cleared, moisture_readings: moistureDraft }, nextLoads);
       Alert.alert(
@@ -1400,6 +1434,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         ) : null}
 
         {(isRainbow ? RAINBOW_KONTIKKI_SECTIONS : PYROLYSIS_KONTIKKI_SECTIONS).map((section) => {
+          if (isRainbow && section === "yield" && !asksForFarmer) return null;
           const rainbowProof = draftProof(infoDraft);
           const rainbowContext = rainbowInput(infoDraft, moistureDraft);
           const completed = isRainbow
@@ -1830,6 +1865,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     </TouchableOpacity>
                   ) : null}
                   {infoDraft.last_layer_confirmed ? (
+                    <>
                     <PyrolysisPhotoSlot
                       label="Flame curtain after the last layer"
                       required
@@ -1840,6 +1876,48 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       onCapture={() => handleProcessPhoto("flame")}
                       onRemove={() => handleRemoveProcessPhoto("flame")}
                     />
+                    <PyrolysisPhotoSlot
+                      label="Biochar level in the kiln"
+                      required
+                      hint="Before any water. Show the biochar surface against the kiln wall."
+                      localUri={infoDraft.volume_level_photo_local_uri}
+                      remoteUrl={infoDraft.volume_level_photo_url}
+                      metadata={infoDraft.volume_level_photo_metadata}
+                      capturing={capturingKey === "volume"}
+                      onCapture={() => handleProcessPhoto("volume")}
+                      onRemove={() => handleRemoveProcessPhoto("volume")}
+                    />
+                    <FormInput
+                      label="Volume percent"
+                      value={volumeText}
+                      keyboardType="decimal-pad"
+                      placeholder="How full the kiln is"
+                      error={volumeError ?? undefined}
+                      onChangeText={(text) => {
+                        const cleaned = text.replace(/[^0-9.]/g, "");
+                        const parts = cleaned.split(".");
+                        const normalized =
+                          parts.length <= 1 ? cleaned : `${parts[0]}.${parts.slice(1).join("")}`;
+                        setVolumeText(normalized);
+                        if (normalized === "" || normalized === ".") {
+                          setVolumeError(null);
+                          saveProcessDraft({ volume_percent: null });
+                          return;
+                        }
+                        const value = Number(normalized);
+                        if (!Number.isFinite(value) || value <= 0 || value > 100) {
+                          setVolumeError("Enter how full the kiln is, from just above 0 to 100.");
+                          saveProcessDraft({ volume_percent: null });
+                          return;
+                        }
+                        setVolumeError(null);
+                        saveProcessDraft({ volume_percent: value });
+                      }}
+                    />
+                    <Text style={styles.pairHint}>
+                      Percent of this kontikki filled with biochar.                       The quantity is that fill times the kiln capacity times its dry bulk density.
+                    </Text>
+                    </>
                   ) : null}
                 </View>
               ) : null}
@@ -1945,21 +2023,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       onRemove={handleRemoveGroundPourPhoto}
                     />
                   ) : null}
-                  <FormInput
-                    label="Comment"
-                    value={yieldDraft.comment ?? ""}
-                    onChangeText={(text) => {
-                      const next = { ...yieldDraft, comment: text, yield_percent: null };
-                      setYieldDraft(next);
-                      queueAutoSave("yield", next);
-                    }}
-                    multiline
-                    onFocus={() => {
-                      setTimeout(() => {
-                        scrollRef.current?.scrollToEnd({ animated: true });
-                      }, 250);
-                    }}
-                  />
 
                   {savedAt ? (
                     <Text style={styles.savedAt}>
@@ -2042,6 +2105,22 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       };
                       setSampleDraft(next);
                       queueAutoSave("sample", next);
+                    }}
+                  />
+                  <FormInput
+                    label="Comment"
+                    value={yieldDraft.comment ?? ""}
+                    placeholder="Optional note for this kiln run"
+                    onChangeText={(text) => {
+                      const next = { ...yieldDraft, comment: text, yield_percent: null };
+                      setYieldDraft(next);
+                      queueAutoSave("yield", next);
+                    }}
+                    multiline
+                    onFocus={() => {
+                      setTimeout(() => {
+                        scrollRef.current?.scrollToEnd({ animated: true });
+                      }, 250);
                     }}
                   />
 

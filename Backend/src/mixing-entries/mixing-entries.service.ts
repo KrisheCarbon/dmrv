@@ -820,7 +820,7 @@ export class MixingEntriesService {
     }
 
     if (scanned.length) {
-      await this.assertBagsWithinProduced(scanned, runs);
+      await this.assertBagsWithinProduced(scanned, runs, "volume");
     }
 
     const bagCode = canonicalCode(payload.bag_code);
@@ -904,9 +904,19 @@ export class MixingEntriesService {
     return bags;
   }
 
+  private async rainbowProducedKg(runId: string): Promise<number | null> {
+    const { data, error } = await this.db.rpc('rainbow_run_biochar_tonnes', {
+      p_batch_id: runId,
+    });
+    if (error) throw new BadRequestException(error.message);
+    const tonnes = Number(data);
+    return Number.isFinite(tonnes) && tonnes > 0 ? tonnes * 1000 : null;
+  }
+
   private async assertBagsWithinProduced(
     bags: RainbowDeliveryBag[],
     runs: Array<Record<string, unknown>>,
+    measure: "yield" | "volume" = "yield",
   ) {
     const adding = new Map<string, number>();
     for (const bag of bags) {
@@ -922,12 +932,19 @@ export class MixingEntriesService {
       const run = runs.find((row) => String(row.id) === runId);
       const feedstock = Number(run?.feedstock_quantity);
       const yieldPercent = Number(run?.yield_percent);
-      if (!run || !(feedstock > 0) || !(yieldPercent > 0)) {
+      const produced =
+        measure === "volume"
+          ? await this.rainbowProducedKg(runId)
+          : feedstock > 0 && yieldPercent > 0
+            ? (feedstock * yieldPercent) / 100
+            : null;
+      if (!run || produced == null) {
         throw new BadRequestException(
-          'This kiln run has no yield, so the delivered weight cannot be checked against what was produced.',
+          measure === "volume"
+            ? "This kiln run has no measured biochar volume, so the delivered weight cannot be checked against what was produced."
+            : "This kiln run has no yield, so the delivered weight cannot be checked against what was produced.",
         );
       }
-      const produced = (feedstock * yieldPercent) / 100;
       const { data: rainbowUsed, error } = await this.db
         .from('rainbow_mixing_bag_links')
         .select('weight_kg')

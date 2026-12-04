@@ -1796,6 +1796,10 @@ export interface RainbowPyrolysisBatch {
   flameCurtainPhotoLocalUri: string | null;
   flameCurtainPhotoUrl: string | null;
   flameCurtainPhotoMetadataJson: string | null;
+  volumeLevelPhotoLocalUri: string | null;
+  volumeLevelPhotoUrl: string | null;
+  volumeLevelPhotoMetadataJson: string | null;
+  volumePercent: number | null;
   quenchStartPhotoLocalUri: string | null;
   quenchStartPhotoUrl: string | null;
   quenchStartPhotoMetadataJson: string | null;
@@ -1890,6 +1894,10 @@ interface RainbowPyrolysisBatchRowRaw {
   flame_curtain_photo_local_uri?: string | null;
   flame_curtain_photo_url?: string | null;
   flame_curtain_photo_metadata_json?: string | null;
+  volume_level_photo_local_uri?: string | null;
+  volume_level_photo_url?: string | null;
+  volume_level_photo_metadata_json?: string | null;
+  volume_percent?: number | null;
   quench_start_photo_local_uri?: string | null;
   quench_start_photo_url?: string | null;
   quench_start_photo_metadata_json?: string | null;
@@ -1988,6 +1996,10 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     flameCurtainPhotoLocalUri: row.flame_curtain_photo_local_uri ?? null,
     flameCurtainPhotoUrl: row.flame_curtain_photo_url ?? null,
     flameCurtainPhotoMetadataJson: row.flame_curtain_photo_metadata_json ?? null,
+    volumeLevelPhotoLocalUri: row.volume_level_photo_local_uri ?? null,
+    volumeLevelPhotoUrl: row.volume_level_photo_url ?? null,
+    volumeLevelPhotoMetadataJson: row.volume_level_photo_metadata_json ?? null,
+    volumePercent: row.volume_percent != null ? Number(row.volume_percent) : null,
     quenchStartPhotoLocalUri: row.quench_start_photo_local_uri ?? null,
     quenchStartPhotoUrl: row.quench_start_photo_url ?? null,
     quenchStartPhotoMetadataJson: row.quench_start_photo_metadata_json ?? null,
@@ -2086,6 +2098,10 @@ export function rainbowPyrolysisBatchToRow(
     flame_curtain_photo_local_uri: batch.flameCurtainPhotoLocalUri,
     flame_curtain_photo_url: batch.flameCurtainPhotoUrl,
     flame_curtain_photo_metadata_json: batch.flameCurtainPhotoMetadataJson,
+    volume_level_photo_local_uri: batch.volumeLevelPhotoLocalUri,
+    volume_level_photo_url: batch.volumeLevelPhotoUrl,
+    volume_level_photo_metadata_json: batch.volumeLevelPhotoMetadataJson,
+    volume_percent: batch.volumePercent,
     quench_start_photo_local_uri: batch.quenchStartPhotoLocalUri,
     quench_start_photo_url: batch.quenchStartPhotoUrl,
     quench_start_photo_metadata_json: batch.quenchStartPhotoMetadataJson,

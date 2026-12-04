@@ -168,10 +168,14 @@ export default function PyrolysisBatchDetailView({
             <div className="flex items-start justify-between gap-3 border-b border-neutral-100 pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-neutral-950">
-                  {pyrolysisBatchStatusSectionLabel(section)}
+                  {data.protocol === "rainbow" && section === "yield"
+                    ? "Comment"
+                    : pyrolysisBatchStatusSectionLabel(section)}
                 </h3>
                 <p className="mt-0.5 text-xs text-neutral-500">
-                  {pyrolysisWorkflowSectionSubtitle(section)}
+                  {data.protocol === "rainbow" && section === "yield"
+                    ? "Optional note at the end of this kiln run."
+                    : pyrolysisWorkflowSectionSubtitle(section)}
                 </p>
               </div>
               {!canReview && savedSectionFlag ? (
@@ -258,11 +262,6 @@ export default function PyrolysisBatchDetailView({
 
             {section === "yield" ? (
               <dl className="mt-3">
-                {data.protocol === "rainbow" ? (
-                  <DetailRow label="Volume %">
-                    <VolumePercentField batch={data} readOnly={readOnly} onSaved={onYieldUpdated} />
-                  </DetailRow>
-                ) : null}
                 <DetailRow label="Comment">{workflow.comment?.trim() || "—"}</DetailRow>
               </dl>
             ) : null}
@@ -402,7 +401,14 @@ export default function PyrolysisBatchDetailView({
             ) : null}
           </section>
           {data.protocol === "rainbow" && section === "info" ? (
-            <RainbowRunProofView proof={data.run_proof ?? null} photoLayout={photoLayout} batchId={data.id} />
+            <RainbowRunProofView
+              proof={data.run_proof ?? null}
+              photoLayout={photoLayout}
+              batchId={data.id}
+              fill={
+                <VolumePercentField batch={data} readOnly={readOnly} onSaved={onYieldUpdated} />
+              }
+            />
           ) : null}
           </div>
         );

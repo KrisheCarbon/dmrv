@@ -72,7 +72,9 @@ function KontikkiCard({
                 { key: "info", label: `Info ${row.infoCompleted ? "✓" : "·"}` },
                 { key: "moisture", label: `Moisture ${row.moistureCompleted ? "✓" : "·"}` },
                 { key: "loads", label: `Loads ${row.productionCompleted ? "✓" : "·"}` },
-                { key: "yield", label: `Yield ${row.yieldCompleted ? "✓" : "·"}` },
+                ...(row.payload.source_farm_id
+                  ? [{ key: "yield", label: `Ground ${row.yieldCompleted ? "✓" : "·"}` }]
+                  : []),
                 { key: "sample", label: `Sample ${row.sampleCompleted ? "✓" : "·"}` },
               ]
             : [

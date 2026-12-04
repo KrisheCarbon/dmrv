@@ -171,6 +171,10 @@ export async function insertRainbowBatchLocal(
     flameCurtainPhotoLocalUri: null,
     flameCurtainPhotoUrl: null,
     flameCurtainPhotoMetadataJson: null,
+    volumeLevelPhotoLocalUri: null,
+    volumeLevelPhotoUrl: null,
+    volumeLevelPhotoMetadataJson: null,
+    volumePercent: null,
     quenchStartPhotoLocalUri: null,
     quenchStartPhotoUrl: null,
     quenchStartPhotoMetadataJson: null,
@@ -364,6 +368,10 @@ export function rainbowDraftToKontikkiData(draft: RainbowDraft): PyrolysisKontik
     flame_curtain_photo_local_uri: draft.batch.flameCurtainPhotoLocalUri,
     flame_curtain_photo_url: draft.batch.flameCurtainPhotoUrl,
     flame_curtain_photo_metadata: parseMetadata(draft.batch.flameCurtainPhotoMetadataJson),
+    volume_level_photo_local_uri: draft.batch.volumeLevelPhotoLocalUri,
+    volume_level_photo_url: draft.batch.volumeLevelPhotoUrl,
+    volume_level_photo_metadata: parseMetadata(draft.batch.volumeLevelPhotoMetadataJson),
+    volume_percent: draft.batch.volumePercent,
     quench_start_photo_local_uri: draft.batch.quenchStartPhotoLocalUri,
     quench_start_photo_url: draft.batch.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
@@ -584,6 +592,8 @@ function proofFromBatch(batch: RainbowPyrolysisBatch | null): RainbowProcessProo
   return {
     lastLayerConfirmed: Boolean(batch?.lastLayerConfirmed),
     flameCurtainPhoto: batch?.flameCurtainPhotoLocalUri || batch?.flameCurtainPhotoUrl,
+    volumeLevelPhoto: batch?.volumeLevelPhotoLocalUri || batch?.volumeLevelPhotoUrl,
+    volumePercent: batch?.volumePercent ?? null,
     quenchStartPhoto:
       filled[0]?.photo_local_uri ||
       filled[0]?.photo_url ||
@@ -616,6 +626,9 @@ export async function saveRainbowBiomassLoadsLocal(
     ? {
         lastLayerConfirmed: Boolean(data.last_layer_confirmed),
         flameCurtainPhoto: data.flame_curtain_photo_local_uri || data.flame_curtain_photo_url,
+        volumeLevelPhoto:
+          data.volume_level_photo_local_uri || data.volume_level_photo_url,
+        volumePercent: data.volume_percent ?? null,
         ...fromDraft,
       }
     : proofFromBatch(batch);
@@ -631,6 +644,10 @@ export async function saveRainbowBiomassLoadsLocal(
     flame_curtain_photo_local_uri: batch?.flameCurtainPhotoLocalUri,
     flame_curtain_photo_url: batch?.flameCurtainPhotoUrl,
     flame_curtain_photo_metadata: parseMetadata(batch?.flameCurtainPhotoMetadataJson),
+    volume_level_photo_local_uri: batch?.volumeLevelPhotoLocalUri,
+    volume_level_photo_url: batch?.volumeLevelPhotoUrl,
+    volume_level_photo_metadata: parseMetadata(batch?.volumeLevelPhotoMetadataJson),
+    volume_percent: batch?.volumePercent ?? null,
     quench_start_photo_local_uri: batch?.quenchStartPhotoLocalUri,
     quench_start_photo_url: batch?.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(batch?.quenchStartPhotoMetadataJson),
@@ -668,6 +685,10 @@ export async function saveRainbowBiomassLoadsLocal(
          flame_curtain_photo_local_uri = ?,
          flame_curtain_photo_url = ?,
          flame_curtain_photo_metadata_json = ?,
+         volume_level_photo_local_uri = ?,
+         volume_level_photo_url = ?,
+         volume_level_photo_metadata_json = ?,
+         volume_percent = ?,
          quench_start_photo_local_uri = ?,
          quench_start_photo_url = ?,
          quench_start_photo_metadata_json = ?,
@@ -688,6 +709,10 @@ export async function saveRainbowBiomassLoadsLocal(
       photos.flame_curtain_photo_local_uri ?? null,
       photos.flame_curtain_photo_url ?? null,
       stringifyMetadata(photos.flame_curtain_photo_metadata),
+      photos.volume_level_photo_local_uri ?? null,
+      photos.volume_level_photo_url ?? null,
+      stringifyMetadata(photos.volume_level_photo_metadata),
+      photos.volume_percent ?? null,
       photos.quench_start_photo_local_uri ?? null,
       photos.quench_start_photo_url ?? null,
       stringifyMetadata(photos.quench_start_photo_metadata),
@@ -702,6 +727,22 @@ export async function saveRainbowBiomassLoadsLocal(
       batchId,
     ],
   );
+  if (complete) {
+    const kiln = await db.getFirstAsync<{ kontikki_id: string | null }>(
+      "SELECT kontikki_id FROM rainbow_pyrolysis_batches WHERE id = ?",
+      [batchId],
+    );
+    const uses = await directoryKilnUses();
+    if (uses.useByKontikki.get(kiln?.kontikki_id ?? "") !== "mobile") {
+      await db.runAsync(
+        `UPDATE rainbow_pyrolysis_batches
+         SET yield_completed = 1,
+             yield_saved_at = COALESCE(yield_saved_at, ?)
+         WHERE id = ?`,
+        [new Date().toISOString(), batchId],
+      );
+    }
+  }
 }
 
 export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKontikkiData) {
@@ -903,6 +944,9 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     last_layer_confirmed: draft.batch.lastLayerConfirmed,
     flame_curtain_photo_url: draft.batch.flameCurtainPhotoUrl,
     flame_curtain_photo_metadata: parseMetadata(draft.batch.flameCurtainPhotoMetadataJson),
+    volume_level_photo_url: draft.batch.volumeLevelPhotoUrl,
+    volume_level_photo_metadata: parseMetadata(draft.batch.volumeLevelPhotoMetadataJson),
+    volume_percent: draft.batch.volumePercent,
     quench_start_photo_url: draft.batch.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
     quench_end_photo_url: draft.batch.quenchEndPhotoUrl,

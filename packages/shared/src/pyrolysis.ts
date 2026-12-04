@@ -105,6 +105,12 @@ export interface PyrolysisKontikkiData {
   kiln_photo_local_uri?: string | null;
   kiln_photo_url?: string | null;
   kiln_photo_metadata?: FieldPhotoMetadata | null;
+  /** Biochar surface in the kiln, after the flame curtain and before quenching. */
+  volume_level_photo_local_uri?: string | null;
+  volume_level_photo_url?: string | null;
+  volume_level_photo_metadata?: FieldPhotoMetadata | null;
+  /** Percent of this kontikki filled by that surface. */
+  volume_percent?: number | null;
   /** Mobile kiln only: biochar poured on the ground after the run. */
   ground_pour_photo_local_uri?: string | null;
   ground_pour_photo_url?: string | null;
@@ -348,7 +354,7 @@ export function pyrolysisWorkflowSectionLabel(
   if (isPyrolysisStageKey(section)) return pyrolysisStageLabel(section);
   if (section === "info") return "Batch info";
   if (section === "moisture") return "Moisture readings";
-  if (section === "yield") return "Yield & comment";
+  if (section === "yield") return "Comment";
   if (section === "sample") return "Sample";
   return section;
 }
@@ -363,7 +369,7 @@ export function pyrolysisWorkflowSectionSubtitle(
     return "5 moisture photos with readings";
   }
   if (section === "yield") {
-    return "Optional comment. Volume percent is entered in the portal.";
+    return "Optional note at the end of this kiln run.";
   }
   if (section === "sample") {
     return "Sample ID and photo";

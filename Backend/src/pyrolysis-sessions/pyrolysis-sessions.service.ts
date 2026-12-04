@@ -1001,6 +1001,14 @@ export class PyrolysisSessionsService {
         flame_curtain_photo_metadata:
           (row.flame_curtain_photo_metadata as RainbowPyrolysisBatchRecord['flame_curtain_photo_metadata']) ??
           null,
+        volume_level_photo_url: (row.volume_level_photo_url as string) ?? null,
+        volume_level_photo_metadata:
+          (row.volume_level_photo_metadata as RainbowPyrolysisBatchRecord['volume_level_photo_metadata']) ??
+          null,
+        volume_percent:
+          row.volume_percent != null && Number.isFinite(Number(row.volume_percent))
+            ? Number(row.volume_percent)
+            : null,
         quench_start_photo_url: (row.quench_start_photo_url as string) ?? null,
         quench_start_photo_metadata:
           (row.quench_start_photo_metadata as RainbowPyrolysisBatchRecord['quench_start_photo_metadata']) ??
@@ -1078,6 +1086,9 @@ export class PyrolysisSessionsService {
       'last_layer_confirmed',
       'flame_curtain_photo_url',
       'flame_curtain_photo_metadata',
+      'volume_level_photo_url',
+      'volume_level_photo_metadata',
+      'volume_percent',
       'quench_start_photo_url',
       'quench_start_photo_metadata',
       'quench_end_photo_url',
@@ -1127,6 +1138,15 @@ export class PyrolysisSessionsService {
         );
       }
     }
+    if (payload.volume_percent != null) {
+      const value = Number(payload.volume_percent);
+      if (!Number.isFinite(value) || value <= 0 || value > 100) {
+        throw new BadRequestException(
+          'Volume percent must be greater than 0 and at most 100.',
+        );
+      }
+      payload.volume_percent = value;
+    }
     if (payload.production_completed) {
       const photos = payload.quench_photos ?? [];
       const filled = photos.filter((photo) => photo.photo_url);
@@ -1146,6 +1166,14 @@ export class PyrolysisSessionsService {
               : payload.quench_end_photo_url,
           quenchVideo: payload.quench_video_url,
           quenchPhotoCount: filled.length,
+          volumeLevelPhoto:
+            payload.volume_level_photo_url !== undefined
+              ? payload.volume_level_photo_url
+              : existing.volume_level_photo_url,
+          volumePercent:
+            payload.volume_percent !== undefined
+              ? payload.volume_percent
+              : existing.volume_percent,
         },
         payload.moisture,
         feedstockName,
@@ -1153,7 +1181,7 @@ export class PyrolysisSessionsService {
       );
       if (!ok) {
         throw new BadRequestException(
-          'Finish the moisture photos first, then photograph every layer. After the last layer, photograph the flame curtain, then record quenching with photos or a short video.',
+          'Finish the moisture photos first, then photograph every layer. After the last layer, photograph the flame curtain, then the biochar level and how full the kiln is, then record quenching.',
         );
       }
     }
@@ -1270,6 +1298,12 @@ export class PyrolysisSessionsService {
     }
 
     await this.rememberFingerprints('rainbow', batchId);
+    if (payload.volume_percent !== undefined || payload.submission_status === 'submitted') {
+      const { error: refreshError } = await this.db.rpc('refresh_due_rainbow_production_batches');
+      if (refreshError) {
+        this.logger.warn(`Biochar tonne refresh skipped: ${refreshError.message}`);
+      }
+    }
     return this.getSession(user, sessionId);
   }
 

@@ -23,11 +23,21 @@ export type RainbowFeedstockClass = (typeof RAINBOW_FEEDSTOCK_CLASSES)[number];
 export type RainbowProcessProof = {
   lastLayerConfirmed: boolean;
   flameCurtainPhoto?: string | null;
+  /** Biochar surface in the kiln, after the flame curtain and before water. */
+  volumeLevelPhoto?: string | null;
+  /** Percent of the kontikki that surface fills. Greater than 0 and at most 100. */
+  volumePercent?: number | null;
   quenchStartPhoto?: string | null;
   quenchEndPhoto?: string | null;
   quenchVideo?: string | null;
   quenchPhotoCount?: number;
 };
+
+export function isRainbowVolumeRecorded(proof?: RainbowProcessProof | null): boolean {
+  if (!proof?.volumeLevelPhoto) return false;
+  const percent = proof.volumePercent;
+  return percent != null && Number.isFinite(percent) && percent > 0 && percent <= 100;
+}
 
 export interface RainbowQuenchPhoto {
   id: string;
@@ -157,6 +167,9 @@ export interface RainbowPyrolysisBatchRecord {
   kiln_photo_url?: string | null;
   ground_pour_photo_url?: string | null;
   ground_pour_photo_metadata?: FieldPhotoMetadata | null;
+  volume_level_photo_url?: string | null;
+  volume_level_photo_metadata?: FieldPhotoMetadata | null;
+  volume_percent?: number | null;
   kiln_photo_metadata?: FieldPhotoMetadata | null;
   feedstock_photo_url?: string | null;
   feedstock_size_photo_url?: string | null;
@@ -268,16 +281,16 @@ export function isRainbowLayerPhotosComplete(
   return Boolean(proof?.lastLayerConfirmed && proof.flameCurtainPhoto);
 }
 
-/** All moisture photos come first, then the layer photos. */
+/** Moisture, then every layer, the flame curtain, then the biochar level before water. */
 export function isRainbowLayeringComplete(
   readings: MoistureReading[],
   loads: RainbowBiomassLoad[],
   feedstockName?: string | null,
   feedstockClass?: RainbowFeedstockClass | null,
-  proof?: Pick<RainbowProcessProof, "lastLayerConfirmed" | "flameCurtainPhoto"> | null,
+  proof?: RainbowProcessProof | null,
 ): boolean {
   if (!isRainbowMoistureComplete(readings, feedstockName, feedstockClass)) return false;
-  return isRainbowLayerPhotosComplete(loads, proof);
+  return isRainbowLayerPhotosComplete(loads, proof) && isRainbowVolumeRecorded(proof);
 }
 
 export function isRainbowInfoComplete(input: {
@@ -314,9 +327,10 @@ export function isRainbowProductionComplete(
     if (!isRainbowLayeringComplete(readings, loads, feedstockName, feedstockClass, proof)) {
       return false;
     }
-  } else if (!isRainbowLayerPhotosComplete(loads, proof)) {
+  } else if (!isRainbowLayerPhotosComplete(loads, proof) || !isRainbowVolumeRecorded(proof)) {
     return false;
   }
+  if (!isRainbowVolumeRecorded(proof)) return false;
   return isRainbowQuenchComplete(proof);
 }
 
@@ -327,7 +341,7 @@ export function rainbowWorkflowSectionLabel(
   if (section === "moisture") return "Moisture readings";
   if (section === "layers") return "Pyrolysis layers";
   if (section === "quench") return "Quenching";
-  if (section === "yield") return "Yield & comment";
+  if (section === "yield") return "Biochar on the ground";
   if (section === "sample") return "Sample";
   return section;
 }
@@ -342,13 +356,13 @@ export function rainbowWorkflowSectionSubtitle(
     return "All moisture photos before loading. At least 10 for cotton and 12 for corn cobs on a 1,000-1,099 L kiln.";
   }
   if (section === "layers") {
-    return "A photo of each layer as it goes in, then the flame curtain after the last layer.";
+    return "A photo of each layer, the flame curtain, then the biochar level and how full the kiln is. Take that before any water.";
   }
   if (section === "quench") {
     return "After the flame curtain. Photos from the start of quenching to the end, or one short video.";
   }
   if (section === "yield") {
-    return "Optional comment. Volume percent is entered in the portal.";
+    return "One photo of the biochar after it is poured on the ground.";
   }
   if (section === "sample") {
     return "Sample id is the batch number entered for this kiln run";

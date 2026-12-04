@@ -125,6 +125,8 @@ export interface RainbowRunProof {
   last_layer_confirmed: boolean;
   flame_curtain_photo_url: string | null;
   flame_curtain_captured_at: string | null;
+  volume_level_photo_url: string | null;
+  volume_level_captured_at: string | null;
   quench_start_photo_url: string | null;
   quench_start_captured_at: string | null;
   quench_end_photo_url: string | null;
@@ -487,6 +489,11 @@ export class PyrolysisBatchesService {
       })
       .eq('id', batchId);
     if (error) throw new BadRequestException(error.message);
+
+    const { error: refreshError } = await this.db.rpc('refresh_due_rainbow_production_batches');
+    if (refreshError) {
+      this.logger.warn(`Biochar tonne refresh skipped: ${refreshError.message}`);
+    }
 
     return this.findById(user, batchId);
   }
@@ -1043,6 +1050,8 @@ export class PyrolysisBatchesService {
       last_layer_confirmed: Boolean(row.last_layer_confirmed),
       flame_curtain_photo_url: (row.flame_curtain_photo_url as string) ?? null,
       flame_curtain_captured_at: this.capturedAt(row.flame_curtain_photo_metadata),
+      volume_level_photo_url: (row.volume_level_photo_url as string) ?? null,
+      volume_level_captured_at: this.capturedAt(row.volume_level_photo_metadata),
       quench_start_photo_url: (row.quench_start_photo_url as string) ?? null,
       quench_start_captured_at: this.capturedAt(row.quench_start_photo_metadata),
       quench_end_photo_url: (row.quench_end_photo_url as string) ?? null,

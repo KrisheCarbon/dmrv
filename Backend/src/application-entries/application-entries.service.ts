@@ -771,7 +771,7 @@ export class ApplicationEntriesService {
       const produced = await this.producedKg(runId);
       if (produced == null) {
         throw new BadRequestException(
-          'This kiln run has no yield, so the applied weight cannot be checked against what was produced.',
+          'This kiln run has no measured biochar quantity, so the applied weight cannot be checked against what was produced.',
         );
       }
       const { data, error } = await this.db
@@ -789,20 +789,32 @@ export class ApplicationEntriesService {
   }
 
   private async producedKg(runId: string): Promise<number | null> {
-    for (const table of ['rainbow_pyrolysis_batches', 'csi_pyrolysis_batches'] as const) {
-      const { data, error } = await this.db
-        .from(table)
-        .select('feedstock_quantity, yield_percent')
-        .eq('id', runId)
-        .maybeSingle();
+    const { data: rainbow, error: rainbowError } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id')
+      .eq('id', runId)
+      .maybeSingle();
+    if (rainbowError) throw new BadRequestException(rainbowError.message);
+    if (rainbow) {
+      const { data, error } = await this.db.rpc('rainbow_run_biochar_tonnes', {
+        p_batch_id: runId,
+      });
       if (error) throw new BadRequestException(error.message);
-      const row = data as { feedstock_quantity?: number; yield_percent?: number } | null;
-      if (!row) continue;
-      const feedstock = Number(row.feedstock_quantity);
-      const yieldPercent = Number(row.yield_percent);
-      if (feedstock > 0 && yieldPercent > 0) return (feedstock * yieldPercent) / 100;
-      return null;
+      const tonnes = Number(data);
+      return Number.isFinite(tonnes) && tonnes > 0 ? tonnes * 1000 : null;
     }
+
+    const { data, error } = await this.db
+      .from('csi_pyrolysis_batches')
+      .select('feedstock_quantity, yield_percent')
+      .eq('id', runId)
+      .maybeSingle();
+    if (error) throw new BadRequestException(error.message);
+    const row = data as { feedstock_quantity?: number; yield_percent?: number } | null;
+    if (!row) return null;
+    const feedstock = Number(row.feedstock_quantity);
+    const yieldPercent = Number(row.yield_percent);
+    if (feedstock > 0 && yieldPercent > 0) return (feedstock * yieldPercent) / 100;
     return null;
   }
 

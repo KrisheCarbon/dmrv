@@ -225,6 +225,16 @@ export async function uploadRainbowPhotos(
       }),
     );
   }
+  if (next.volume_level_photo_local_uri) {
+    next.volume_level_photo_url = await uploadLocalPhoto(
+      next.volume_level_photo_local_uri,
+      next.volume_level_photo_url,
+      buildPyrolysisPhotoPath(serverBatchId, "stage", {
+        stage: "volume_level",
+        ext: photoExt(next.volume_level_photo_local_uri),
+      }),
+    );
+  }
   const withQuench = await uploadRainbowQuenchMedia(serverBatchId, next);
   const spots = await Promise.all(
     (withQuench.sample_spots ?? []).map(async (spot) => {

@@ -99,6 +99,8 @@ export interface RainbowRunProof {
   last_layer_confirmed: boolean;
   flame_curtain_photo_url: string | null;
   flame_curtain_captured_at: string | null;
+  volume_level_photo_url?: string | null;
+  volume_level_captured_at?: string | null;
   quench_start_photo_url: string | null;
   quench_start_captured_at: string | null;
   quench_end_photo_url: string | null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import PyrolysisPhotoThumb from "./PyrolysisPhotoThumb";
 import { createSignedStorageUrl } from "@/lib/privateStorage";
 import { PYROLYSIS_PHOTOS_BUCKET, formatDateTime, type RainbowRunProof } from "./productionLib";
@@ -131,16 +131,21 @@ export default function RainbowRunProofView({
   proof,
   photoLayout,
   batchId,
+  fill,
 }: {
   proof: RainbowRunProof | null;
   photoLayout: "drawer" | "page";
   batchId: string;
+  fill?: ReactNode;
 }) {
   if (!proof) {
     return (
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
-        <h3 className="text-sm font-semibold text-neutral-950">Run proof</h3>
-        <p className="mt-1 text-sm text-neutral-900">No moisture or process photos on this run.</p>
+        <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
+        <p className="mt-1 text-sm text-neutral-900">
+          The biochar level photo is taken before quenching. Record how full the kiln is under it.
+        </p>
+        {fill ? <div className="mt-3">{fill}</div> : null}
       </section>
     );
   }
@@ -195,6 +200,23 @@ export default function RainbowRunProofView({
             capturedAt={proof.flame_curtain_captured_at}
             photoLayout={photoLayout}
           />
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
+        <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
+        <p className="mt-1 text-sm text-neutral-900">
+          Photograph the biochar surface before quenching, then record how full the kiln is. The quantity is that fill times the kontikki capacity times its dry bulk density.
+        </p>
+        <div className="mt-3 grid gap-3">
+          <ProofPhoto
+            anchor="volume-level"
+            label="Biochar level in the kiln"
+            path={proof.volume_level_photo_url ?? null}
+            capturedAt={proof.volume_level_captured_at ?? null}
+            photoLayout={photoLayout}
+          />
+          {fill}
         </div>
       </section>
 
