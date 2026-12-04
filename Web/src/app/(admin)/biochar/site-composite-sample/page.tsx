@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PageHeader from "@/components/PageHeader";
 import { fetchOwnProfile } from "@/lib/awsDataBrowser";
 import {
@@ -72,25 +71,6 @@ export default function SiteCompositeSamplePage() {
       <PageHeader
         title="Site composite sample"
         description="Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, calculated from the feedstock bulk density, or 6 months after production started."
-        action={
-          <DownloadExcelButton
-            filename="site-composite-samples.xlsx"
-            sheet="Site composite"
-            columns={[
-              { label: "Batch", key: "batch_code" },
-              { label: "Site", key: "site_name" },
-              { label: "Zone", key: "zone_name" },
-              { label: "Feedstock", key: "feedstock_name" },
-              { label: "Started", key: "started_on" },
-              { label: "Ended", key: "ended_on" },
-              { label: "Dry biochar (t)", key: "dry_biochar_tonnes" },
-              { label: "Runs", key: "run_count" },
-              { label: "Closed because", key: "close_reason" },
-              { label: "Sample", value: (row) => (row.sample ? "Collected" : "Needed") },
-            ]}
-            rows={rows}
-          />
-        }
       />
       {!canView && role ? (
         <p className="text-sm text-status-error">You cannot view site composite samples.</p>
