@@ -129,6 +129,7 @@ export default function ProductionBatchSamplePage({
         <BatchDetail
           detail={detail}
           canCollect={canCollect}
+          backToBatch={Boolean(onExit)}
           onBack={() => {
             if (onExit) onExit();
             else {
@@ -174,18 +175,20 @@ export default function ProductionBatchSamplePage({
 function BatchDetail({
   detail,
   canCollect,
+  backToBatch,
   onBack,
   onChanged,
 }: {
   detail: ProductionBatchSampleDetail;
   canCollect: boolean;
+  backToBatch: boolean;
   onBack: () => void;
   onChanged: () => void;
 }) {
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-brand-dark">
-        {onExit ? "Batch" : "All batches"}
+        {backToBatch ? "← Batch" : "← All batches"}
       </button>
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{detail.zone_name}</h2>
