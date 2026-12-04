@@ -34,7 +34,15 @@ function formatTonnes(value: number): string {
   return `${value.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t`;
 }
 
-export default function SiteCompositeSamplePage({ embedded = false }: { embedded?: boolean }) {
+export default function SiteCompositeSamplePage({
+  embedded = false,
+  focusKey = null,
+  onExit,
+}: {
+  embedded?: boolean;
+  focusKey?: string | null;
+  onExit?: () => void;
+}) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<SiteCompositeBatchCard[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -61,6 +69,10 @@ export default function SiteCompositeSamplePage({ embedded = false }: { embedded
       await load();
     })();
   }, []);
+
+  useEffect(() => {
+    if (focusKey) setSelectedId(focusKey);
+  }, [focusKey]);
 
   const canView = role ? canViewSiteCompositeSample(role) : false;
   const canCollect = role ? canCollectSiteCompositeSample(role) : false;
@@ -122,7 +134,11 @@ export default function SiteCompositeSamplePage({ embedded = false }: { embedded
         <BatchDetail
           card={selected}
           canCollect={canCollect}
-          onBack={() => setSelectedId(null)}
+          backLabel={onExit ? "Batch" : "All batches"}
+          onBack={() => {
+            if (onExit) onExit();
+            else setSelectedId(null);
+          }}
           onSaved={() => {
             setSelectedId(null);
             void load();
@@ -156,9 +172,6 @@ export default function SiteCompositeSamplePage({ embedded = false }: { embedded
               <span className="text-xs font-medium text-brand-dark">
                 {row.sample ? "Synced" : "Sample not taken"}
               </span>
-              {row.sample ? null : (
-                <span className="text-sm text-brand-dark">{row.supervisor_notice}</span>
-              )}
             </button>
           ))}
         </div>
@@ -170,11 +183,13 @@ export default function SiteCompositeSamplePage({ embedded = false }: { embedded
 function BatchDetail({
   card,
   canCollect,
+  backLabel,
   onBack,
   onSaved,
 }: {
   card: SiteCompositeBatchCard;
   canCollect: boolean;
+  backLabel: string;
   onBack: () => void;
   onSaved: () => void;
 }) {
@@ -235,8 +250,8 @@ function BatchDetail({
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-brand-dark">
-        All batches
+      <button type="button" onClick={onBack} className="min-h-12 text-base font-medium text-brand-dark">
+        {backLabel}
       </button>
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{card.batch_code}</h2>

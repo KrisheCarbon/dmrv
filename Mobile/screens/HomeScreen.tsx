@@ -124,19 +124,11 @@ const BASE_MODULES = [
     roles: ["admin", "manager"]
   },
   {
-    id: "site-composite",
-    title: "Site composite sample",
-    desc: "One sample from each site after a batch closes",
+    id: "sample",
+    title: "Sample",
+    desc: "Production batches, site samples, and the final lab sample",
     active: true,
     screen: "SiteCompositeSample",
-    roles: ["admin", "manager", "supervisor"]
-  },
-  {
-    id: "production-batch-sample",
-    title: "Final sample",
-    desc: "Match each site QR, then take the lab packet",
-    active: true,
-    screen: "ProductionBatchSample",
     roles: ["admin", "manager", "supervisor"]
   },
   {

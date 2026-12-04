@@ -61,7 +61,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/biochar/biomass-collection", label: "Biomass collection" },
       { href: "/biochar/production", label: "Kiln runs" },
       { href: "/biochar/production-batches", label: "Production batches" },
-      { href: "/biochar/samples", label: "Samples" },
+      { href: "/biochar/samples", label: "Sample" },
       { href: "/biochar/mixing", label: "Mixing" },
       { href: "/biochar/application", label: "Application" },
       { href: "/biochar/fuel", label: "Fuel" },

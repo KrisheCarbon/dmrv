@@ -30,10 +30,12 @@ import {
 
 type DraftPhoto = { uri: string; metadata: FieldPhotoMetadata };
 
-export default function ProductionBatchSampleScreen({ navigation }) {
+export default function ProductionBatchSampleScreen({ navigation, route }) {
+  const lockedBatchId =
+    typeof route?.params?.productionBatchId === "string" ? route.params.productionBatchId : null;
   const [rows, setRows] = useState<ProductionBatchSampleSummary[]>([]);
   const [local, setLocal] = useState<LocalProductionBatchSample[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(lockedBatchId);
   const [detail, setDetail] = useState<ProductionBatchSampleDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,7 +61,8 @@ export default function ProductionBatchSampleScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load]),
+      if (lockedBatchId) void open(lockedBatchId);
+    }, [load, lockedBatchId]),
   );
 
   async function open(id: string) {
@@ -80,9 +83,16 @@ export default function ProductionBatchSampleScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
         <Pressable
           style={styles.back}
-          onPress={() => (selectedId ? setSelectedId(null) : navigation.goBack())}
+          onPress={() => {
+            if (lockedBatchId) {
+              navigation.goBack();
+              return;
+            }
+            if (selectedId) setSelectedId(null);
+            else navigation.goBack();
+          }}
         >
-          <Text style={styles.backText}>{selectedId ? "All batches" : "Back"}</Text>
+          <Text style={styles.backText}>{lockedBatchId ? "Batch" : selectedId ? "All batches" : "Back"}</Text>
         </Pressable>
         <ScreenHeader title="Final sample" />
         {selected ? (

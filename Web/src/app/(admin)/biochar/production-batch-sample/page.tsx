@@ -22,7 +22,15 @@ import {
   uploadProductionBatchReport,
 } from "./actions";
 
-export default function ProductionBatchSamplePage({ embedded = false }: { embedded?: boolean }) {
+export default function ProductionBatchSamplePage({
+  embedded = false,
+  focusBatchId = null,
+  onExit,
+}: {
+  embedded?: boolean;
+  focusBatchId?: string | null;
+  onExit?: () => void;
+}) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<ProductionBatchSampleSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -62,6 +70,10 @@ export default function ProductionBatchSamplePage({ embedded = false }: { embedd
       await load();
     })();
   }, []);
+
+  useEffect(() => {
+    if (focusBatchId) void open(focusBatchId);
+  }, [focusBatchId]);
 
   const canView = role ? canViewSiteCompositeSample(role) : false;
   const canCollect = role ? canCollectSiteCompositeSample(role) : false;
@@ -118,8 +130,11 @@ export default function ProductionBatchSamplePage({ embedded = false }: { embedd
           detail={detail}
           canCollect={canCollect}
           onBack={() => {
-            setSelectedId(null);
-            setDetail(null);
+            if (onExit) onExit();
+            else {
+              setSelectedId(null);
+              setDetail(null);
+            }
           }}
           onChanged={() => {
             void load();
@@ -170,7 +185,7 @@ function BatchDetail({
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-brand-dark">
-        All batches
+        {onExit ? "Batch" : "All batches"}
       </button>
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{detail.zone_name}</h2>

@@ -44,6 +44,114 @@ function sampleKey(productionBatchId: string, siteKey: string | null | undefined
   return `${productionBatchId}:${siteKey || "unassigned"}`;
 }
 
+function siteStatus(
+  row: SiteCompositeBatchCard | null,
+  saved: LocalSiteCompositeSample | undefined,
+): string {
+  if (row?.sample) return "Synced";
+  if (saved?.syncStatus === "failed") return "Failed";
+  if (saved) return "Saved on this phone";
+  return "Sample not taken";
+}
+
+type BatchGroup = {
+  id: string;
+  code: string;
+  zone: string;
+  feedstock: string;
+  tonnes: number;
+  closeReason: SiteCompositeBatchCard["close_reason"];
+  startedOn: string;
+  endedOn: string;
+  notice: string;
+  collected: number;
+  sites: Array<{ key: string; card: SiteCompositeBatchCard | null; saved?: LocalSiteCompositeSample }>;
+};
+
+function groupBatches(rows: SiteCompositeBatchCard[], local: LocalSiteCompositeSample[]): BatchGroup[] {
+  const groups = new Map<string, BatchGroup>();
+  function ensure(id: string, seed: Omit<BatchGroup, "id" | "collected" | "sites">): BatchGroup {
+    const existing = groups.get(id);
+    if (existing) return existing;
+    const created: BatchGroup = { id, ...seed, collected: 0, sites: [] };
+    groups.set(id, created);
+    return created;
+  }
+  for (const row of rows) {
+    const group = ensure(row.production_batch_id, {
+      code: row.batch_code,
+      zone: row.zone_name,
+      feedstock: row.feedstock_name,
+      tonnes: row.dry_biochar_tonnes,
+      closeReason: row.close_reason,
+      startedOn: row.started_on,
+      endedOn: row.ended_on,
+      notice: row.supervisor_notice,
+    });
+    const key = sampleKey(row.production_batch_id, row.site_key);
+    const saved = local.find((item) => sampleKey(item.productionBatchId, item.siteKey) === key);
+    group.sites.push({ key, card: row, saved });
+  }
+  for (const saved of local) {
+    const group = ensure(saved.productionBatchId, {
+      code: saved.batchCode,
+      zone: saved.zoneName,
+      feedstock: saved.feedstockName,
+      tonnes: saved.dryBiocharTonnes,
+      closeReason: saved.closeReason,
+      startedOn: saved.startedOn,
+      endedOn: saved.endedOn,
+      notice: siteCompositeSupervisorNotice(saved.closeReason, saved.startedOn, saved.dryBiocharTonnes),
+    });
+    const key = sampleKey(saved.productionBatchId, saved.siteKey);
+    if (group.sites.some((site) => site.key === key)) continue;
+    group.sites.push({ key, card: null, saved });
+  }
+  for (const group of groups.values()) {
+    group.collected = group.sites.filter((site) => siteStatus(site.card, site.saved) !== "Sample not taken").length;
+  }
+  return [...groups.values()];
+}
+
+function BatchOverview({
+  batch,
+  onOpenSite,
+  onCreateFinal,
+}: {
+  batch: BatchGroup;
+  onOpenSite: (key: string) => void;
+  onCreateFinal: () => void;
+}) {
+  return (
+    <View style={styles.overview}>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{batch.code}</Text>
+        <Text style={styles.meta}>{batch.zone} · {batch.feedstock}</Text>
+        <Text style={styles.meta}>
+          {formatTonnes(batch.tonnes)} · closed on {batch.closeReason} · {batch.sites.length} sites
+        </Text>
+        <Text style={styles.meta}>
+          {formatDay(batch.startedOn)} – {formatDay(batch.endedOn)}
+        </Text>
+        <Text style={styles.waiting}>{batch.notice}</Text>
+      </View>
+      <Text style={styles.section}>Site composite sample</Text>
+      {batch.sites.map((site) => {
+        const name = site.card?.site_name ?? site.saved?.siteName ?? "Site";
+        const runs = site.card?.run_count ?? site.saved?.runCount ?? 0;
+        return (
+          <Pressable key={site.key} style={styles.card} onPress={() => onOpenSite(site.key)}>
+            <Text style={styles.cardTitle}>{name}</Text>
+            <Text style={styles.meta}>{formatRuns(runs)} kiln runs</Text>
+            <Text style={styles.status}>{siteStatus(site.card, site.saved)}</Text>
+          </Pressable>
+        );
+      })}
+      <PrimaryButton title="Create final sample" onPress={onCreateFinal} />
+    </View>
+  );
+}
+
 function formatRuns(value: number): string {
   return value.toLocaleString("en-IN");
 }
@@ -74,7 +182,8 @@ function cardFromLocal(saved: LocalSiteCompositeSample): SiteCompositeBatchCard 
 export default function SiteCompositeSampleScreen({ navigation }) {
   const [rows, setRows] = useState<SiteCompositeBatchCard[]>([]);
   const [local, setLocal] = useState<LocalSiteCompositeSample[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -102,27 +211,33 @@ export default function SiteCompositeSampleScreen({ navigation }) {
     }, [load]),
   );
 
-  const selectedLocal = local.find((row) => sampleKey(row.productionBatchId, row.siteKey) === selectedId) ?? null;
+  const selectedLocal = local.find((row) => sampleKey(row.productionBatchId, row.siteKey) === siteId) ?? null;
   const selected =
-    rows.find((row) => sampleKey(row.production_batch_id, row.site_key) === selectedId) ??
+    rows.find((row) => sampleKey(row.production_batch_id, row.site_key) === siteId) ??
     (selectedLocal ? cardFromLocal(selectedLocal) : null);
-  const localOnly = local.filter(
-    (item) => !rows.some((row) => sampleKey(row.production_batch_id, row.site_key) === sampleKey(item.productionBatchId, item.siteKey)),
-  );
-  const waiting = rows.filter(
-    (row) => !row.sample && !local.some((item) => sampleKey(item.productionBatchId, item.siteKey) === sampleKey(row.production_batch_id, row.site_key)),
-  ).length;
+  const batches = groupBatches(rows, local);
+  const openBatch = batches.find((batch) => batch.id === batchId) ?? null;
 
   return (
     <ScreenShell>
       <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
         <Pressable
           style={styles.back}
-          onPress={() => (selectedId ? setSelectedId(null) : navigation.goBack())}
+          onPress={() => {
+            if (siteId) {
+              setSiteId(null);
+              return;
+            }
+            if (batchId) {
+              setBatchId(null);
+              return;
+            }
+            navigation.goBack();
+          }}
         >
-          <Text style={styles.backText}>{selectedId ? "All batches" : "Back"}</Text>
+          <Text style={styles.backText}>{siteId ? "Batch" : batchId ? "All batches" : "Back"}</Text>
         </Pressable>
-        <ScreenHeader title="Site composite sample" />
+        <ScreenHeader title={siteId ? "Site composite sample" : "Sample"} />
         {selected ? (
           <BatchSample
             card={selected}
@@ -131,53 +246,46 @@ export default function SiteCompositeSampleScreen({ navigation }) {
               void load();
             }}
           />
+        ) : openBatch ? (
+          <BatchOverview
+            batch={openBatch}
+            onOpenSite={(key) => setSiteId(key)}
+            onCreateFinal={() =>
+              navigation.navigate("ProductionBatchSample", { productionBatchId: openBatch.id })
+            }
+          />
         ) : (
           <>
             <Text style={styles.body}>
-              Take one Site Composite Sample from each site after the zone batch reaches 200 tonnes, from each kiln's dry bulk density, or 6 months after it started.
+              Production batches assigned to you. A batch closes at 200 tonnes, counting every site, or 6 months after it started. Open a batch to take one site composite sample from each site, then create the final sample.
             </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            {!loading && rows.length === 0 ? (
+            {!loading && batches.length === 0 ? (
               <Text style={styles.body}>No production batch has closed yet.</Text>
             ) : null}
-            {!loading && waiting > 0 ? (
-              <Text style={styles.waiting}>
-                {waiting === 1 ? "1 site needs a sample" : `${waiting} sites need a sample`}
-              </Text>
-            ) : null}
-            {localOnly.map((saved) => (
+            {batches.map((batch) => (
               <Pressable
-                key={sampleKey(saved.productionBatchId, saved.siteKey)}
+                key={batch.id}
                 style={styles.card}
-                onPress={() => setSelectedId(sampleKey(saved.productionBatchId, saved.siteKey))}
+                onPress={() => {
+                  setSiteId(null);
+                  setBatchId(batch.id);
+                }}
               >
-                <Text style={styles.cardTitle}>{saved.siteName}</Text>
-                <Text style={styles.meta}>{saved.feedstockName}</Text>
+                <Text style={styles.cardTitle}>{batch.code}</Text>
+                <Text style={styles.meta}>{batch.zone} · {batch.feedstock}</Text>
+                <Text style={styles.meta}>
+                  {formatTonnes(batch.tonnes)} · {batch.sites.length} sites · closed on {batch.closeReason}
+                </Text>
+                <Text style={styles.meta}>
+                  {formatDay(batch.startedOn)} – {formatDay(batch.endedOn)}
+                </Text>
                 <Text style={styles.status}>
-                  {saved.syncStatus === "failed" ? "Failed" : "Saved on this phone"}
+                  {batch.collected} of {batch.sites.length} site samples
                 </Text>
               </Pressable>
             ))}
-            {rows.map((row) => {
-              const key = sampleKey(row.production_batch_id, row.site_key);
-              const saved = local.find((item) => sampleKey(item.productionBatchId, item.siteKey) === key);
-              const status = row.sample ? "Synced" : saved?.syncStatus === "failed" ? "Failed" : saved ? "Saved on this phone" : "Sample not taken";
-              return (
-                <Pressable key={key} style={styles.card} onPress={() => setSelectedId(key)}>
-                  <Text style={styles.cardTitle}>{row.site_name}</Text>
-                  <Text style={styles.meta}>{row.feedstock_name}</Text>
-                  <Text style={styles.meta}>
-                    {formatTonnes(row.dry_biochar_tonnes)} · {formatRuns(row.run_count)} kiln runs · closed on {row.close_reason}
-                  </Text>
-                  {row.sample ? null : <Text style={styles.waiting}>{row.supervisor_notice}</Text>}
-                  <Text style={styles.meta}>
-                    {formatDay(row.started_on)} – {formatDay(row.ended_on)}
-                  </Text>
-                  <Text style={styles.status}>{status}</Text>
-                </Pressable>
-              );
-            })}
           </>
         )}
       </ScrollView>
@@ -426,5 +534,12 @@ const styles = StyleSheet.create({
     fontSize: typeScale.body,
     color: colors.error,
   },
+  section: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.heading,
+    color: colors.brunswick,
+    marginTop: spacing.sm,
+  },
+  overview: { gap: spacing.md },
   actions: { gap: spacing.sm, marginTop: spacing.md },
 });
