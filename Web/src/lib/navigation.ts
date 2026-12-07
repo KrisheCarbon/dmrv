@@ -78,6 +78,7 @@ export const MAIN_NAV: NavEntry[] = [
     children: [
       { href: "/operations", label: "Overview", exact: true },
       { href: "/operations/trainings", label: "Trainings" },
+      { href: "/operations/online-trainings", label: "Online trainings" },
       { href: "/operations/inspections", label: "Inspections" },
       { href: "/operations/intents", label: "Intents" },
       { href: "/operations/queries", label: "Queries" },
@@ -140,7 +141,7 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "operations",
     title: "Operations",
-    description: "Trainings, inspections, intents, and field updates.",
+    description: "Trainings, online trainings, inspections, intents, and field updates.",
     href: "/operations",
     links: MAIN_NAV.find(
       (n): n is NavGroupConfig =>

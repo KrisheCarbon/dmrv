@@ -24,6 +24,7 @@ import { BiomassCollectionsModule } from './biomass-collections/biomass-collecti
 import { KilnBatchesModule } from './kiln-batches/kiln-batches.module';
 import { SensorReadingsModule } from './sensor-readings/sensor-readings.module';
 import { TrainingsModule } from './trainings/trainings.module';
+import { OnlineTrainingsModule } from './online-trainings/online-trainings.module';
 import { FarmersNetworkModule } from './farmers-network/farmers-network.module';
 import { ClustersModule } from './clusters/clusters.module';
 import { VerificationReportsModule } from './verification-reports/verification-reports.module';
@@ -60,6 +61,7 @@ import { DashboardController } from './dashboard/dashboard.controller';
     KilnBatchesModule,
     SensorReadingsModule,
     TrainingsModule,
+    OnlineTrainingsModule,
     FarmersNetworkModule,
     ClustersModule,
     VerificationReportsModule,

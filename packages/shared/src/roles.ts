@@ -71,6 +71,7 @@ export const DMRV_VIEWER_PATHS: readonly string[] = [
   "/network/farmers",
   "/biochar",
   "/operations/trainings",
+  "/operations/online-trainings",
   "/operations/inspections",
   "/operations/queries",
   "/operations/updates",
@@ -173,6 +174,13 @@ export const UPDATE_SEND_ROLES: readonly UserRole[] = ["admin"];
 
 export function canSendUpdates(role: string): boolean {
   return isUserRole(role) && UPDATE_SEND_ROLES.includes(role);
+}
+
+/** Roles that can publish online training modules and read completion stats. */
+export const ONLINE_TRAINING_MANAGE_ROLES: readonly UserRole[] = ["admin", "manager"];
+
+export function canManageOnlineTrainings(role: string): boolean {
+  return isUserRole(role) && ONLINE_TRAINING_MANAGE_ROLES.includes(role);
 }
 
 /** Roles allowed to open Network (zones, kontikkis, clusters, partners, etc.). */

@@ -10,8 +10,8 @@ export default async function OperationsOverviewPage() {
       role={role}
       description={
         isDmrvViewer(role)
-          ? "Training records."
-          : "Trainings, inspections, intents, queries, and field updates."
+          ? "Training records and online trainings."
+          : "Trainings, online trainings, inspections, intents, queries, and field updates."
       }
     />
   );

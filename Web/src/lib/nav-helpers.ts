@@ -99,7 +99,7 @@ export function getDashboardSectionsForRole(role: string) {
               section.key === "network"
                 ? "Zones, kontikkis, clusters, partners, and farmers' basic details."
                 : section.key === "operations"
-                  ? "Training records."
+                  ? "Training records and online trainings."
                   : section.description,
           }
         : section;

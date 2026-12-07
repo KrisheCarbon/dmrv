@@ -52,6 +52,8 @@ export {
   canManageUsers,
   UPDATE_SEND_ROLES,
   canSendUpdates,
+  ONLINE_TRAINING_MANAGE_ROLES,
+  canManageOnlineTrainings,
   canAccessNetwork,
   NETWORK_ACCESS_ROLES,
   canAccessFarmersNetworkPortal,
@@ -79,6 +81,32 @@ export {
   canViewSiteCompositeSample,
 } from "./roles";
 export type { UserRole } from "./roles";
+
+export {
+  ONLINE_TRAINING_LANGUAGES,
+  ONLINE_TRAINING_VIDEO_LIMIT,
+  isOnlineTrainingLanguage,
+  onlineTrainingLanguageLabel,
+  progressPercent,
+  videoStatusLabel,
+  moduleStatusLabel,
+  summarizeVideos,
+  normalizeVideoUrl,
+  parseVideoLink,
+} from "./onlineTrainings";
+export type {
+  OnlineTrainingLanguage,
+  OnlineTrainingVideo,
+  OnlineTrainingModule,
+  OnlineTrainingMark,
+  OnlineTrainingPersonProgress,
+  OnlineTrainingStats,
+  OnlineTrainingVideoProgress,
+  OnlineTrainingModuleProgress,
+  OnlineTrainingPersonDetail,
+  VideoLinkKind,
+  ParsedVideoLink,
+} from "./onlineTrainings";
 
 export const CROP_OPTIONS = ["Cotton", "Chilli", "Corn Cobs", "Other"] as const;
 
