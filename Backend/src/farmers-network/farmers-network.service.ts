@@ -37,6 +37,10 @@ import {
 } from '../farms/farm-visibility';
 import { historyForPatch, writeKeepingEnteredValues } from '../farms/edit-history';
 import { fetchAllPages } from '../database/fetch-all-pages';
+import {
+  fetchAllPagesOmittingMissing,
+  selectOmittingMissing,
+} from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { namesById } from '../common/entry-person';
 
@@ -248,6 +252,36 @@ export class FarmersNetworkService {
     return rows;
   }
 
+  /**
+   * Load child rows, and if the database has not been migrated yet, drop the
+   * missing column and try again. Later farm-id groups reuse that shorter select.
+   */
+  private async fetchByFarmIdsOmittingMissing<T>(
+    initialSelect: string,
+    farmIds: string[] | null,
+    run: (
+      select: string,
+      ids: string[] | null,
+      from: number,
+      to: number,
+    ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  ): Promise<T[]> {
+    let select = initialSelect;
+    const load = (ids: string[] | null) =>
+      fetchAllPagesOmittingMissing(select, (nextSelect, from, to) => {
+        select = nextSelect;
+        return run(nextSelect, ids, from, to);
+      });
+
+    if (!farmIds) return load(null);
+    if (farmIds.length === 0) return [];
+    const rows: T[] = [];
+    for (const chunk of this.chunkIds(farmIds)) {
+      rows.push(...(await load(chunk)));
+    }
+    return rows;
+  }
+
   private asArray<T>(value: T | T[] | null | undefined): T[] {
     if (!value) return [];
     return Array.isArray(value) ? value : [value];
@@ -386,15 +420,19 @@ export class FarmersNetworkService {
     }
     if (farmIds && farmIds.length === 0) return [];
 
-    const rows = await this.fetchByFarmIds<Record<string, unknown>>(farmIds, (ids, from, to) => {
-      let query = this.db
-        .from('farm_fields')
-        .select(FIELD_SELECT)
-        .order('created_at', { ascending: false })
-        .range(from, to);
-      if (ids) query = query.in('farm_id', ids);
-      return query;
-    });
+    const rows = await this.fetchByFarmIdsOmittingMissing<Record<string, unknown>>(
+      FIELD_SELECT,
+      farmIds,
+      (select, ids, from, to) => {
+        let query = this.db
+          .from('farm_fields')
+          .select(select)
+          .order('created_at', { ascending: false })
+          .range(from, to);
+        if (ids) query = query.in('farm_id', ids);
+        return query;
+      },
+    );
 
     const fields = await this.withEnteredBy(rows.map((row) => this.mapField(row)));
     return isDmrvViewer(user.role) ? fields.map((field) => toDmrvViewerField(field)) : fields;
@@ -402,15 +440,12 @@ export class FarmersNetworkService {
 
   async getField(user: AuthenticatedUser, id: string): Promise<FarmFieldRecord> {
     this.assertAccess(user);
-    const { data, error } = await this.db
-      .from('farm_fields')
-      .select(FIELD_SELECT)
-      .eq('id', id)
-      .maybeSingle();
-
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      FIELD_SELECT,
+      (select) => this.db.from('farm_fields').select(select).eq('id', id).maybeSingle(),
+    );
     if (!data) throw new NotFoundException('Field not found');
-    const field = this.mapField(data as Record<string, unknown>);
+    const field = this.mapField(data);
     await this.getFarm(user, field.farm_id);
     return isDmrvViewer(user.role) ? toDmrvViewerField(field) : field;
   }
@@ -504,14 +539,12 @@ export class FarmersNetworkService {
       ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
-    const { data, error } = await this.db
-      .from('farm_fields')
-      .insert(insert)
-      .select(FIELD_SELECT)
-      .single();
-
-    if (error) throw new BadRequestException(error.message);
-    return this.mapField(data as Record<string, unknown>);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      FIELD_SELECT,
+      (select) => this.db.from('farm_fields').insert(insert).select(select).single(),
+    );
+    if (!data) throw new BadRequestException('Field could not be saved.');
+    return this.mapField(data);
   }
 
   async updateField(
@@ -570,17 +603,15 @@ export class FarmersNetworkService {
     );
     if (history) patch.edit_history = history;
 
-    const { data, error } = await writeKeepingEnteredValues(patch, (body) =>
-      this.db
-        .from('farm_fields')
-        .update(body)
-        .eq('id', id)
-        .select(FIELD_SELECT)
-        .single(),
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      FIELD_SELECT,
+      (select) =>
+        writeKeepingEnteredValues(patch, (body) =>
+          this.db.from('farm_fields').update(body).eq('id', id).select(select).single(),
+        ),
     );
-
-    if (error) throw new BadRequestException(error.message);
-    return this.mapField(data as Record<string, unknown>);
+    if (!data) throw new BadRequestException('Field could not be saved.');
+    return this.mapField(data);
   }
 
   // ---------------------------------------------------------------------------
@@ -598,15 +629,19 @@ export class FarmersNetworkService {
     const farmIds = farmId ? [farmId] : await this.visibleFarmIds(user);
     if (farmIds && farmIds.length === 0) return [];
 
-    const rows = await this.fetchByFarmIds<Record<string, unknown>>(farmIds, (ids, from, to) => {
-      let query = this.db
-        .from('farmer_consents')
-        .select(CONSENT_SELECT)
-        .order('consent_date', { ascending: false })
-        .range(from, to);
-      if (ids) query = query.in('farm_id', ids);
-      return query;
-    });
+    const rows = await this.fetchByFarmIdsOmittingMissing<Record<string, unknown>>(
+      CONSENT_SELECT,
+      farmIds,
+      (select, ids, from, to) => {
+        let query = this.db
+          .from('farmer_consents')
+          .select(select)
+          .order('consent_date', { ascending: false })
+          .range(from, to);
+        if (ids) query = query.in('farm_id', ids);
+        return query;
+      },
+    );
 
     return this.withEnteredBy(rows.map((row) => this.mapConsent(row)));
   }
@@ -637,14 +672,12 @@ export class FarmersNetworkService {
       ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
-    const { data, error } = await this.db
-      .from('farmer_consents')
-      .insert(insert)
-      .select(CONSENT_SELECT)
-      .single();
-
-    if (error) throw new BadRequestException(error.message);
-    return this.mapConsent(data as Record<string, unknown>);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      CONSENT_SELECT,
+      (select) => this.db.from('farmer_consents').insert(insert).select(select).single(),
+    );
+    if (!data) throw new BadRequestException('Consent could not be saved.');
+    return this.mapConsent(data);
   }
 
   // ---------------------------------------------------------------------------
@@ -776,13 +809,15 @@ export class FarmersNetworkService {
     // stay on the network list, not on every farmer page.
     if (options?.farmId) {
       const farmId = options.farmId;
-      const rows = await fetchAllPages<Record<string, unknown>>((from, to) =>
-        this.db
-          .from('soil_tests')
-          .select(SOIL_TEST_SELECT)
-          .eq('farm_id', farmId)
-          .order('sample_date', { ascending: false })
-          .range(from, to),
+      const rows = await fetchAllPagesOmittingMissing<Record<string, unknown>>(
+        SOIL_TEST_SELECT,
+        (select, from, to) =>
+          this.db
+            .from('soil_tests')
+            .select(select)
+            .eq('farm_id', farmId)
+            .order('sample_date', { ascending: false })
+            .range(from, to),
       );
       return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row)));
     }
@@ -791,11 +826,13 @@ export class FarmersNetworkService {
     const collectorIds =
       user.role === 'supervisor' ? await this.supervisedCollectorIds(user.id) : [];
 
+    let soilSelect = SOIL_TEST_SELECT;
     const load = (chunk: string[] | null) =>
-      fetchAllPages<Record<string, unknown>>((from, to) => {
+      fetchAllPagesOmittingMissing<Record<string, unknown>>(soilSelect, (select, from, to) => {
+        soilSelect = select;
         let query = this.db
           .from('soil_tests')
-          .select(SOIL_TEST_SELECT)
+          .select(select)
           .order('sample_date', { ascending: false })
           .range(from, to);
 
@@ -851,15 +888,12 @@ export class FarmersNetworkService {
     if (isDmrvViewer(user.role)) {
       throw new ForbiddenException('dMRV viewers cannot open soil samples.');
     }
-    const { data, error } = await this.db
-      .from('soil_tests')
-      .select(SOIL_TEST_SELECT)
-      .eq('id', id)
-      .maybeSingle();
-
-    if (error) throw new BadRequestException(error.message);
+    const data = await selectOmittingMissing<Record<string, unknown>>(
+      SOIL_TEST_SELECT,
+      (select) => this.db.from('soil_tests').select(select).eq('id', id).maybeSingle(),
+    );
     if (!data) throw new NotFoundException('Soil sample not found');
-    const test = this.mapSoilTest(data as Record<string, unknown>);
+    const test = this.mapSoilTest(data);
     if (!(await this.supervisesSample(user, test))) {
       await this.getFarm(user, test.farm_id);
     }

@@ -20,6 +20,12 @@ describe('columnMissingFrom', () => {
       ),
     ).toBe('uploaded_at');
   });
+
+  it('reads farm_fields.uploaded_at from the farmers export error', () => {
+    expect(columnMissingFrom('column farm_fields.uploaded_at does not exist')).toBe(
+      'uploaded_at',
+    );
+  });
 });
 
 describe('omitListedColumn', () => {
@@ -32,6 +38,23 @@ describe('omitListedColumn', () => {
     expect(
       omitListedColumn('bag_code, buyer_name, buyer_contact,', 'bag_code'),
     ).toBe('buyer_name, buyer_contact,');
+  });
+
+  it('drops uploaded_at from a field select and keeps the farm embed', () => {
+    const select = `
+  created_at,
+  updated_at,
+  uploaded_at,
+  farm:farms (
+    id,
+    farmer_name
+  )
+`;
+    const next = omitListedColumn(select, 'uploaded_at');
+    expect(next).not.toMatch(/\buploaded_at\b/);
+    expect(next).toMatch(/farm:farms/);
+    expect(next).toMatch(/farmer_name/);
+    expect(next).not.toMatch(/,\s*,/);
   });
 
   it('leaves nested fields in place when the missing column is last', () => {
