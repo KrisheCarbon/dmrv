@@ -61,15 +61,15 @@ async function mark(
   }
 }
 
-export function markOnlineTrainingSeen(videoId: string) {
+export async function markOnlineTrainingSeen(videoId: string) {
   return mark(videoId, "seen", "Could not record that you opened this video.");
 }
 
-export function markOnlineTrainingComplete(videoId: string) {
+export async function markOnlineTrainingComplete(videoId: string) {
   return mark(videoId, "complete", "Could not mark this video complete.");
 }
 
-export function markOnlineTrainingIncomplete(videoId: string) {
+export async function markOnlineTrainingIncomplete(videoId: string) {
   return mark(videoId, "uncomplete", "Could not undo that completion.");
 }
 
