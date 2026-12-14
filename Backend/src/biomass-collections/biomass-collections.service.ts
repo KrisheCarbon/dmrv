@@ -26,6 +26,7 @@ import {
   type GeoPoint,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { fetchAllPages } from '../database/fetch-all-pages';
 import {
   fetchAllPagesOmittingMissing,
   selectOmittingMissing,
@@ -114,6 +115,24 @@ export class BiomassCollectionsService {
       farm_field_id,
       used_acres,
     }));
+  }
+
+  /** Farm ids that already appear on a biomass trip. Used for the farmer list mark. */
+  async collectedFarmIds(user: AuthenticatedUser): Promise<string[]> {
+    this.assertMobileAccess(user);
+    const ids = new Set<string>();
+    const [sources, collections] = await Promise.all([
+      fetchAllPages<{ farm_id?: string | null }>((from, to) =>
+        this.db.from('biomass_collection_sources').select('farm_id').range(from, to),
+      ),
+      fetchAllPages<{ farm_id?: string | null }>((from, to) =>
+        this.db.from('biomass_collections').select('farm_id').range(from, to),
+      ),
+    ]);
+    for (const row of [...sources, ...collections]) {
+      if (row.farm_id) ids.add(String(row.farm_id));
+    }
+    return [...ids];
   }
 
   async listCollections(user: AuthenticatedUser): Promise<BiomassCollectionRecord[]> {

@@ -15,6 +15,10 @@ import SearchField from "../components/SearchField";
 import { ScreenShell } from "../components/ScreenHeader";
 import { useKeyboardOverlap } from "../hooks/useKeyboardOverlap";
 import { getFarmersChecklist } from "../services/farmersNetworkService";
+import {
+  farmerIdsIncludeBiomass,
+  listCollectedBiomassFarmIds,
+} from "../services/biomassCollectionService";
 import { listPhoneFarmers, subscribePhoneDirectory, syncPhoneDirectory } from "../services/phoneDirectory";
 import { getUserProfile } from "../services/userProfile";
 import {
@@ -35,6 +39,7 @@ const RECORD_FILTERS = [
   { key: "farms", label: "Farms", detail: "farms" },
   { key: "samples", label: "Soil", detail: "soil samples" },
   { key: "reports", label: "Reports", detail: "reports" },
+  { key: "biomass_pending", label: "Biomass pending", detail: "biomass collection pending" },
 ];
 
 function recordHint(selected) {
@@ -54,12 +59,15 @@ function matchesRecordFilter(checklist, farmerId, selected) {
   const hasFields = Boolean(item?.hasFields);
   const hasSample = Boolean(item?.hasSoilSample);
   const hasReport = Boolean(item?.hasSoilReport);
+  const hasBiomass = Boolean(item?.hasBiomass);
   if (selected.includes("farmer")) {
     return !hasFields && !hasSample && !hasReport;
   }
   if (selected.includes("farms") && !hasFields) return false;
   if (selected.includes("samples") && !hasSample) return false;
   if (selected.includes("reports") && !hasReport) return false;
+  // Pending means a farm exists and no biomass trip has named this farmer yet.
+  if (selected.includes("biomass_pending") && (!hasFields || hasBiomass)) return false;
   return true;
 }
 
@@ -187,11 +195,18 @@ export default function FarmerDashboardScreen({ navigation, route }) {
     const localFarmers = await listPhoneFarmers();
     setFarmers(localFarmers);
     setSyncProgress(getAllSyncProgress());
-    const checklist = await getFarmersChecklist(localFarmers.map((f) => f.id));
+    const [checklist, collected] = await Promise.all([
+      getFarmersChecklist(localFarmers.map((f) => f.id)),
+      listCollectedBiomassFarmIds(),
+    ]);
     for (const farmer of localFarmers) {
-      if (farmer.hasFarms && checklist[farmer.id]) {
-        checklist[farmer.id] = { ...checklist[farmer.id], hasFields: true };
-      }
+      const item = checklist[farmer.id];
+      if (!item) continue;
+      checklist[farmer.id] = {
+        ...item,
+        hasFields: item.hasFields || Boolean(farmer.hasFarms),
+        hasBiomass: farmerIdsIncludeBiomass(collected, farmer.id, farmer.serverId),
+      };
     }
     setChecklist(checklist);
   }, []);
@@ -374,7 +389,11 @@ export default function FarmerDashboardScreen({ navigation, route }) {
               onPress={() => toggleRecord(option.key)}
               accessibilityRole="button"
               accessibilityLabel={
-                option.key === "farmer" ? "Farmers with no farm yet" : `Has ${option.detail}`
+                option.key === "farmer"
+                  ? "Farmers with no farm yet"
+                  : option.key === "biomass_pending"
+                    ? "Farmers whose biomass collection is pending"
+                    : `Has ${option.detail}`
               }
               accessibilityState={{ selected }}
             >

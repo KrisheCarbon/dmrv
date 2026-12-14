@@ -24,6 +24,21 @@ import {
   uploadSoilReportFile,
 } from "../utils/farmerNetworkPhotoUpload";
 
+function parseFieldIds(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (id): id is string =>
+        typeof id === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id),
+    );
+  } catch {
+    return [];
+  }
+}
+
 function parseConsentCaptures(raw: string | null | undefined): ConsentPhotoCapture[] {
   if (!raw) return [];
   try {
@@ -158,6 +173,7 @@ export async function syncFarmerConsent(localId: string): Promise<void> {
     body: JSON.stringify({
       id: row.server_id || undefined,
       farm_id: farmer.serverId,
+      farm_field_ids: parseFieldIds(row.field_ids_json),
       agreement_type: row.agreement_type,
       consent_status: row.consent_status,
       consent_date: row.consent_date,

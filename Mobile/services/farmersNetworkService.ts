@@ -5,8 +5,11 @@ import {
   farmContainingPoint,
   formatSoilSampleCode,
   hasMappedBoundary,
+  consentEffectiveExpiry,
+  consentMarkTone,
   isFarmerProfileComplete,
   MIN_SOIL_SAMPLE_SITES,
+  resolveConsentDates,
   soilSampleCodeSerial,
   soilSampleToneFromStatuses,
   type ConsentPhotoCapture,
@@ -43,7 +46,18 @@ function shortCode(prefix: string): string {
 }
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function epochToIsoDate(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const date = new Date(ms);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 export function generateFarmerCode(): string {
@@ -473,13 +487,15 @@ export type ConsentFormInput = {
   consentStatus?: string;
   consentDate?: string;
   validFrom?: string;
-  validTo: string;
+  validTo?: string;
+  expiryYears?: number | null;
   agreementReference?: string;
   documentUri?: string;
   photos?: string[];
   photoCaptures?: ConsentPhotoCapture[];
   evidenceNotes?: string;
   fieldId?: string | null;
+  fieldIds?: string[];
 };
 
 export async function listConsentsForFarmer(
@@ -487,8 +503,12 @@ export async function listConsentsForFarmer(
 ): Promise<FarmerConsent[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<any>(
-    "SELECT * FROM farmer_consents WHERE farmer_id = ? ORDER BY consent_date DESC, created_at DESC",
-    [farmerId],
+    `SELECT * FROM farmer_consents
+     WHERE farmer_id = ?
+        OR farmer_id IN (SELECT server_id FROM farmers WHERE id = ? AND server_id IS NOT NULL)
+        OR farmer_id IN (SELECT id FROM farmers WHERE server_id = ?)
+     ORDER BY consent_date DESC, created_at DESC`,
+    [farmerId, farmerId, farmerId],
   );
   return rows.map(rowToFarmerConsent);
 }
@@ -502,19 +522,19 @@ export async function getLatestConsent(
 
 export function consentExpiryLabel(consent: FarmerConsent | null): string {
   if (!consent) return "No consent";
-  if (!consent.validTo) return consent.consentStatus || "Active";
+  const expiry = consentEffectiveExpiry({
+    consentDate: consent.consentDate,
+    validTo: consent.validTo,
+  });
   const today = todayIsoDate();
-  if (consent.validTo < today) return `Expired ${consent.validTo}`;
-  return `Active until ${consent.validTo}`;
+  if (expiry < today) return `Expired ${expiry}`;
+  return `Active until ${expiry}`;
 }
 
 export async function saveConsentLocal(
   farmerId: string,
   form: ConsentFormInput,
 ): Promise<string> {
-  if (!form.validTo?.trim()) {
-    throw new Error("Document expiry date is required.");
-  }
   const photoCount = form.photos?.length ?? 0;
   if (photoCount < 1) {
     throw new Error("Upload at least one document photo.");
@@ -532,15 +552,22 @@ export async function saveConsentLocal(
   const db = await getDb();
   const now = Date.now();
   const id = generateId();
-  const consentDate = form.consentDate || todayIsoDate();
+  const dates = resolveConsentDates({
+    signedDate: form.consentDate,
+    expiryDate: form.validTo,
+    expiryYears: form.expiryYears,
+    today: todayIsoDate(),
+  });
+  const fieldIds = (form.fieldIds ?? []).filter(Boolean);
   const row = farmerConsentToRow({
     farmerId,
-    fieldId: form.fieldId ?? null,
+    fieldId: fieldIds[0] ?? form.fieldId ?? null,
+    fieldIds,
     agreementType: form.agreementType.trim() || "Farmer consent",
     consentStatus: form.consentStatus || "active",
-    consentDate,
-    validFrom: form.validFrom || consentDate,
-    validTo: form.validTo.trim(),
+    consentDate: dates.consentDate,
+    validFrom: form.validFrom || dates.consentDate,
+    validTo: dates.validTo,
     agreementReference: form.agreementReference?.trim() || null,
     documentUri: form.documentUri || null,
     photos: form.photos ?? [],
@@ -892,7 +919,8 @@ export type FarmerChecklist = {
   hasSoilSample: boolean;
   soilSampleTone: SoilSampleTone;
   hasSoilReport: boolean;
-  hasConsent: boolean;
+  hasBiomass: boolean;
+  consentTone: "none" | "ok" | "warn" | "error";
 };
 
 export async function getFarmersChecklist(
@@ -907,13 +935,28 @@ export async function getFarmersChecklist(
       hasSoilSample: false,
       soilSampleTone: "none",
       hasSoilReport: false,
-      hasConsent: false,
+      hasBiomass: false,
+      consentTone: "none",
     };
   }
   if (farmerIds.length === 0) return result;
 
   const db = await getDb();
   const placeholders = farmerIds.map(() => "?").join(",");
+  const locals = await db.getAllAsync<{ id: string; server_id: string | null }>(
+    `SELECT id, server_id FROM farmers WHERE id IN (${placeholders})`,
+    farmerIds,
+  );
+  const listIdForStored = new Map<string, string>();
+  const consentLookupIds = [...farmerIds];
+  for (const local of locals) {
+    listIdForStored.set(local.id, local.id);
+    if (local.server_id) {
+      listIdForStored.set(local.server_id, local.id);
+      consentLookupIds.push(local.server_id);
+    }
+  }
+  const consentPlaceholders = consentLookupIds.map(() => "?").join(",");
   const [profiles, fields, tests, reports, consents] = await Promise.all([
     db.getAllAsync<{
       id: string;
@@ -939,9 +982,15 @@ export async function getFarmersChecklist(
       `SELECT DISTINCT farmer_id FROM soil_reports WHERE farmer_id IN (${placeholders})`,
       farmerIds,
     ),
-    db.getAllAsync<{ farmer_id: string }>(
-      `SELECT DISTINCT farmer_id FROM farmer_consents WHERE farmer_id IN (${placeholders})`,
-      farmerIds,
+    db.getAllAsync<{
+      farmer_id: string;
+      consent_date: string | null;
+      valid_to: string | null;
+      created_at: number | null;
+    }>(
+      `SELECT farmer_id, consent_date, valid_to, created_at
+       FROM farmer_consents WHERE farmer_id IN (${consentPlaceholders})`,
+      consentLookupIds,
     ),
   ]);
 
@@ -966,8 +1015,22 @@ export async function getFarmersChecklist(
   for (const row of reports) {
     if (result[row.farmer_id]) result[row.farmer_id].hasSoilReport = true;
   }
+  const consentsByFarmer: Record<
+    string,
+    Array<{ consentDate?: string | null; validTo?: string | null; recordedOn?: string | null }>
+  > = {};
   for (const row of consents) {
-    if (result[row.farmer_id]) result[row.farmer_id].hasConsent = true;
+    const listId = listIdForStored.get(row.farmer_id) ?? row.farmer_id;
+    if (!result[listId]) continue;
+    if (!consentsByFarmer[listId]) consentsByFarmer[listId] = [];
+    consentsByFarmer[listId].push({
+      consentDate: row.consent_date,
+      validTo: row.valid_to,
+      recordedOn: row.created_at ? epochToIsoDate(row.created_at) : null,
+    });
+  }
+  for (const [farmerId, rows] of Object.entries(consentsByFarmer)) {
+    result[farmerId].consentTone = consentMarkTone(rows);
   }
   return result;
 }

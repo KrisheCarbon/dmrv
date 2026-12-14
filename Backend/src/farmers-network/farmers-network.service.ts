@@ -16,6 +16,7 @@ import {
   isDmrvViewer,
   toDmrvViewerField,
   evidenceSha256,
+  resolveConsentDates,
   parseSoilSampleSites,
   soilSampleCodeSerial,
   type ConsentPhotoCapture,
@@ -30,6 +31,7 @@ import {
   type SoilTestUpsertPayload,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
+import { columnMissingFrom } from '../database/missing-column';
 import {
   assignedFieldClusterIds,
   farmVisibilityFilter,
@@ -84,6 +86,7 @@ const CONSENT_SELECT = `
   consent_date,
   valid_from,
   valid_to,
+  farm_field_ids,
   agreement_reference,
   photos,
   photo_captures,
@@ -358,6 +361,7 @@ export class FarmersNetworkService {
     return {
       ...(row as unknown as FarmerConsentRecord),
       photos: this.parseJsonArray(row.photos),
+      farm_field_ids: this.parseJsonArray(row.farm_field_ids),
       photo_captures: this.parsePhotoCaptures(row.photo_captures),
       farm: farm ?? null,
     };
@@ -652,18 +656,24 @@ export class FarmersNetworkService {
   ): Promise<FarmerConsentRecord> {
     this.assertMobile(user);
     await this.getFarm(user, payload.farm_id);
-    if (!payload.valid_to) {
-      throw new BadRequestException('Document deadline is required.');
-    }
+    const dates = resolveConsentDates({
+      signedDate: payload.consent_date,
+      expiryDate: payload.valid_to,
+      expiryYears: payload.expiry_years,
+    });
+    const fieldIds = (payload.farm_field_ids ?? [])
+      .map((id) => String(id).trim())
+      .filter(Boolean);
 
-    const insert = {
+    const insert: Record<string, unknown> = {
       id: payload.id,
       farm_id: payload.farm_id,
       agreement_type: payload.agreement_type || 'Farmer consent',
       consent_status: payload.consent_status || 'active',
-      consent_date: payload.consent_date || new Date().toISOString().slice(0, 10),
-      valid_from: payload.valid_from || payload.consent_date || null,
-      valid_to: payload.valid_to,
+      consent_date: dates.consentDate,
+      valid_from: payload.valid_from || dates.consentDate,
+      valid_to: dates.validTo,
+      farm_field_ids: fieldIds,
       agreement_reference: payload.agreement_reference || null,
       photos: payload.photos ?? [],
       photo_captures: payload.photo_captures ?? [],
@@ -672,12 +682,35 @@ export class FarmersNetworkService {
       ...(clientCreatedAt(payload.created_at) ? { created_at: clientCreatedAt(payload.created_at) } : {}),
     };
 
-    const data = await selectOmittingMissing<Record<string, unknown>>(
-      CONSENT_SELECT,
-      (select) => this.db.from('farmer_consents').insert(insert).select(select).single(),
-    );
+    const data = await this.insertConsent(insert);
     if (!data) throw new BadRequestException('Consent could not be saved.');
     return this.mapConsent(data);
+  }
+
+  /** Selected plots are optional. A database that has not added that column still saves the farmer. */
+  private async insertConsent(
+    insert: Record<string, unknown>,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      return await selectOmittingMissing<Record<string, unknown>>(
+        CONSENT_SELECT,
+        (select) => this.db.from('farmer_consents').insert(insert).select(select).single(),
+      );
+    } catch (err) {
+      const message =
+        err instanceof BadRequestException
+          ? JSON.stringify(err.getResponse())
+          : err instanceof Error
+            ? err.message
+            : '';
+      if (columnMissingFrom(message) !== 'farm_field_ids') throw err;
+      const { farm_field_ids: _dropped, ...withoutFields } = insert;
+      return selectOmittingMissing<Record<string, unknown>>(
+        CONSENT_SELECT,
+        (select) =>
+          this.db.from('farmer_consents').insert(withoutFields).select(select).single(),
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------

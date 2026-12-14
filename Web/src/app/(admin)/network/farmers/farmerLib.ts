@@ -1,7 +1,10 @@
 import {
+  consentEffectiveExpiry,
+  consentMarkTone,
   isFarmerProfileComplete,
   soilSampleToneFromStatuses,
   soilTestStatusLabel,
+  type ConsentMarkTone,
   type FarmerConsentRecord,
   type FarmFieldRecord,
   type SoilSampleTone,
@@ -15,7 +18,8 @@ export interface FarmerChecklistState {
   sampleTone: SoilSampleTone;
   sampleLabel: string;
   hasReport: boolean;
-  hasConsent: boolean;
+  hasBiomass: boolean;
+  consentTone: ConsentMarkTone;
 }
 
 export function sampleToneToChecklist(
@@ -43,22 +47,34 @@ export function sampleToneClass(tone: SoilSampleTone): string {
 
 export function consentExpiryLabel(
   consent:
-    | { valid_to?: string | null; consent_status?: string | null }
+    | {
+        valid_to?: string | null;
+        consent_date?: string | null;
+        consent_status?: string | null;
+        created_at?: string | null;
+      }
     | null
     | undefined,
 ): string {
   if (!consent) return "No consent";
-  if (!consent.valid_to) return consent.consent_status || "Active";
-  const today = new Date().toISOString().slice(0, 10);
-  if (consent.valid_to < today) return `Expired ${consent.valid_to}`;
-  return `Active until ${consent.valid_to}`;
+  const expiry = consentEffectiveExpiry({
+    consentDate: consent.consent_date,
+    validTo: consent.valid_to,
+    recordedOn: consent.created_at,
+  });
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  if (expiry < todayIso) return `Expired ${expiry}`;
+  return `Active until ${expiry}`;
 }
 
 export function buildFarmerChecklist(
   fields: FarmFieldRecord[],
   tests: SoilTestRecord[],
   consents: FarmerConsentRecord[] = [],
-  farmer?: Parameters<typeof isFarmerProfileComplete>[0],
+  farmer?: Parameters<typeof isFarmerProfileComplete>[0] & {
+    has_biomass?: boolean;
+  },
 ): FarmerChecklistState {
   const statuses = tests.map((test) => test.status);
   const sampleTone = soilSampleToneFromStatuses(statuses);
@@ -75,6 +91,13 @@ export function buildFarmerChecklist(
       (test) =>
         (test.reports?.length ?? 0) > 0 || test.status === "reported",
     ),
-    hasConsent: consents.length > 0,
+    hasBiomass: Boolean(farmer?.has_biomass),
+    consentTone: consentMarkTone(
+      consents.map((consent) => ({
+        consentDate: consent.consent_date,
+        validTo: consent.valid_to,
+        recordedOn: consent.created_at,
+      })),
+    ),
   };
 }

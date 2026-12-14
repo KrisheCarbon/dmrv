@@ -234,6 +234,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "farmer_consents", "server_id", "TEXT");
   await addColumnIfMissing(db, "farmer_consents", "sync_status", "TEXT");
   await addColumnIfMissing(db, "farmer_consents", "sync_error", "TEXT");
+  await addColumnIfMissing(db, "farmer_consents", "field_ids_json", "TEXT");
 
   await addColumnIfMissing(db, "soil_tests", "field_ids_json", "TEXT");
   await addColumnIfMissing(db, "soil_tests", "sample_photo_uri", "TEXT");

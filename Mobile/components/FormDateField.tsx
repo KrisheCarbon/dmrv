@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, Platform, StyleSheet } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
 function parseIsoDate(value: string): Date {
   if (!value) return new Date();
@@ -40,6 +40,7 @@ export default function FormDateField({
   maximumDate,
   afterDate,
   error,
+  allowClear = false,
 }: {
   label: string;
   value: string;
@@ -48,6 +49,7 @@ export default function FormDateField({
   maximumDate?: string;
   afterDate?: string;
   error?: string;
+  allowClear?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const minDate = afterDate
@@ -71,6 +73,11 @@ export default function FormDateField({
           {value ? formatDisplayDate(value) : "Select date"}
         </Text>
       </Pressable>
+      {allowClear && value ? (
+        <Pressable onPress={() => onChange("")} hitSlop={8} style={styles.clear}>
+          <Text style={styles.clearText}>Clear date</Text>
+        </Pressable>
+      ) : null}
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       {open ? (
         <DateTimePicker
@@ -119,6 +126,16 @@ const styles = StyleSheet.create({
   },
   placeholder: {
     color: colors.smokeLight,
+  },
+  clear: {
+    marginTop: spacing.xs,
+    minHeight: 48,
+    justifyContent: "center",
+  },
+  clearText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.label,
+    color: colors.brunswick,
   },
   errorText: {
     marginTop: 6,

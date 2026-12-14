@@ -475,6 +475,8 @@ export interface FarmerConsentRecord {
   consent_date: string;
   valid_from?: string | null;
   valid_to: string;
+  /** Plots this form covers. Empty means every farm of the farmer. */
+  farm_field_ids?: string[] | null;
   agreement_reference?: string | null;
   photos?: string[];
   photo_captures?: ConsentPhotoCapture[];
@@ -497,13 +499,115 @@ export interface FarmerConsentUpsertPayload {
   consent_status?: string;
   consent_date?: string;
   valid_from?: string | null;
-  valid_to: string;
+  valid_to?: string | null;
+  /** Used when no expiry date is entered. Blank means one year from the signed date. */
+  expiry_years?: number | null;
+  /** Plots this form covers. Empty means every farm of the farmer. */
+  farm_field_ids?: string[] | null;
   agreement_reference?: string | null;
   photos?: string[];
   photo_captures?: ConsentPhotoCapture[];
   evidence_notes?: string | null;
   /** Phone clock when this consent was first saved on the device. */
   created_at?: string;
+}
+
+export type ConsentMarkTone = "none" | "ok" | "warn" | "error";
+
+function dateOnly(value: string | null | undefined): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? "").trim());
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
+}
+
+function localToday(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/** Calendar date plus whole years. 29 Feb lands on 28 Feb when the target year has no 29th. */
+export function addCalendarYears(isoDate: string, years: number): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match || !Number.isFinite(years)) return null;
+  const year = Number(match[1]) + Math.trunc(years);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const clamped = Math.min(day, last);
+  return new Date(Date.UTC(year, month - 1, clamped)).toISOString().slice(0, 10);
+}
+
+function daysUntil(expiry: string, today: string): number | null {
+  const end = dateOnly(expiry);
+  const start = dateOnly(today);
+  if (!end || !start) return null;
+  const endMs = Date.parse(`${end}T00:00:00Z`);
+  const startMs = Date.parse(`${start}T00:00:00Z`);
+  if (!Number.isFinite(endMs) || !Number.isFinite(startMs)) return null;
+  return Math.round((endMs - startMs) / 86400000);
+}
+
+/**
+ * Dates saved on a consent. A blank expiry becomes one year after the signed
+ * date. A blank signed date starts that year today.
+ */
+export function resolveConsentDates(input: {
+  signedDate?: string | null;
+  expiryDate?: string | null;
+  expiryYears?: number | null;
+  today?: string;
+}): { consentDate: string; validTo: string } {
+  const today = dateOnly(input.today) ?? localToday();
+  const signed = dateOnly(input.signedDate) ?? today;
+  const explicit = dateOnly(input.expiryDate);
+  if (explicit) return { consentDate: signed, validTo: explicit };
+  const years =
+    input.expiryYears != null && input.expiryYears > 0 ? Math.trunc(input.expiryYears) : 1;
+  return { consentDate: signed, validTo: addCalendarYears(signed, years) ?? signed };
+}
+
+/** Expiry used by the farmer mark. A missing date lasts one year from the signed or recorded date. */
+export function consentEffectiveExpiry(
+  input: {
+    consentDate?: string | null;
+    validTo?: string | null;
+    recordedOn?: string | null;
+  },
+  today = localToday(),
+): string {
+  const explicit = dateOnly(input.validTo);
+  if (explicit) return explicit;
+  const start = dateOnly(input.consentDate) || dateOnly(input.recordedOn) || today;
+  return addCalendarYears(start, 1) ?? start;
+}
+
+/**
+ * Green: a consent is on file and today is still on or before its expiry.
+ * Yellow: it has expired, and that was less than a year ago.
+ * Red: it has been expired for more than a year.
+ * Empty: nothing stored.
+ * When several forms exist, the strongest one is shown.
+ */
+export function consentMarkTone(
+  consents: Array<{
+    consentDate?: string | null;
+    validTo?: string | null;
+    recordedOn?: string | null;
+  }>,
+  today = localToday(),
+): ConsentMarkTone {
+  if (consents.length === 0) return "none";
+  let best: ConsentMarkTone = "error";
+  for (const consent of consents) {
+    const expiry = consentEffectiveExpiry(consent, today);
+    const left = daysUntil(expiry, today);
+    const tone: ConsentMarkTone =
+      left == null ? "warn" : left >= 0 ? "ok" : left < -365 ? "error" : "warn";
+    if (tone === "ok") return "ok";
+    if (tone === "warn") best = "warn";
+  }
+  return best;
 }
 
 export const MIN_SOIL_SAMPLE_SITES = 4;

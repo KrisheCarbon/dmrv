@@ -11,6 +11,7 @@ import {
   canAccessNetwork,
   canAccessWebPortal,
   clientCreatedAt,
+  consentMarkTone,
   isDmrvViewer,
   toDmrvViewerFarm,
   normalizeIndianMobile,
@@ -21,7 +22,7 @@ import {
 } from '@krishecarbon/shared';
 import { namesById } from '../common/entry-person';
 import { DATABASE_CLIENT } from '../database/database.module';
-import { columnMissingFrom } from '../database/missing-column';
+import { columnMissingFrom, omitListedColumn } from '../database/missing-column';
 import { fetchAllPages } from '../database/fetch-all-pages';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
@@ -56,7 +57,8 @@ const FARM_LIST_SELECT = `
   farm_acres,
   sample_tone,
   latest_sample_status,
-  has_report
+  has_report,
+  has_biomass
 `;
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -73,8 +75,11 @@ const FARM_SORT_COLUMNS: Record<string, string> = {
 
 export type FarmFilterKey = 'name' | 'mobile' | 'location' | 'state';
 
-/** Which records a farmer must have. `farmer` means the person only, with no farm. */
-const RECORD_FILTERS = ['farmer', 'farms', 'samples', 'reports'] as const;
+/**
+ * Which records a farmer must have. `farmer` means the person only, with no farm.
+ * `biomass_pending` means they have a farm and no biomass collection yet.
+ */
+const RECORD_FILTERS = ['farmer', 'farms', 'samples', 'reports', 'biomass_pending'] as const;
 export type FarmerRecordFilter = (typeof RECORD_FILTERS)[number];
 
 export function parseFarmerRecordFilter(raw: string | undefined): FarmerRecordFilter[] {
@@ -101,6 +106,8 @@ type FarmerListRow = Farmer & {
   sample_tone?: string;
   latest_sample_status?: string | null;
   has_report?: boolean;
+  has_biomass?: boolean;
+  consent_tone?: string;
 };
 
 const FARM_FILTER_COLUMNS: Record<FarmFilterKey, string> = {
@@ -170,6 +177,32 @@ export class FarmsService {
       record?: string;
     },
   ): Promise<PagedResult<Farmer>> {
+    try {
+      return await this.readFarmerPage(user, query, true);
+    } catch (err) {
+      const message =
+        err instanceof BadRequestException
+          ? JSON.stringify(err.getResponse())
+          : err instanceof Error
+            ? err.message
+            : '';
+      if (columnMissingFrom(message) !== 'has_biomass') throw err;
+      return this.readFarmerPage(user, query, false);
+    }
+  }
+
+  private async readFarmerPage(
+    user: AuthenticatedUser,
+    query: {
+      page: number;
+      pageSize: number;
+      sort?: string;
+      dir?: string;
+      filters: Partial<Record<FarmFilterKey, string>>;
+      record?: string;
+    },
+    biomassColumn: boolean,
+  ): Promise<PagedResult<Farmer>> {
     const pageSize = PAGE_SIZES.includes(query.pageSize) ? query.pageSize : 10;
     const page = Math.max(1, Math.floor(query.page) || 1);
     const viewer = isDmrvViewer(user.role);
@@ -177,10 +210,16 @@ export class FarmsService {
     const sortKey = viewer && query.sort === 'mobile' ? '' : (query.sort ?? '');
     const sortColumn = FARM_SORT_COLUMNS[sortKey] ?? 'created_at';
     const ascending = query.dir === 'asc';
+    const pendingBiomass = parseFarmerRecordFilter(query.record).includes('biomass_pending');
+    const collectedFarmIds =
+      !biomassColumn && pendingBiomass ? await this.collectedFarmIds() : undefined;
 
     let request = this.db
       .from('farmer_list_rows')
-      .select(FARM_LIST_SELECT, { count: 'exact' })
+      .select(
+        biomassColumn ? FARM_LIST_SELECT : omitListedColumn(FARM_LIST_SELECT, 'has_biomass'),
+        { count: 'exact' },
+      )
       .order(sortColumn, { ascending, nullsFirst: false })
       .order('id', { ascending: true })
       .range((page - 1) * pageSize, page * pageSize - 1);
@@ -194,7 +233,7 @@ export class FarmsService {
       );
     }
 
-    request = this.applyRecordFilter(request, query.record);
+    request = this.applyRecordFilter(request, query.record, collectedFarmIds);
 
     for (const [key, raw] of Object.entries(query.filters)) {
       // Keep only characters that are safe inside a PostgREST filter.
@@ -214,7 +253,10 @@ export class FarmsService {
 
     const { data, error, count } = await request;
     if (error) throw new BadRequestException(error.message);
-    const enriched = await this.withEntryDetails((data ?? []) as FarmerListRow[]);
+    const listed = await this.withConsentTones(
+      await this.withBiomassMarks((data ?? []) as FarmerListRow[], collectedFarmIds),
+    );
+    const enriched = await this.withEntryDetails(listed);
     return {
       rows: enriched.map((row) => this.toListRow(row, viewer)),
       total: count ?? 0,
@@ -232,15 +274,98 @@ export class FarmsService {
       eq: (column: string, value: unknown) => T;
       gt: (column: string, value: unknown) => T;
       neq: (column: string, value: unknown) => T;
+      not: (column: string, operator: string, value: unknown) => T;
     },
-  >(request: T, raw: string | undefined): T {
+  >(request: T, raw: string | undefined, collectedFarmIds?: string[]): T {
     const selected = parseFarmerRecordFilter(raw);
     if (selected.includes('farmer')) return request.eq('farm_count', 0);
     let next = request;
     if (selected.includes('farms')) next = next.gt('farm_count', 0);
     if (selected.includes('samples')) next = next.neq('sample_tone', 'none');
     if (selected.includes('reports')) next = next.eq('has_report', true);
+    if (selected.includes('biomass_pending')) {
+      next = next.gt('farm_count', 0);
+      if (collectedFarmIds) {
+        if (collectedFarmIds.length > 0) {
+          next = next.not('id', 'in', `(${collectedFarmIds.join(',')})`);
+        }
+      } else {
+        next = next.eq('has_biomass', false);
+      }
+    }
     return next;
+  }
+
+  /** Farm ids already named on a biomass trip. */
+  private async collectedFarmIds(only?: string[]): Promise<string[]> {
+    const ids = new Set<string>();
+    const take = async (table: 'biomass_collection_sources' | 'biomass_collections') => {
+      const rows = only
+        ? await (async () => {
+            const { data, error } = await this.db
+              .from(table)
+              .select('farm_id')
+              .in('farm_id', only);
+            if (error) throw new BadRequestException(error.message);
+            return (data ?? []) as { farm_id?: string | null }[];
+          })()
+        : await fetchAllPages<{ farm_id?: string | null }>((from, to) =>
+            this.db.from(table).select('farm_id').range(from, to),
+          );
+      for (const row of rows) {
+        if (row.farm_id) ids.add(String(row.farm_id));
+      }
+    };
+    if (only && only.length === 0) return [];
+    await Promise.all([take('biomass_collection_sources'), take('biomass_collections')]);
+    return [...ids];
+  }
+
+  /** Consent colour for the farmer list. A missing consent table does not hide the farmers. */
+  private async withConsentTones(rows: FarmerListRow[]): Promise<FarmerListRow[]> {
+    const ids = rows.map((row) => row.id).filter(Boolean);
+    if (ids.length === 0) return rows;
+    const { data, error } = await this.db
+      .from('farmer_consents')
+      .select('farm_id, consent_date, valid_to, created_at')
+      .in('farm_id', ids);
+    if (error) {
+      return rows.map((row) => ({ ...row, consent_tone: 'none' }));
+    }
+    const byFarm = new Map<
+      string,
+      Array<{ consentDate?: string | null; validTo?: string | null; recordedOn?: string | null }>
+    >();
+    for (const row of data ?? []) {
+      const farmId = String(row.farm_id ?? '');
+      if (!farmId) continue;
+      const list = byFarm.get(farmId) ?? [];
+      const created = String(row.created_at ?? '');
+      list.push({
+        consentDate: (row.consent_date as string | null) ?? null,
+        validTo: (row.valid_to as string | null) ?? null,
+        recordedOn: created ? created.slice(0, 10) : null,
+      });
+      byFarm.set(farmId, list);
+    }
+    return rows.map((row) => ({
+      ...row,
+      consent_tone: consentMarkTone(byFarm.get(row.id) ?? []),
+    }));
+  }
+
+  /** Fills has_biomass when the list view has not been migrated yet. */
+  private async withBiomassMarks(
+    rows: FarmerListRow[],
+    alreadyCollected?: string[],
+  ): Promise<FarmerListRow[]> {
+    if (rows.length === 0 || rows.every((row) => typeof row.has_biomass === 'boolean')) {
+      return rows;
+    }
+    const collected = new Set(
+      alreadyCollected ?? (await this.collectedFarmIds(rows.map((row) => row.id))),
+    );
+    return rows.map((row) => ({ ...row, has_biomass: collected.has(row.id) }));
   }
 
   async findById(user: AuthenticatedUser, id: string): Promise<Farmer> {
@@ -260,13 +385,16 @@ export class FarmsService {
 
     const farm = this.withCluster(data as Farmer);
     if (isDmrvViewer(user.role)) {
-      return toDmrvViewerFarm(farm);
+      return {
+        ...toDmrvViewerFarm(farm),
+        has_biomass: await this.farmerHasBiomass(id),
+      };
     }
     if (!(await this.canViewFarm(user, farm))) {
       throw new ForbiddenException('Not allowed to view this farm');
     }
 
-    return farm;
+    return { ...farm, has_biomass: await this.farmerHasBiomass(id) };
   }
 
   async create(
@@ -500,6 +628,25 @@ export class FarmsService {
         entered_by_name: (createdBy && names.get(createdBy)) || null,
       };
     });
+  }
+
+  /** True when a biomass trip names this farmer or one of their farms. */
+  private async farmerHasBiomass(farmId: string): Promise<boolean> {
+    const [sources, collections] = await Promise.all([
+      this.db
+        .from('biomass_collection_sources')
+        .select('farm_id')
+        .eq('farm_id', farmId)
+        .limit(1),
+      this.db
+        .from('biomass_collections')
+        .select('farm_id')
+        .eq('farm_id', farmId)
+        .limit(1),
+    ]);
+    if (sources.error) throw new BadRequestException(sources.error.message);
+    if (collections.error) throw new BadRequestException(collections.error.message);
+    return (sources.data?.length ?? 0) > 0 || (collections.data?.length ?? 0) > 0;
   }
 
   /** List row: cluster name from the view, and no mobile or photo for viewers. */

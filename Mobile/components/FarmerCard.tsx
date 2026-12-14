@@ -83,6 +83,8 @@ export default function FarmerCard({ farmer, syncProgress = 0, onPress, checklis
               label="Sample"
             />
             <ChecklistItem done={checklist.hasSoilReport} label="Report" />
+            <ChecklistItem done={checklist.hasBiomass} label="Biomass" />
+            <ChecklistItem tone={checklist.consentTone} label="Consent" />
           </View>
         ) : null}
 

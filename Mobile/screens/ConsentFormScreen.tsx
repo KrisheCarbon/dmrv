@@ -8,10 +8,16 @@ import {
 import { ScreenShell } from "../components/ScreenHeader";
 import FormPicker from "../components/FormPicker";
 import FormDateField from "../components/FormDateField";
+import FormInput from "../components/FormInput";
+import FormMultiSelectDropdown from "../components/FormMultiSelectDropdown";
 import PrimaryButton from "../components/PrimaryButton";
-import FarmerPicker from "../components/FarmerPicker";
 import PhotoSlot from "../components/PhotoSlot";
-import { saveConsentLocal } from "../services/farmersNetworkService";
+import { listFieldsForFarmer, saveConsentLocal } from "../services/farmersNetworkService";
+import {
+  loadBiomassFarmerFields,
+  loadBiomassFarmerNames,
+} from "../services/biomassCollectionService";
+import { ensureFarmerDetails, listPhoneFarmers } from "../services/phoneDirectory";
 import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
 import { processSyncQueue } from "../services/syncService";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
@@ -25,13 +31,9 @@ const AGREEMENT_TYPES = [
 const MIN_PHOTOS = 1;
 const MAX_PHOTOS = 2;
 
-function todayPlusYears(years: number): string {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() + years);
-  return d.toISOString().slice(0, 10);
-}
-
 type ConsentPhotoDraft = ConsentPhotoCapture & { uri: string };
+
+type FarmChoice = { value: string; label: string };
 
 function consentPhotos(value: unknown): ConsentPhotoDraft[] {
   if (!Array.isArray(value)) return [];
@@ -58,8 +60,10 @@ function consentPhotos(value: unknown): ConsentPhotoDraft[] {
 const EMPTY_CONSENT = {
   selectedFarmerId: "",
   agreement_type: "Farmer consent",
-  consent_date: new Date().toISOString().slice(0, 10),
-  valid_to: todayPlusYears(1),
+  consent_date: "",
+  valid_to: "",
+  expiry_years: "",
+  farm_field_ids: [] as string[],
   photos: [] as ConsentPhotoDraft[],
 };
 
@@ -67,6 +71,11 @@ export default function ConsentFormScreen({ route, navigation }) {
   const paramFarmerId = route.params?.farmerId ?? "";
   const [loading, setLoading] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [farmerOptions, setFarmerOptions] = useState<
+    { value: string; label: string; hint?: string }[]
+  >([]);
+  const [farmOptions, setFarmOptions] = useState<FarmChoice[]>([]);
+  const [farmersLoading, setFarmersLoading] = useState(true);
   const {
     value: form,
     setValue: setForm,
@@ -76,18 +85,106 @@ export default function ConsentFormScreen({ route, navigation }) {
   } = usePersistedForm("consent-form", {
     ...EMPTY_CONSENT,
     selectedFarmerId: paramFarmerId,
-    valid_to: todayPlusYears(1),
-    consent_date: new Date().toISOString().slice(0, 10),
   });
   const farmerId = form.selectedFarmerId;
   const photos = consentPhotos(form.photos);
+  const farmFieldIds = Array.isArray(form.farm_field_ids) ? form.farm_field_ids : [];
 
   useEffect(() => {
-    if (!hydrated || restoredFromDraft) return;
-    if (paramFarmerId) {
-      setForm((prev) => ({ ...prev, selectedFarmerId: paramFarmerId }));
-    }
+    let cancelled = false;
+    loadBiomassFarmerNames()
+      .then((names) => {
+        if (cancelled) return;
+        setFarmerOptions(
+          names.map((farmer) => ({
+            value: farmer.id,
+            label: farmer.farmer_name,
+            hint: farmer.village || farmer.cluster_name || undefined,
+          })),
+        );
+      })
+      .catch(async () => {
+        const locals = await listPhoneFarmers().catch(() => []);
+        if (cancelled) return;
+        setFarmerOptions(
+          locals.map((farmer) => ({
+            value: farmer.serverId || farmer.id,
+            label: farmer.farmer_name,
+            hint: farmer.village || undefined,
+          })),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setFarmersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || restoredFromDraft || !paramFarmerId) return;
+    let cancelled = false;
+    ensureFarmerDetails(paramFarmerId)
+      .then((record) => {
+        if (cancelled) return;
+        const pickerId = record.serverId || record.id;
+        setForm((prev) => ({ ...prev, selectedFarmerId: pickerId }));
+        setFarmerOptions((current) =>
+          current.some((option) => option.value === pickerId)
+            ? current
+            : [
+                { value: pickerId, label: record.farmerName || "Farmer" },
+                ...current,
+              ],
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setForm((prev) => ({ ...prev, selectedFarmerId: paramFarmerId }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [paramFarmerId, hydrated, restoredFromDraft, setForm]);
+
+  useEffect(() => {
+    if (!farmerId) {
+      setFarmOptions([]);
+      return;
+    }
+    let cancelled = false;
+    loadBiomassFarmerFields(farmerId)
+      .then((fields) => {
+        if (cancelled) return;
+        if (fields.length === 0) throw new Error("No mapped farms");
+        setFarmOptions(
+          fields.map((field) => ({
+            value: field.id,
+            label: field.field_code || "Farm",
+          })),
+        );
+      })
+      .catch(async () => {
+        const record = await ensureFarmerDetails(farmerId).catch(() => null);
+        const local = record
+          ? await listFieldsForFarmer(record.id).catch(() => [])
+          : [];
+        if (cancelled) return;
+        setFarmOptions(
+          local
+            .filter((field) => field.status !== "inactive")
+            .map((field) => ({
+              value: field.serverId || field.id,
+              label: field.fieldCode || "Farm",
+            })),
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [farmerId]);
 
   async function addPhoto() {
     try {
@@ -137,12 +234,10 @@ export default function ConsentFormScreen({ route, navigation }) {
       Alert.alert("Required", "Select a farmer from the dropdown.");
       return;
     }
-    if (!form.consent_date.trim()) {
-      Alert.alert("Required", "Signed date is required.");
-      return;
-    }
-    if (!form.valid_to.trim()) {
-      Alert.alert("Required", "Document expiry date is required.");
+    const yearsText = String(form.expiry_years ?? "").trim();
+    const expiryYears = yearsText ? Number(yearsText) : null;
+    if (yearsText && (!Number.isFinite(expiryYears) || (expiryYears ?? 0) <= 0)) {
+      Alert.alert("Expiry years", "Enter a number of years greater than zero, or leave it blank.");
       return;
     }
     if (photos.length < MIN_PHOTOS) {
@@ -162,10 +257,13 @@ export default function ConsentFormScreen({ route, navigation }) {
     }
     try {
       setLoading(true);
-      await saveConsentLocal(farmerId, {
+      const record = await ensureFarmerDetails(farmerId);
+      await saveConsentLocal(record.id, {
         agreementType: "Farmer consent",
         consentDate: form.consent_date,
         validTo: form.valid_to,
+        expiryYears,
+        fieldIds: farmFieldIds,
         photos: photos.map((photo) => photo.uri),
         photoCaptures: photos.map((photo) => ({
           latitude: photo.latitude,
@@ -188,7 +286,11 @@ export default function ConsentFormScreen({ route, navigation }) {
   }
 
   if (!hydrated) {
-    return <ScreenShell />;
+    return (
+      <ScreenShell>
+        <Text style={styles.subtitle}>Loading consent form</Text>
+      </ScreenShell>
+    );
   }
 
   return (
@@ -199,12 +301,37 @@ export default function ConsentFormScreen({ route, navigation }) {
       >
         <Text style={styles.title}>Farmer consent</Text>
         <Text style={styles.subtitle}>
-          Signed date, expiry, and photos. The photos can be taken outside the farm.
+          Choose the farmer. Farms are optional: leave them blank and this form covers every farm.
+          Signed date and expiry can stay blank. A blank expiry lasts one year from the signed date,
+          or from today when the signed date is blank. Photos can be taken outside the farm.
         </Text>
 
-        <FarmerPicker
+        <FormPicker
+          label="Farmer"
+          placeholder="Select farmer"
           value={farmerId}
-          onChange={(id) => setForm((prev) => ({ ...prev, selectedFarmerId: id }))}
+          options={farmerOptions}
+          searchable
+          searchPlaceholder="Search farmers"
+          loading={farmersLoading && farmerOptions.length === 0}
+          emptyText="No farmers in your clusters."
+          onValueChange={(id) =>
+            setForm((prev) => ({
+              ...prev,
+              selectedFarmerId: id,
+              farm_field_ids: prev.selectedFarmerId === id ? prev.farm_field_ids ?? [] : [],
+            }))
+          }
+        />
+
+        <FormMultiSelectDropdown
+          label="Farms"
+          placeholder="All farms"
+          values={farmFieldIds}
+          options={farmOptions}
+          enabled={Boolean(farmerId)}
+          emptyText={farmerId ? "No farms for this farmer yet." : "Select a farmer first."}
+          onChange={(ids) => setForm((prev) => ({ ...prev, farm_field_ids: ids }))}
         />
 
         <FormPicker
@@ -214,14 +341,25 @@ export default function ConsentFormScreen({ route, navigation }) {
           onValueChange={(v) => setForm((p) => ({ ...p, agreement_type: v }))}
         />
         <FormDateField
-          label="Signed date *"
+          label="Signed date"
           value={form.consent_date}
+          allowClear
           onChange={(t) => setForm((p) => ({ ...p, consent_date: t }))}
         />
         <FormDateField
-          label="Document expiry date *"
+          label="Expiry date"
           value={form.valid_to}
+          allowClear
           onChange={(t) => setForm((p) => ({ ...p, valid_to: t }))}
+        />
+        <FormInput
+          label="Or expiry in years"
+          placeholder="1"
+          value={String(form.expiry_years ?? "")}
+          keyboardType="number-pad"
+          onChangeText={(text) =>
+            setForm((prev) => ({ ...prev, expiry_years: text.replace(/[^0-9]/g, "") }))
+          }
         />
 
         <PhotoSlot

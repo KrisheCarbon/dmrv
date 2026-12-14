@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { colors, fonts } from "../constants/theme";
+import { colors, fonts, spacing, typeScale } from "../constants/theme";
 
 export type ChecklistTone = "none" | "ok" | "warn" | "error";
 
@@ -18,7 +18,11 @@ export default function ChecklistItem({
   const filled = resolved !== "none";
 
   return (
-    <View style={styles.item}>
+    <View
+      style={styles.item}
+      accessible
+      accessibilityLabel={`${label}, ${filled ? "done" : "not done"}`}
+    >
       <View
         style={[
           styles.circle,
@@ -57,14 +61,14 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: spacing.xs,
   },
   circle: {
-    width: 15,
-    height: 15,
-    borderRadius: 8,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: colors.smokeLight,
+    borderColor: colors.smoke,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -81,30 +85,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.errorBg,
   },
   tick: {
-    fontSize: 9,
-    lineHeight: 11,
+    fontSize: typeScale.label,
+    lineHeight: 16,
     fontFamily: fonts.bold,
     color: colors.brunswick,
     includeFontPadding: false,
     textAlign: "center",
-    marginTop: -0.5,
   },
   tickWarn: {
-    color: "#9A7200",
+    color: colors.warning,
   },
   tickError: {
     color: colors.error,
   },
   label: {
-    fontSize: 11,
+    fontSize: typeScale.label,
     fontFamily: fonts.medium,
-    color: colors.smoke,
+    color: colors.textSecondary,
   },
   labelOn: {
     color: colors.brunswick,
   },
   labelWarn: {
-    color: "#9A7200",
+    color: colors.warning,
   },
   labelError: {
     color: colors.error,

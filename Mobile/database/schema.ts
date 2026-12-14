@@ -134,6 +134,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     id TEXT PRIMARY KEY NOT NULL,
     farmer_id TEXT NOT NULL,
     field_id TEXT,
+    field_ids_json TEXT,
     agreement_type TEXT NOT NULL,
     consent_status TEXT NOT NULL,
     consent_date TEXT NOT NULL,

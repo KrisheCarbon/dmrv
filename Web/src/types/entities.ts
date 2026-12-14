@@ -216,6 +216,8 @@ export interface FarmDetail extends DbRow {
   updated_at?: string;
   uploaded_at?: string | null;
   entered_by_name?: string | null;
+  /** True when a biomass trip names this farmer. */
+  has_biomass?: boolean;
 }
 
 export interface FarmerCrop {

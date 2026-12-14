@@ -20,6 +20,7 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import type { FarmDetail } from "@/types";
 import {
   soilTestStatusLabel,
+  type ConsentMarkTone,
   type SoilSampleTone,
 } from "@krishecarbon/shared";
 
@@ -32,6 +33,8 @@ interface FarmerListItem extends FarmDetail {
   sample_tone?: SoilSampleTone;
   latest_sample_status?: string | null;
   has_report?: boolean;
+  has_biomass?: boolean;
+  consent_tone?: ConsentMarkTone;
 }
 
 interface FarmerRow {
@@ -56,6 +59,8 @@ interface FarmerRow {
   hasFarms: boolean;
   sampleTone: SoilSampleTone;
   hasReport: boolean;
+  hasBiomass: boolean;
+  consentTone: ConsentMarkTone;
   hasCompleteProfile: boolean;
   [key: string]: unknown;
 }
@@ -95,6 +100,11 @@ function formatAcres(value: number | null) {
   return value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 
+function asConsentTone(value: string | null | undefined): ConsentMarkTone {
+  if (value === "ok" || value === "warn" || value === "error") return value;
+  return "none";
+}
+
 function asTone(value: string | null | undefined): SoilSampleTone {
   if (value === "collected" || value === "rejected" || value === "accepted") {
     return value;
@@ -107,12 +117,19 @@ const RECORD_OPTIONS = [
   { key: "farms", label: "Farms", detail: "farms" },
   { key: "samples", label: "Soil", detail: "soil samples" },
   { key: "reports", label: "Reports", detail: "reports" },
+  { key: "biomass_pending", label: "Biomass pending", detail: "biomass collection pending" },
 ] as const;
 
 type RecordKey = (typeof RECORD_OPTIONS)[number]["key"];
 
+function recordFilterLabel(key: RecordKey, detail: string) {
+  if (key === "farmer") return "Farmers with no farm yet";
+  if (key === "biomass_pending") return "Farmers whose biomass collection is pending";
+  return `Has ${detail}`;
+}
+
 function recordChipClass(selected: boolean) {
-  return `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark ${
+  return `inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark ${
     selected
       ? "bg-brand-dark text-white"
       : "border border-brand-dark bg-white text-brand-dark hover:bg-brand-cream"
@@ -166,6 +183,8 @@ function mapFarmerRow(farm: FarmerListItem): FarmerRow {
     hasFarms: farmCount > 0,
     sampleTone,
     hasReport: Boolean(farm.has_report),
+    hasBiomass: Boolean(farm.has_biomass),
+    consentTone: asConsentTone(farm.consent_tone),
     hasCompleteProfile: Boolean(farm.profile_complete),
   };
 }
@@ -249,7 +268,7 @@ export default function FarmersPage() {
           <p className="mt-1 text-sm text-neutral-500">
             {readOnly
               ? "Farmer names, locations, and acreage. View only."
-              : "Farmer info, farms, soil samples, and reports."}
+              : "Farmer info, farms, soil samples, reports, and biomass collection."}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -317,7 +336,7 @@ export default function FarmersPage() {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter farmers">
+        <div className="flex flex-wrap gap-2.5" role="group" aria-label="Filter farmers">
           <button
             type="button"
             aria-pressed={record.length === 0}
@@ -338,9 +357,7 @@ export default function FarmersPage() {
                 key={option.key}
                 type="button"
                 aria-pressed={selected}
-                aria-label={
-                  option.key === "farmer" ? "Farmers with no farm yet" : `Has ${option.detail}`
-                }
+                aria-label={recordFilterLabel(option.key, option.detail)}
                 onClick={() => toggleRecord(option.key)}
                 className={recordChipClass(selected)}
               >
@@ -386,6 +403,8 @@ export default function FarmersPage() {
                     hasFarms={row.hasFarms}
                     sampleTone={row.sampleTone}
                     hasReport={row.hasReport}
+                    hasBiomass={row.hasBiomass}
+                    consentTone={row.consentTone}
                   />
                 </div>
               </div>

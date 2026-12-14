@@ -401,6 +401,7 @@ export interface FarmerConsent {
   id: string;
   farmerId: string;
   fieldId: string | null;
+  fieldIds: string[];
   agreementType: string;
   consentStatus: string;
   consentDate: string;
@@ -421,6 +422,7 @@ interface FarmerConsentRowRaw {
   id: string;
   farmer_id: string;
   field_id: string | null;
+  field_ids_json?: string | null;
   agreement_type: string;
   consent_status: string;
   consent_date: string;
@@ -442,6 +444,7 @@ export function rowToFarmerConsent(row: FarmerConsentRowRaw): FarmerConsent {
     id: row.id,
     farmerId: row.farmer_id,
     fieldId: row.field_id,
+    fieldIds: parsePhotos(row.field_ids_json),
     agreementType: row.agreement_type,
     consentStatus: row.consent_status,
     consentDate: row.consent_date,
@@ -465,6 +468,7 @@ export function farmerConsentToRow(
   return {
     farmer_id: consent.farmerId,
     field_id: consent.fieldId,
+    field_ids_json: JSON.stringify(consent.fieldIds ?? []),
     agreement_type: consent.agreementType,
     consent_status: consent.consentStatus,
     consent_date: consent.consentDate,

@@ -9,7 +9,12 @@ import {
   Pressable,
   Image,
 } from "react-native";
-import { fieldSeasonLabel, isFarmerProfileComplete, soilSampleToneFromStatuses } from "@krishecarbon/shared";
+import {
+  consentMarkTone,
+  fieldSeasonLabel,
+  isFarmerProfileComplete,
+  soilSampleToneFromStatuses,
+} from "@krishecarbon/shared";
 import { ScreenShell } from "../components/ScreenHeader";
 import { farmerToFormData } from "../services/farmerService";
 import { ensureFarmerDetails } from "../services/phoneDirectory";
@@ -22,6 +27,10 @@ import {
   listSoilTestsForFarmer,
   setFieldStatus,
 } from "../services/farmersNetworkService";
+import {
+  farmerIdsIncludeBiomass,
+  listCollectedBiomassFarmIds,
+} from "../services/biomassCollectionService";
 import { useResolvedFileUri } from "../services/objectStorage";
 import { isFarmerSyncing } from "../services/syncService";
 import { colors, fonts, spacing, radius } from "../constants/theme";
@@ -56,6 +65,7 @@ export default function FarmerDetailScreen({ route, navigation }) {
   const [soilTests, setSoilTests] = useState([]);
   const [soilReports, setSoilReports] = useState([]);
   const [latestConsentLabel, setLatestConsentLabel] = useState("—");
+  const [hasBiomass, setHasBiomass] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("fields");
   const [loading, setLoading] = useState(true);
   const photoUri = useResolvedFileUri(farmer?.farmer_photo_uri || farmer?.farmer_photo_url);
@@ -71,13 +81,17 @@ export default function FarmerDetailScreen({ route, navigation }) {
     try {
       const record = await ensureFarmerDetails(farmerId);
       setFarmer(farmerToFormData(record));
-      const [fieldList, consentList, tests, reports, latest] = await Promise.all([
+      const [fieldList, consentList, tests, reports, latest, collected] = await Promise.all([
         listFieldsForFarmer(farmerId),
         listConsentsForFarmer(farmerId),
         listSoilTestsForFarmer(farmerId),
         listSoilReportsForFarmer(farmerId),
         getLatestConsent(farmerId),
+        listCollectedBiomassFarmIds(),
       ]);
+      setHasBiomass(
+        farmerIdsIncludeBiomass(collected, record.id, record.serverId, farmerId),
+      );
       setFields(fieldList);
       setConsents(consentList);
       setSoilTests(tests);
@@ -169,6 +183,16 @@ export default function FarmerDetailScreen({ route, navigation }) {
             label="Sample"
           />
           <ChecklistItem done={soilReports.length > 0} label="Report" />
+          <ChecklistItem done={hasBiomass} label="Biomass" />
+          <ChecklistItem
+            tone={consentMarkTone(
+              consents.map((consent) => ({
+                consentDate: consent.consentDate,
+                validTo: consent.validTo,
+              })),
+            )}
+            label="Consent"
+          />
         </View>
       </View>
 
@@ -425,6 +449,21 @@ export default function FarmerDetailScreen({ route, navigation }) {
                   <DetailRow label="Status" value={consentExpiryLabel(c)} />
                   <DetailRow label="Signed date" value={c.consentDate} />
                   <DetailRow label="Expiry date" value={c.validTo} />
+                  <DetailRow
+                    label="Farms"
+                    value={
+                      (c.fieldIds ?? []).length === 0
+                        ? "All farms"
+                        : (c.fieldIds ?? [])
+                            .map(
+                              (id) =>
+                                fields.find(
+                                  (field) => field.id === id || field.serverId === id,
+                                )?.fieldCode || id,
+                            )
+                            .join(", ")
+                    }
+                  />
                   {c.photos?.length ? (
                     <View style={styles.photoRow}>
                       {c.photos.map((uri) => (

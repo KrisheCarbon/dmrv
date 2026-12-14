@@ -851,6 +851,10 @@ export {
   formatSoilSampleCode,
   soilSampleCodeSerial,
   evidenceSha256,
+  addCalendarYears,
+  resolveConsentDates,
+  consentEffectiveExpiry,
+  consentMarkTone,
   FARMER_NETWORK_PHOTOS_BUCKET,
   SOIL_REPORTS_BUCKET,
 } from "./farmersNetwork";
@@ -866,6 +870,7 @@ export type {
   FarmFieldUpsertPayload,
   FarmerConsentRecord,
   FarmerConsentUpsertPayload,
+  ConsentMarkTone,
   ConsentPhotoCapture,
   SoilSampleSite,
   SoilReportRecord,

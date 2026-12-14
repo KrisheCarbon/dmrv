@@ -13,6 +13,7 @@ export interface FarmerExportRow extends FarmDetail {
   profile_complete?: boolean;
   latest_sample_status?: string | null;
   has_report?: boolean;
+  has_biomass?: boolean;
 }
 
 function text(value: unknown): string | null {
@@ -146,6 +147,10 @@ export function buildFarmerWorkbook(input: {
         );
         return reported || row.has_report ? "Yes" : "No";
       },
+    },
+    {
+      label: "Biomass collected",
+      value: (row) => (row.has_biomass ? "Yes" : "No"),
     },
     ...excelEntryColumns<FarmerExportRow>({
       by: (row) => row.entered_by_name,

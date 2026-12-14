@@ -32,6 +32,7 @@ const FARMER_NAMES_CACHE_PREFIX = "dmrv_biomass_farmer_names_v1";
 const FARMER_FIELDS_CACHE_PREFIX = "dmrv_biomass_farmer_fields_v1";
 const DROP_SITES_CACHE_PREFIX = "dmrv_biomass_drop_sites_v1";
 const USED_ACRES_CACHE_KEY = "dmrv_biomass_used_acres_v1";
+const COLLECTED_FARMS_CACHE_KEY = "dmrv_biomass_collected_farms_v1";
 
 /** The trip currently on screen. The list must not delete it while it is open. */
 let openBiomassCollectionId: string | null = null;
@@ -355,6 +356,61 @@ export async function readCachedBiomassFarmerNames(): Promise<BiomassFarmerName[
   try {
     const list = JSON.parse(cached) as BiomassFarmerName[];
     return list.filter((farmer) => farmer.id && farmer.farmer_name);
+  } catch {
+    return [];
+  }
+}
+
+/** True when any of these farmer ids is already on a biomass trip. */
+export function farmerIdsIncludeBiomass(
+  collected: Set<string>,
+  ...ids: Array<string | null | undefined>
+): boolean {
+  return ids.some((id) => Boolean(id) && collected.has(String(id)));
+}
+
+/**
+ * Farmers named on a saved biomass trip.
+ * Includes trips saved on this phone and, when the network answers, everyone else's.
+ */
+export async function listCollectedBiomassFarmIds(): Promise<Set<string>> {
+  const local = await readLocalCollectedFarmIds();
+  let remote: string[] = [];
+  try {
+    remote = (await backendFetch<string[]>("/biomass-collections/collected-farms")) ?? [];
+    await AsyncStorage.setItem(COLLECTED_FARMS_CACHE_KEY, JSON.stringify(remote));
+  } catch {
+    const cached = await AsyncStorage.getItem(COLLECTED_FARMS_CACHE_KEY);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as string[];
+        if (Array.isArray(parsed)) remote = parsed.filter((id) => typeof id === "string");
+      } catch {
+        remote = [];
+      }
+    }
+  }
+  return new Set([...local, ...remote]);
+}
+
+/** Farm ids on trips whose loading step is saved. Drafts still in progress do not count. */
+async function readLocalCollectedFarmIds(): Promise<string[]> {
+  try {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{ farm_id: string | null }>(
+      `SELECT DISTINCT farm_id FROM (
+         SELECT s.farm_id AS farm_id
+         FROM biomass_collection_sources s
+         INNER JOIN biomass_collections c ON c.id = s.collection_id
+         WHERE c.status IN ('loaded', 'submitted', 'synced')
+         UNION
+         SELECT c.farm_id AS farm_id
+         FROM biomass_collections c
+         WHERE c.status IN ('loaded', 'submitted', 'synced')
+       ) AS collected
+       WHERE farm_id IS NOT NULL AND farm_id != ''`,
+    );
+    return rows.map((row) => row.farm_id).filter((id): id is string => Boolean(id));
   } catch {
     return [];
   }

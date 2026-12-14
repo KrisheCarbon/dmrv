@@ -40,6 +40,12 @@ export class BiomassCollectionsController {
     return this.biomassCollectionsService.usedAcres(user);
   }
 
+  /** Farmers already named on a biomass trip. The field app uses this for the list mark. */
+  @Get('collected-farms')
+  collectedFarms(@AuthUser() user: AuthenticatedUser) {
+    return this.biomassCollectionsService.collectedFarmIds(user);
+  }
+
   @Get(':id')
   getOne(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.biomassCollectionsService.getCollection(user, id);

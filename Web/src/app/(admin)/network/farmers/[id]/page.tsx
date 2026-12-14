@@ -495,7 +495,8 @@ export default function FarmerDetailPage() {
             hasFarms={checklist.hasFarms}
             sampleTone={checklist.sampleTone}
             hasReport={checklist.hasReport}
-            hasConsent={checklist.hasConsent}
+            hasBiomass={checklist.hasBiomass}
+            consentTone={checklist.consentTone}
           />
         </div>
         )}
@@ -1180,6 +1181,16 @@ export default function FarmerDetailPage() {
                       </DetailRow>
                       <DetailRow label="Signed">{consent.consent_date}</DetailRow>
                       <DetailRow label="Expires">{consent.valid_to || "—"}</DetailRow>
+                      <DetailRow label="Farms">
+                        {(consent.farm_field_ids ?? []).length === 0
+                          ? "All farms"
+                          : (consent.farm_field_ids ?? [])
+                              .map(
+                                (id) =>
+                                  fields.find((field) => field.id === id)?.field_code || id,
+                              )
+                              .join(", ")}
+                      </DetailRow>
                       <OptionalRow
                         label="Notes"
                         value={consent.evidence_notes}
@@ -1394,6 +1405,12 @@ export default function FarmerDetailPage() {
       >
         <ConsentCreateForm
           farmerId={data.id}
+          farms={fields
+            .filter((field) => field.status !== "inactive")
+            .map((field) => ({
+              id: field.id,
+              label: field.field_code || "Farm",
+            }))}
           onCancel={() => setCreateKind(null)}
           onSaved={async () => {
             setCreateKind(null);
