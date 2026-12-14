@@ -620,8 +620,12 @@ export type SoilTestFormInput = {
 export async function listSoilTestsForFarmer(farmerId: string): Promise<SoilTest[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<any>(
-    "SELECT * FROM soil_tests WHERE farmer_id = ? ORDER BY sample_date DESC, created_at DESC",
-    [farmerId],
+    `SELECT * FROM soil_tests
+      WHERE farmer_id = ?
+         OR farmer_id IN (SELECT id FROM farmers WHERE server_id = ?)
+         OR farmer_id IN (SELECT server_id FROM farmers WHERE id = ? AND server_id IS NOT NULL)
+      ORDER BY sample_date DESC, created_at DESC`,
+    [farmerId, farmerId, farmerId],
   );
   return rows.map(rowToSoilTest);
 }
@@ -870,8 +874,12 @@ export async function listSoilReportsForFarmer(
 ): Promise<SoilReport[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<any>(
-    "SELECT * FROM soil_reports WHERE farmer_id = ? ORDER BY report_date DESC, created_at DESC",
-    [farmerId],
+    `SELECT * FROM soil_reports
+      WHERE farmer_id = ?
+         OR farmer_id IN (SELECT id FROM farmers WHERE server_id = ?)
+         OR farmer_id IN (SELECT server_id FROM farmers WHERE id = ? AND server_id IS NOT NULL)
+      ORDER BY report_date DESC, created_at DESC`,
+    [farmerId, farmerId, farmerId],
   );
   return rows.map(rowToSoilReport);
 }
@@ -975,12 +983,12 @@ export async function getFarmersChecklist(
       farmerIds,
     ),
     db.getAllAsync<{ farmer_id: string; status: string | null }>(
-      `SELECT farmer_id, status FROM soil_tests WHERE farmer_id IN (${placeholders})`,
-      farmerIds,
+      `SELECT farmer_id, status FROM soil_tests WHERE farmer_id IN (${consentPlaceholders})`,
+      consentLookupIds,
     ),
     db.getAllAsync<{ farmer_id: string }>(
-      `SELECT DISTINCT farmer_id FROM soil_reports WHERE farmer_id IN (${placeholders})`,
-      farmerIds,
+      `SELECT DISTINCT farmer_id FROM soil_reports WHERE farmer_id IN (${consentPlaceholders})`,
+      consentLookupIds,
     ),
     db.getAllAsync<{
       farmer_id: string;
@@ -1004,16 +1012,19 @@ export async function getFarmersChecklist(
     if (result[row.farmer_id]) result[row.farmer_id].hasFields = true;
   }
   for (const row of tests) {
-    if (!result[row.farmer_id]) continue;
-    result[row.farmer_id].hasSoilSample = true;
-    if (!statusesByFarmer[row.farmer_id]) statusesByFarmer[row.farmer_id] = [];
-    if (row.status) statusesByFarmer[row.farmer_id].push(row.status);
+    const listId = listIdForStored.get(row.farmer_id);
+    if (!listId || !result[listId]) continue;
+    result[listId].hasSoilSample = true;
+    if (row.status === "reported") result[listId].hasSoilReport = true;
+    if (!statusesByFarmer[listId]) statusesByFarmer[listId] = [];
+    if (row.status) statusesByFarmer[listId].push(row.status);
   }
   for (const [farmerId, statuses] of Object.entries(statusesByFarmer)) {
     result[farmerId].soilSampleTone = soilSampleToneFromStatuses(statuses);
   }
   for (const row of reports) {
-    if (result[row.farmer_id]) result[row.farmer_id].hasSoilReport = true;
+    const listId = listIdForStored.get(row.farmer_id);
+    if (listId && result[listId]) result[listId].hasSoilReport = true;
   }
   const consentsByFarmer: Record<
     string,

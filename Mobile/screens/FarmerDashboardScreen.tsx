@@ -15,6 +15,7 @@ import SearchField from "../components/SearchField";
 import { ScreenShell } from "../components/ScreenHeader";
 import { useKeyboardOverlap } from "../hooks/useKeyboardOverlap";
 import { getFarmersChecklist } from "../services/farmersNetworkService";
+import { pullSoilNetworkFromServer } from "../services/farmerNetworkSync";
 import {
   farmerIdsIncludeBiomass,
   listCollectedBiomassFarmIds,
@@ -195,6 +196,7 @@ export default function FarmerDashboardScreen({ navigation, route }) {
     const localFarmers = await listPhoneFarmers();
     setFarmers(localFarmers);
     setSyncProgress(getAllSyncProgress());
+    await pullSoilNetworkFromServer().catch(() => {});
     const [checklist, collected] = await Promise.all([
       getFarmersChecklist(localFarmers.map((f) => f.id)),
       listCollectedBiomassFarmIds(),

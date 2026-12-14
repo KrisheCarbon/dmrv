@@ -17,6 +17,7 @@ import {
   SOIL_REPORT_ACCEPT,
   uploadSoilReportPdf,
 } from "@/lib/uploadSoilReports";
+import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import { attachSoilReport, listSoilTests, receiveSoilTest } from "./actions";
 
 interface SoilTableRow {
@@ -54,6 +55,7 @@ function mapRow(record: SoilTestRecord): SoilTableRow {
 }
 
 export default function NetworkSoilTestsPage() {
+  const readOnly = useIsDmrvViewer();
   const [rows, setRows] = useState<SoilTableRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -127,10 +129,12 @@ export default function NetworkSoilTestsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-            Soil tests
+            Soil samples
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Mark samples received and upload the lab PDF. Climapreneurs see reports on the farmer record.
+            {readOnly
+              ? "Sample number, farmer, farms, crops, and lab report status. View only."
+              : "Mark samples received and upload the lab PDF. Climapreneurs see reports on the farmer record."}
           </p>
         </div>
         <DownloadExcelButton
@@ -174,7 +178,8 @@ export default function NetworkSoilTestsPage() {
           { key: "status", label: "Status" },
         ]}
         rows={rows}
-        actions={(row) => (
+        actions={(row) =>
+          readOnly ? null : (
           <div className="flex justify-end gap-3">
             {soilSampleStage(row.raw.status) === "waiting_pickup" ? (
               <button
@@ -198,7 +203,7 @@ export default function NetworkSoilTestsPage() {
               Upload PDF
             </button>
           </div>
-        )}
+          )}
       />
 
       <Modal

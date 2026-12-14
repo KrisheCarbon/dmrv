@@ -65,6 +65,7 @@ export default function FarmerChecklist({
   hasReport,
   hasBiomass,
   consentTone,
+  showConsent = true,
 }: {
   hasCompleteProfile?: boolean;
   hasFarms: boolean;
@@ -72,6 +73,7 @@ export default function FarmerChecklist({
   hasReport: boolean;
   hasBiomass: boolean;
   consentTone: ConsentMarkTone;
+  showConsent?: boolean;
 }) {
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -83,7 +85,7 @@ export default function FarmerChecklist({
       <Mark tone={sampleToneToChecklist(sampleTone)} label="Sample" />
       <Mark done={hasReport} label="Report" />
       <Mark done={hasBiomass} label="Biomass" />
-      <Mark tone={consentTone} label="Consent" />
+      {showConsent ? <Mark tone={consentTone} label="Consent" /> : null}
     </div>
   );
 }

@@ -295,10 +295,10 @@ export default function FarmerDetailPage() {
   }, [id, loadProfile]);
 
   useEffect(() => {
-    if ((tab === "farms" || tab === "samples") && !fieldsLoaded) void loadFields();
-    if ((tab === "samples" || tab === "reports") && !soilLoaded) void loadSoil();
-    if (tab === "consent" && !consentsLoaded) void loadConsents();
-  }, [tab, fieldsLoaded, soilLoaded, consentsLoaded, loadFields, loadSoil, loadConsents]);
+    if (!fieldsLoaded) void loadFields();
+    if (!soilLoaded) void loadSoil();
+    if (!readOnly && !consentsLoaded) void loadConsents();
+  }, [readOnly, fieldsLoaded, soilLoaded, consentsLoaded, loadFields, loadSoil, loadConsents]);
 
   async function handleDelete() {
     if (!data?.id) return;
@@ -488,7 +488,7 @@ export default function FarmerDetailPage() {
             </p>
           </div>
         </div>
-        {readOnly || !(fieldsLoaded && soilLoaded && consentsLoaded) ? null : (
+        {fieldsLoaded && soilLoaded && (readOnly || consentsLoaded) ? (
         <div className="mt-3">
           <FarmerChecklist
             hasCompleteProfile={checklist.hasCompleteProfile}
@@ -497,9 +497,10 @@ export default function FarmerDetailPage() {
             hasReport={checklist.hasReport}
             hasBiomass={checklist.hasBiomass}
             consentTone={checklist.consentTone}
+            showConsent={!readOnly}
           />
         </div>
-        )}
+        ) : null}
       </div>
 
       {error ? (
@@ -509,7 +510,14 @@ export default function FarmerDetailPage() {
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        {TABS.filter((item) => !readOnly || item.key === "info" || item.key === "farms").map((item) => (
+        {TABS.filter(
+          (item) =>
+            !readOnly ||
+            item.key === "info" ||
+            item.key === "farms" ||
+            item.key === "samples" ||
+            item.key === "reports",
+        ).map((item) => (
           <button
             key={item.key}
             type="button"
@@ -841,6 +849,7 @@ export default function FarmerDetailPage() {
             <CircularLoader label="Loading soil samples" />
           ) : (
           <>
+          {readOnly ? null : (
           <div className="space-y-3 border-b border-neutral-100 px-6 py-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -878,6 +887,7 @@ export default function FarmerDetailPage() {
               </p>
             ) : null}
           </div>
+          )}
           <div className="px-6 py-4">
             {soilTests.length === 0 ? (
               <p className="text-sm text-neutral-500">
@@ -897,6 +907,7 @@ export default function FarmerDetailPage() {
                         </p>
                         <p className="text-xs text-text-secondary">Collected {test.sample_date}</p>
                       </div>
+                      {readOnly ? null : (
                       <button
                         type="button"
                         onClick={() => setMapSampleId(test.id)}
@@ -904,6 +915,7 @@ export default function FarmerDetailPage() {
                       >
                         Show on map
                       </button>
+                      )}
                     </div>
                     <div className="mt-2">
                       <SoilSampleTracker status={test.status} />

@@ -18,6 +18,7 @@ import {
 import { ScreenShell } from "../components/ScreenHeader";
 import { farmerToFormData } from "../services/farmerService";
 import { ensureFarmerDetails } from "../services/phoneDirectory";
+import { pullSoilNetworkFromServer } from "../services/farmerNetworkSync";
 import {
   consentExpiryLabel,
   getLatestConsent,
@@ -81,6 +82,7 @@ export default function FarmerDetailScreen({ route, navigation }) {
     try {
       const record = await ensureFarmerDetails(farmerId);
       setFarmer(farmerToFormData(record));
+      await pullSoilNetworkFromServer().catch(() => {});
       const [fieldList, consentList, tests, reports, latest, collected] = await Promise.all([
         listFieldsForFarmer(farmerId),
         listConsentsForFarmer(farmerId),

@@ -267,7 +267,7 @@ export default function FarmersPage() {
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
             {readOnly
-              ? "Farmer names, locations, and acreage. View only."
+              ? "Farmer names, locations, acreage, and soil sample status. View only."
               : "Farmer info, farms, soil samples, reports, and biomass collection."}
           </p>
         </div>
@@ -467,20 +467,16 @@ export default function FarmersPage() {
             label: "Farm acres",
             sortable: false,
           },
-          ...(readOnly
-            ? []
-            : [
-                {
-                  key: "sample",
-                  label: "Soil sample",
-                  sortable: false,
-                  render: (_value: unknown, row: FarmerRow) => (
-                    <span className={`text-sm font-medium ${sampleToneClass(row.sampleTone)}`}>
-                      {row.sample}
-                    </span>
-                  ),
-                },
-              ]),
+          {
+            key: "sample",
+            label: "Soil sample",
+            sortable: false,
+            render: (_value: unknown, row: FarmerRow) => (
+              <span className={`text-sm font-medium ${sampleToneClass(row.sampleTone)}`}>
+                {row.sample}
+              </span>
+            ),
+          },
         ]}
         rows={rows}
         onRowClick={(row) => router.push(`/network/farmers/${row.id}`)}

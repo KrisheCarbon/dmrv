@@ -61,7 +61,8 @@ export function isDmrvViewer(role: string): boolean {
 /**
  * Portal sections a dMRV viewer may open. Everything else stays hidden:
  * Users, Supervisors, Climapreneurs, Stats (people breakdowns and farm GPS),
- * farm polygons, soil samples, and website intents.
+ * farm polygons, dig-site GPS, and website intents.
+ * Soil sample status and the sample record are visible. Dig locations are not.
  */
 export const DMRV_VIEWER_PATHS: readonly string[] = [
   "/network/zones",
@@ -69,6 +70,7 @@ export const DMRV_VIEWER_PATHS: readonly string[] = [
   "/network/clusters",
   "/network/partners",
   "/network/farmers",
+  "/network/soil-tests",
   "/biochar",
   "/operations/trainings",
   "/operations/online-trainings",

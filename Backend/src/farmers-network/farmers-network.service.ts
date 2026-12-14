@@ -833,8 +833,6 @@ export class FarmersNetworkService {
   ): Promise<SoilTestRecord[]> {
     if (options?.farmIds && options.farmIds.length === 0) return [];
     this.assertAccess(user);
-    // Soil samples carry dig-site GPS inside the farm; dMRV viewers do not see them.
-    if (isDmrvViewer(user.role)) return [];
     if (options?.farmId) await this.getFarm(user, options.farmId);
 
     // A farmer or farm page asks for one farmer. Return only that farmer's
@@ -852,7 +850,7 @@ export class FarmersNetworkService {
             .order('sample_date', { ascending: false })
             .range(from, to),
       );
-      return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row)));
+      return this.presentSoilTests(user, rows);
     }
 
     const farmIds = await this.visibleFarmIds(user);
@@ -894,7 +892,31 @@ export class FarmersNetworkService {
         ? await load(null)
         : await this.rowsForFarmChunks(farmIds, load);
 
-    return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row)));
+    return this.presentSoilTests(user, rows);
+  }
+
+  /** Reviewers see the sample and its status. Dig-site GPS and field photos stay off. */
+  private presentSoilTests(
+    user: AuthenticatedUser,
+    rows: Record<string, unknown>[],
+  ): Promise<SoilTestRecord[]> {
+    return this.withEnteredBy(rows.map((row) => this.mapSoilTest(row))).then((tests) =>
+      isDmrvViewer(user.role) ? tests.map((test) => this.withoutDigSites(test)) : tests,
+    );
+  }
+
+  private withoutDigSites(test: SoilTestRecord): SoilTestRecord {
+    return {
+      ...test,
+      sample_lat: null,
+      sample_lng: null,
+      sample_photo_url: null,
+      sample_sites: [],
+      info_sheet_photo_url: null,
+      info_sheet_lat: null,
+      info_sheet_lng: null,
+      receive_photo_url: null,
+    };
   }
 
   /** One query when every farm is visible; otherwise one query per farm-id group, without duplicates. */
@@ -918,9 +940,6 @@ export class FarmersNetworkService {
 
   async getSoilTest(user: AuthenticatedUser, id: string): Promise<SoilTestRecord> {
     this.assertAccess(user);
-    if (isDmrvViewer(user.role)) {
-      throw new ForbiddenException('dMRV viewers cannot open soil samples.');
-    }
     const data = await selectOmittingMissing<Record<string, unknown>>(
       SOIL_TEST_SELECT,
       (select) => this.db.from('soil_tests').select(select).eq('id', id).maybeSingle(),
@@ -930,7 +949,7 @@ export class FarmersNetworkService {
     if (!(await this.supervisesSample(user, test))) {
       await this.getFarm(user, test.farm_id);
     }
-    return test;
+    return isDmrvViewer(user.role) ? this.withoutDigSites(test) : test;
   }
 
   /** Climapreneurs on kontikkis of zones this supervisor oversees. */

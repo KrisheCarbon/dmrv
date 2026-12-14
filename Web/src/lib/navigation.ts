@@ -49,6 +49,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/network/supervisors", label: "Supervisors" },
       { href: "/network/climapreneurs", label: "Climapreneurs" },
       { href: "/network/farmers", label: "Farmers" },
+      { href: "/network/soil-tests", label: "Soil samples" },
     ],
   },
   {
