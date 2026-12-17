@@ -30,6 +30,7 @@ import KeyboardSafeScroll from "../components/KeyboardSafeScroll";
 import { PhotoRemoveBadge } from "../components/PhotoSlot";
 import { captureApplicationVideo, LocationUnavailableError } from "../services/fieldPhoto";
 import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
+import { loadBiomassFarmerFields, loadBiomassFarmerNames } from "../services/biomassCollectionService";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
 import {
@@ -129,18 +130,15 @@ export default function ApplicationEntryScreen({ navigation, route }) {
           ? pathChoice
           : null;
   const mixesForPath = applyPath === "mobile" ? mobileMixes : hubMixes;
-  const farmerOptions = useMemo(() => {
-    const mixedFarmerIds = new Set(mixesForPath.map((mix) => mix.farmId));
-    const source =
-      applyPath === "hub" || applyPath === "mobile"
-        ? farmers.filter((farmer) => mixedFarmerIds.has(farmer.id))
-        : farmers;
-    return source.map((farmer) => ({
-      value: farmer.id,
-      label: farmer.farmer_name,
-      hint: [farmer.village, farmer.cluster_name].filter(Boolean).join(" · "),
-    }));
-  }, [applyPath, farmers, mixesForPath]);
+  const farmerOptions = useMemo(
+    () =>
+      farmers.map((farmer) => ({
+        value: farmer.id,
+        label: farmer.farmer_name,
+        hint: [farmer.village, farmer.cluster_name].filter(Boolean).join(" · "),
+      })),
+    [farmers],
+  );
   const mixesForFarmer = mixesForPath.filter((mix) => mix.farmId === entry?.farmId);
   const mediaPreviewUri = useMemo(() => {
     if (!entry?.mediaLocalUri && !entry?.mediaUrl) return null;
@@ -150,14 +148,18 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     return entry.mediaLocalUri || entry.mediaUrl;
   }, [entry?.mediaLocalUri, entry?.mediaUrl, entry?.mediaType]);
 
+  const loadGenRef = useRef(0);
   const loadEntry = useCallback(async () => {
+    const gen = ++loadGenRef.current;
     try {
       await refreshApplicationReviewStatuses();
     } catch {
       // Keep cached review status offline.
     }
     const row = await getApplicationEntry(entryId);
+    if (gen !== loadGenRef.current) return;
     const view = await toApplicationEntryView(row);
+    if (gen !== loadGenRef.current) return;
     setEntry(view);
   }, [entryId]);
 
@@ -187,7 +189,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     async function init() {
       try {
         const [loadedFarmers, batches, uses, mixes, mobileReady] = await Promise.all([
-          loadApplicationFarmers(),
+          loadApplicationFarmers().catch(() => [] as ApplicationFarmerOption[]),
           fetchAvailablePyrolysisBatches(),
           directoryKilnUses(),
           listHubMixesForApplication(entryId),
@@ -196,7 +198,35 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
         if (cancelled) return;
 
-        setFarmers(loadedFarmers);
+        const byId = new Map(loadedFarmers.map((farmer) => [farmer.id, farmer]));
+        if (byId.size === 0) {
+          const names = await loadBiomassFarmerNames().catch(() => []);
+          if (cancelled) return;
+          for (const farmer of names) {
+            if (!farmer.id || byId.has(farmer.id)) continue;
+            byId.set(farmer.id, {
+              id: farmer.id,
+              farmer_name: farmer.farmer_name,
+              village: farmer.village,
+              cluster_name: farmer.cluster_name,
+              fields: [],
+            });
+          }
+        }
+        for (const mix of [...mixes, ...mobileReady]) {
+          if (!mix.farmId || byId.has(mix.farmId)) continue;
+          byId.set(mix.farmId, {
+            id: mix.farmId,
+            farmer_name: mix.farmName || "Farmer",
+            village: null,
+            cluster_name: null,
+            fields: [],
+          });
+        }
+
+        setFarmers(
+          [...byId.values()].sort((a, b) => a.farmer_name.localeCompare(b.farmer_name)),
+        );
         setHubMixes(mixes);
         setMobileMixes(mobileReady);
         setProducedBatches(batches);
@@ -245,6 +275,41 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     mixesForFarmer,
   ]);
 
+  const selectedNeedsFields =
+    Boolean(entry?.farmId) && (selectedFarmer?.fields.length ?? 0) === 0;
+
+  useEffect(() => {
+    const farmId = entry?.farmId;
+    if (!farmId || !selectedNeedsFields) return;
+    let cancelled = false;
+    loadBiomassFarmerFields(farmId)
+      .then((fields) => {
+        if (cancelled || fields.length === 0) return;
+        setFarmers((current) => {
+          const index = current.findIndex((farmer) => farmer.id === farmId);
+          if (index === -1) {
+            return [
+              ...current,
+              {
+                id: farmId,
+                farmer_name: entry?.farmName || "Farmer",
+                village: null,
+                cluster_name: null,
+                fields,
+              },
+            ];
+          }
+          const next = current.slice();
+          next[index] = { ...next[index], fields };
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [entry?.farmId, entry?.farmName, selectedNeedsFields]);
+
   const flushPendingSave = useCallback(async () => {
     if (saveInFlightRef.current) await saveInFlightRef.current;
     if (saveTimerRef.current) {
@@ -267,6 +332,12 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     (patch: ApplicationEntryUpdate) => {
       if (!isEditable) return;
 
+      setEntry((current) => {
+        if (!current) return current;
+        const next = { ...current, ...patch };
+        if (patch.applicationBoundary === null) next.applicationBoundary = [];
+        return next;
+      });
       pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
@@ -316,9 +387,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   function handleFarmerChange(farmerId: string) {
     const farmer = farmers.find((item) => item.id === farmerId);
+    const mixName =
+      hubMixes.find((mix) => mix.farmId === farmerId)?.farmName ??
+      mobileMixes.find((mix) => mix.farmId === farmerId)?.farmName ??
+      null;
     queueAutoSave({
       farmId: farmerId || null,
-      farmName: farmer?.farmer_name ?? null,
+      farmName: farmer?.farmer_name ?? mixName,
       farmFieldId: null,
       fieldCode: null,
       applicationBoundary: null,
@@ -384,13 +459,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   }
 
   async function openMapPicker() {
-    const opened = await openMapPickerIfOnline(() => setMapVisible(true));
-    if (!opened) {
+    const canOpen = await openMapPickerIfOnline(() => {
       Alert.alert(
         "Offline",
         "Map picker needs an internet connection. Use GPS or try again when online.",
       );
-    }
+    });
+    if (canOpen) setMapVisible(true);
   }
 
   // Location should be captured by default as soon as the entry is open,
@@ -835,6 +910,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             enabled={isEditable}
             searchable
             searchPlaceholder="Search farmer or village"
+            emptyText={
+              applyPath === "hub"
+                ? "No farmers are on this phone yet. Connect once so onboarded farmers can be selected."
+                : applyPath === "mobile"
+                  ? "No farmers are on this phone yet. Connect once so onboarded farmers can be selected."
+                  : "No onboarded farm with a mapped boundary is on this phone yet."
+            }
           />
           {(applyPath === "hub" || applyPath === "mobile") && entry.farmId ? (
             <FormPicker
@@ -867,11 +949,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
           />
           <Text style={styles.metaLine}>
             {farmerOptions.length === 0
-              ? applyPath === "hub"
-                ? "No mixed biochar is ready to apply. Mix packed bags for a farmer first."
-                : applyPath === "mobile"
-                  ? "No mobile mix is ready to apply. Mix this farmer's kiln runs first."
-                  : "No onboarded farm with a mapped boundary is on this phone. Draw the farm plot, then connect once so it can be selected."
+              ? "No onboarded farmers are on this phone yet. Connect once, then choose the farmer and the farm plot."
               : selectedField
                 ? `This farm is ${formatApplicationAcres(selectedField.area_acres)}.`
                 : "Select the farmer, then the farm plot."}
@@ -890,13 +968,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
                   Alert.alert("Select a farm", "Choose the farmer and the farm plot first.");
                   return;
                 }
-                void openMapPickerIfOnline(() => setPolygonVisible(true)).then((opened) => {
-                  if (!opened) {
-                    Alert.alert(
-                      "Offline",
-                      "Drawing the applied area needs an internet connection for the map.",
-                    );
-                  }
+                void openMapPickerIfOnline(() => {
+                  Alert.alert(
+                    "Offline",
+                    "Drawing the applied area needs an internet connection for the map.",
+                  );
+                }).then((opened) => {
+                  if (opened) setPolygonVisible(true);
                 });
               }}
             />

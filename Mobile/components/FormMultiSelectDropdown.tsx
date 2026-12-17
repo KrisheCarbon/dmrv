@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(26, 60, 42, 0.35)",
+    zIndex: 0,
   },
   sheet: {
     backgroundColor: colors.white,
@@ -217,6 +218,8 @@ const styles = StyleSheet.create({
     maxHeight: "75%",
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
+    zIndex: 1,
+    elevation: 8,
   },
   sheetTitle: {
     fontFamily: fonts.bold,

@@ -70,14 +70,15 @@ export async function getCurrentFarmLocation() {
     );
   }
 
-  let position = null;
-
-  try {
-    position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.BestForNavigation,
+  let position = await withTimeout(
+    Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.High,
       mayShowUserSettingsDialog: true
-    });
-  } catch {
+    }),
+    12000,
+  );
+
+  if (!position) {
     position = await Location.getLastKnownPositionAsync();
   }
 
@@ -265,12 +266,15 @@ export async function watchDeviceCoordinate(
 }
 
 export async function getInitialMapCoordinate(
-  _existingLat?: number | null,
-  _existingLng?: number | null,
+  existingLat?: number | null,
+  existingLng?: number | null,
 ): Promise<MapOpenCoordinate> {
+  const saved = isUsableMapCoordinate(existingLat, existingLng)
+    ? { latitude: Number(existingLat), longitude: Number(existingLng) }
+    : null;
   const user = await readDeviceCoordinate();
 
-  if (!user) {
+  if (!user && !saved) {
     return {
       latitude: FALLBACK_LATITUDE,
       longitude: FALLBACK_LONGITUDE,
@@ -282,11 +286,11 @@ export async function getInitialMapCoordinate(
   }
 
   return {
-    latitude: user.latitude,
-    longitude: user.longitude,
-    accuracy: user.accuracy,
-    userLatitude: user.latitude,
-    userLongitude: user.longitude,
-    hasUserFix: true,
+    latitude: saved?.latitude ?? user!.latitude,
+    longitude: saved?.longitude ?? user!.longitude,
+    accuracy: user?.accuracy ?? null,
+    userLatitude: user?.latitude ?? null,
+    userLongitude: user?.longitude ?? null,
+    hasUserFix: user != null,
   };
 }

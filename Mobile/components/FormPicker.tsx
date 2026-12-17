@@ -274,6 +274,7 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(26, 60, 42, 0.35)",
+    zIndex: 0,
   },
   sheet: {
     backgroundColor: colors.white,
@@ -281,6 +282,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
+    zIndex: 1,
+    elevation: 8,
   },
   sheetHeader: {
     flexDirection: "row",

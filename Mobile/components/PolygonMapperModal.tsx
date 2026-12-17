@@ -15,6 +15,7 @@ import PrimaryButton from "./PrimaryButton";
 import MapMyLocationButton from "./MapMyLocationButton";
 import {
   getInitialMapCoordinate,
+  isUsableMapCoordinate,
   readDeviceCoordinate,
   type MapOpenCoordinate,
 } from "../utils/location";
@@ -98,7 +99,7 @@ export default function PolygonMapperModal({
       );
       let coord: MapOpenCoordinate;
       try {
-        coord = await getInitialMapCoordinate();
+        coord = await getInitialMapCoordinate(snapshot.latitude, snapshot.longitude);
       } catch (err) {
         if (cancelled) return;
         setLocationNote(
@@ -115,7 +116,8 @@ export default function PolygonMapperModal({
 
       setSeedPoints(seed);
       setPoints(seed);
-      if (!coord.hasUserFix && !outlineCenter) {
+      const usable = isUsableMapCoordinate(coord.latitude, coord.longitude);
+      if (!usable && !outlineCenter) {
         setLocationNote(
           "Couldn't read your GPS, so the map was not opened on a default place. Turn location on and tap Try again.",
         );
@@ -123,7 +125,7 @@ export default function PolygonMapperModal({
         return;
       }
       setCenter(
-        coord.hasUserFix
+        usable
           ? coord
           : {
               latitude: outlineCenter!.latitude,

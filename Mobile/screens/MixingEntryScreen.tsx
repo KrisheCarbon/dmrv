@@ -46,6 +46,7 @@ import {
   type MixingEntryView,
   type SelectablePyrolysisBatch,
 } from "../services/mixingService";
+import { loadBiomassFarmerNames } from "../services/biomassCollectionService";
 import { directoryKilnUses, listPhoneFarmers } from "../services/phoneDirectory";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
@@ -96,20 +97,18 @@ export default function MixingEntryScreen({ navigation, route }) {
 
   const locationAutoFetchTried = useRef(false);
 
-  const farmOptions = useMemo(
-    () =>
-      mixPath === "mobile"
-        ? kilnRunFarmers.map((farmer) => ({
-            value: farmer.id,
-            label: farmer.farmer_name,
-          }))
-        : farms.map((farm) => ({
-            value: farm.id,
-            label: farm.farmer_name,
-            hint: [farm.village, farm.district].filter(Boolean).join(" · "),
-          })),
-    [farms, kilnRunFarmers, mixPath],
-  );
+  const farmOptions = useMemo(() => {
+    const listed = mixPath === "mobile" && kilnRunFarmers.length > 0 ? kilnRunFarmers : farms;
+    return listed.map((farm) => {
+      const place = farms.find((item) => item.id === farm.id);
+      const hint = place ? [place.village, place.district].filter(Boolean).join(" · ") : "";
+      return {
+        value: farm.id,
+        label: farm.farmer_name,
+        hint: hint || undefined,
+      };
+    });
+  }, [farms, kilnRunFarmers, mixPath]);
 
   const mobileRunOptions = useMemo(
     () =>
@@ -122,7 +121,12 @@ export default function MixingEntryScreen({ navigation, route }) {
   );
 
   const mobileRunHint = useMemo(() => {
-    if (mixPath !== "mobile") return "Choose the farmer before scanning the packed biochar.";
+    if (mixPath !== "mobile") {
+      if (farmOptions.length === 0) {
+        return "No farmers are on this phone yet. Connect once, then choose the farmer for this mix.";
+      }
+      return "Choose the farmer before scanning the packed biochar.";
+    }
     if (farmOptions.length === 0) {
       return "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first.";
     }
@@ -166,14 +170,18 @@ export default function MixingEntryScreen({ navigation, route }) {
     [],
   );
 
+  const loadGenRef = useRef(0);
   const loadEntry = useCallback(async () => {
+    const gen = ++loadGenRef.current;
     try {
       await refreshMixingReviewStatuses();
     } catch {
       // Keep cached review status offline.
     }
     const row = await getMixingEntry(entryId);
+    if (gen !== loadGenRef.current) return;
     const view = await toMixingEntryView(row);
+    if (gen !== loadGenRef.current) return;
     setEntry(view);
     setSelectedBatchIds(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId));
   }, [entryId]);
@@ -232,24 +240,41 @@ export default function MixingEntryScreen({ navigation, route }) {
 
     async function init() {
       try {
-        const [farmers, batches, uses, kilnFarmers] = await Promise.all([
-          listPhoneFarmers(),
+        const [farmers, batches, uses, kilnFarmers, namedFarmers] = await Promise.all([
+          listPhoneFarmers().catch(() => []),
           fetchAvailablePyrolysisBatches(),
           directoryKilnUses(),
-          listMobileKilnRunFarmers(),
+          listMobileKilnRunFarmers().catch(() => []),
+          loadBiomassFarmerNames().catch(() => []),
         ]);
 
         if (cancelled) return;
 
+        const byId = new Map<
+          string,
+          { id: string; farmer_name: string; village: string | null; district: string | null }
+        >();
+        for (const farmer of farmers) {
+          const id = farmer.serverId || farmer.id;
+          if (!id || byId.has(id)) continue;
+          byId.set(id, {
+            id,
+            farmer_name: farmer.farmer_name,
+            village: farmer.village,
+            district: farmer.district,
+          });
+        }
+        for (const farmer of namedFarmers) {
+          if (!farmer.id || byId.has(farmer.id)) continue;
+          byId.set(farmer.id, {
+            id: farmer.id,
+            farmer_name: farmer.farmer_name,
+            village: farmer.village,
+            district: null,
+          });
+        }
         setFarms(
-          farmers
-            .filter((farmer) => farmer.serverId)
-            .map((farmer) => ({
-              id: farmer.serverId as string,
-              farmer_name: farmer.farmer_name,
-              village: farmer.village,
-              district: farmer.district,
-            })),
+          [...byId.values()].sort((a, b) => a.farmer_name.localeCompare(b.farmer_name)),
         );
         setPyrolysisBatches(batches);
         setKilnRunFarmers(kilnFarmers);
@@ -307,6 +332,7 @@ export default function MixingEntryScreen({ navigation, route }) {
     (patch: MixingEntryUpdate) => {
       if (!isEditable) return;
 
+      setEntry((current) => (current ? { ...current, ...patch } : current));
       pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
@@ -358,11 +384,24 @@ export default function MixingEntryScreen({ navigation, route }) {
     const farmName =
       (mixPath === "mobile"
         ? kilnRunFarmers.find((item) => item.id === farmId)?.farmer_name
-        : farms.find((item) => item.id === farmId)?.farmer_name) ?? null;
+        : null) ??
+      farms.find((item) => item.id === farmId)?.farmer_name ??
+      null;
     if (mixPath !== "mobile") {
       queueAutoSave({ farmId: farmId || null, farmName });
       return;
     }
+    setEntry((current) =>
+      current
+        ? {
+            ...current,
+            farmId: farmId || null,
+            farmName,
+            kilnUse: "mobile",
+            pyrolysisLinks: [],
+          }
+        : current,
+    );
     setSaving(true);
     try {
       await updateMixingEntryLocal(entryId, {
@@ -446,13 +485,13 @@ export default function MixingEntryScreen({ navigation, route }) {
   }, [entry, isEditable]);
 
   async function openMapPicker() {
-    const opened = await openMapPickerIfOnline(() => setMapVisible(true));
-    if (!opened) {
+    const canOpen = await openMapPickerIfOnline(() => {
       Alert.alert(
         "Offline",
         "Map picker needs an internet connection. Use GPS or try again when online.",
       );
-    }
+    });
+    if (canOpen) setMapVisible(true);
   }
 
   function batchForLink(serverId: string): SelectablePyrolysisBatch | null {

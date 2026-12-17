@@ -29,11 +29,27 @@ import {
 import { useLiveUserDot } from "../utils/useLiveUserDot";
 import { colors, fonts, spacing, radius } from "../constants/theme";
 
+type PickedLocation = {
+  latitude: number;
+  longitude: number;
+  address: string;
+};
+
+type LocationPickerModalProps = {
+  visible: boolean;
+  initialLatitude?: number | null;
+  initialLongitude?: number | null;
+  onClose: () => void;
+  onConfirm: (location: PickedLocation) => void;
+};
+
 export default function LocationPickerModal({
   visible,
+  initialLatitude,
+  initialLongitude,
   onClose,
   onConfirm
-}) {
+}: LocationPickerModalProps) {
   const mapboxToken = getMapboxToken();
   const webViewRef = useRef<WebView>(null);
   const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(
@@ -51,6 +67,25 @@ export default function LocationPickerModal({
   const [manualLng, setManualLng] = useState("");
   const [showManual, setShowManual] = useState(false);
   const [locateAttempt, setLocateAttempt] = useState(0);
+  const initialRef = useRef({ latitude: initialLatitude, longitude: initialLongitude });
+  initialRef.current = { latitude: initialLatitude, longitude: initialLongitude };
+
+  function showSavedPin(latitude: number, longitude: number) {
+    const seed: MapOpenCoordinate = {
+      latitude,
+      longitude,
+      accuracy: null,
+      userLatitude: null,
+      userLongitude: null,
+      hasUserFix: false
+    };
+    setMapSeed(seed);
+    setMapSession((current) => current + 1);
+    setPin({ latitude, longitude });
+    setManualLat(String(latitude));
+    setManualLng(String(longitude));
+    setLoading(false);
+  }
 
   useEffect(() => {
     if (!visible) {
@@ -60,6 +95,8 @@ export default function LocationPickerModal({
     }
 
     let cancelled = false;
+    const savedLat = initialRef.current.latitude;
+    const savedLng = initialRef.current.longitude;
 
     async function init() {
       setLoading(true);
@@ -68,9 +105,14 @@ export default function LocationPickerModal({
       setLocationNote("");
       setMapSeed(null);
 
+      if (isUsableMapCoordinate(savedLat, savedLng)) {
+        showSavedPin(Number(savedLat), Number(savedLng));
+        return;
+      }
+
       let coord: MapOpenCoordinate;
       try {
-        coord = await getInitialMapCoordinate();
+        coord = await getInitialMapCoordinate(savedLat, savedLng);
       } catch (err) {
         if (cancelled) return;
         setPin(null);
@@ -85,7 +127,7 @@ export default function LocationPickerModal({
 
       if (cancelled) return;
 
-      if (!coord.hasUserFix) {
+      if (!isUsableMapCoordinate(coord.latitude, coord.longitude)) {
         setPin(null);
         setLocationNote(
           "Couldn't read your GPS, so the map was not opened on a default place. Turn location on and tap Try again."
