@@ -302,6 +302,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   const moistureRowTouchAt = useRef(0);
   const moistureDraftRef = useRef(moistureDraft);
   moistureDraftRef.current = moistureDraft;
+  const sampleDraftRef = useRef(sampleDraft);
+  sampleDraftRef.current = sampleDraft;
+  const leavingRef = useRef(false);
   const loadKontikki = useCallback(async () => {
     if (!sessionId || !kontikkiRowId) return null;
     const rows = await getSessionKontikkis(sessionId);
@@ -483,8 +486,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       ground_pour_photo_url: payload.ground_pour_photo_url ?? null,
       ground_pour_photo_metadata: payload.ground_pour_photo_metadata ?? null,
     });
-    const scannedCode = payload.sample_qr_code?.trim() ?? "";
-    setSampleDraft({
+    const scannedCode =
+      payload.sample_qr_code?.trim() || payload.sample_id?.trim() || "";
+    const nextSampleDraft = {
       sample_id: scannedCode,
       sample_qr_code: scannedCode,
       sample_qr_photo_local_uri: payload.sample_qr_photo_local_uri ?? null,
@@ -496,7 +500,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       sample_drum_photo_local_uri: payload.sample_drum_photo_local_uri ?? null,
       sample_drum_photo_url: payload.sample_drum_photo_url ?? null,
       sample_drum_photo_metadata: payload.sample_drum_photo_metadata ?? null,
-    });
+    };
+    sampleDraftRef.current = nextSampleDraft;
+    setSampleDraft(nextSampleDraft);
     setExpandedSection(route.params?.openSection ?? firstOpenSection(kontikki));
     draftLoadedFor.current = kontikki.id;
   }, [kontikki?.id]);
@@ -578,6 +584,11 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   useEffect(() => {
     return () => {
       Object.values(saveTimers.current).forEach(clearTimeout);
+      const jobs = Object.values(pendingPersist.current);
+      pendingPersist.current = {};
+      jobs.forEach((job) => {
+        void job();
+      });
     };
   }, []);
 
@@ -640,7 +651,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             } else if (section === "yield") {
               await saveRainbowYieldLocal(kontikkiRowId, { ...yieldDraft, ...payload });
             } else if (section === "sample") {
-              await saveRainbowSampleLocal(kontikkiRowId, { ...sampleDraft, ...payload });
+              await saveRainbowSampleLocal(kontikkiRowId, {
+                ...sampleDraftRef.current,
+                ...payload,
+              });
             }
           } else if (section !== "biomass_loads") {
             await autoSaveKontikkiSectionLocal(sessionId, kontikkiRowId, section, payload);
@@ -799,6 +813,57 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       return promise;
     });
     await Promise.all([...previous, ...started]);
+  }
+
+  const flushPendingSavesRef = useRef(flushPendingSaves);
+  flushPendingSavesRef.current = flushPendingSaves;
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (leavingRef.current) return;
+      event.preventDefault();
+      leavingRef.current = true;
+      void (async () => {
+        try {
+          await flushPendingSavesRef.current();
+        } catch (err) {
+          console.warn("[pyrolysis] leave save failed:", err);
+        }
+        navigation.dispatch(event.data.action);
+      })();
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  function commitSampleDraft(next: typeof sampleDraft) {
+    sampleDraftRef.current = next;
+    setSampleDraft(next);
+  }
+
+  async function persistSampleDraft(next: typeof sampleDraft) {
+    commitSampleDraft(next);
+    if (submittedLockRef.current) return;
+    if (saveTimers.current.sample) {
+      clearTimeout(saveTimers.current.sample);
+      delete saveTimers.current.sample;
+    }
+    delete pendingPersist.current.sample;
+    setSavingSection("sample");
+    try {
+      if (isRainbow) {
+        await saveRainbowSampleLocal(kontikkiRowId, next);
+      } else {
+        await autoSaveKontikkiSectionLocal(sessionId, kontikkiRowId, "sample", next);
+      }
+      await loadKontikki();
+    } catch (err) {
+      Alert.alert(
+        "Save failed",
+        err instanceof Error ? err.message : "Could not save changes locally.",
+      );
+    } finally {
+      setSavingSection((current) => (current === "sample" ? null : current));
+    }
   }
 
   async function confirmSubmitSession() {
@@ -1223,8 +1288,38 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     queueAutoSave("layers", { moisture_readings: moistureDraft }, nextLoads);
   }
 
+  function emptySampleQrSection(current: typeof sampleDraft): typeof sampleDraft {
+    return {
+      ...current,
+      sample_qr_code: "",
+      sample_id: "",
+      sample_qr_photo_local_uri: null,
+      sample_qr_photo_url: null,
+      sample_qr_photo_metadata: null,
+      sample_packet_photo_local_uri: null,
+      sample_packet_photo_url: null,
+      sample_packet_photo_metadata: null,
+      sample_drum_photo_local_uri: null,
+      sample_drum_photo_url: null,
+      sample_drum_photo_metadata: null,
+    };
+  }
+
+  async function resetSampleQrSection() {
+    await persistSampleDraft(emptySampleQrSection(sampleDraftRef.current));
+  }
+
   async function handleScanSampleQr() {
     try {
+      const current = sampleDraftRef.current;
+      const retaking = Boolean(
+        current.sample_qr_code.trim() ||
+          current.sample_qr_photo_local_uri ||
+          current.sample_qr_photo_url,
+      );
+      if (retaking) {
+        await resetSampleQrSection();
+      }
       setCapturingKey("sample-qr");
       let code = "";
       const photo = await captureAndSaveFieldPhoto({
@@ -1240,15 +1335,14 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       });
       if (!photo || !code) return;
       const next = {
-        ...sampleDraft,
+        ...sampleDraftRef.current,
         sample_qr_code: code,
         sample_id: code,
         sample_qr_photo_local_uri: photo.uri,
         sample_qr_photo_url: null,
         sample_qr_photo_metadata: photo.metadata,
       };
-      setSampleDraft(next);
-      queueAutoSave("sample", next);
+      await persistSampleDraft(next);
       showQrScanned(code);
     } catch (err) {
       if (err instanceof LocationUnavailableError) {
@@ -1265,28 +1359,57 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   }
 
   async function handleSamplePacketPhoto() {
-    await reviewCapturedPhoto("sample-packet", async (photo) => {
+    try {
+      setCapturingKey("sample-packet");
+      let packetCode = "";
+      const photo = await captureAndSaveFieldPhoto({
+        inspectRaw: async (uri) => {
+          packetCode = (await readQrCodeFromPhoto(uri)) ?? "";
+        },
+      });
+      if (!photo) return;
+      const current = sampleDraftRef.current;
+      const stored = current.sample_qr_code.trim();
+      if (packetCode && stored && packetCode.toLowerCase() !== stored.toLowerCase()) {
+        Alert.alert(
+          "Different QR",
+          `This packet shows ${packetCode}, but the stored sample ID is ${stored}. Scan the sticker on this packet again if the ID is wrong.`,
+        );
+      }
+      const code = stored || packetCode;
       const next = {
-        ...sampleDraft,
+        ...current,
+        sample_qr_code: code,
+        sample_id: code,
         sample_packet_photo_local_uri: photo.uri,
         sample_packet_photo_url: null,
         sample_packet_photo_metadata: photo.metadata,
       };
-      setSampleDraft(next);
-      queueAutoSave("sample", next);
-    });
+      await persistSampleDraft(next);
+      if (packetCode && !stored) showQrScanned(packetCode);
+    } catch (err) {
+      if (err instanceof LocationUnavailableError) {
+        Alert.alert("Location error", err.message);
+        return;
+      }
+      Alert.alert(
+        "Sample packet",
+        err instanceof Error ? err.message : "Could not save the packet photo.",
+      );
+    } finally {
+      setCapturingKey(null);
+    }
   }
 
   async function handleSampleDrumPhoto() {
     await reviewCapturedPhoto("sample-drum", async (photo) => {
       const next = {
-        ...sampleDraft,
+        ...sampleDraftRef.current,
         sample_drum_photo_local_uri: photo.uri,
         sample_drum_photo_url: null,
         sample_drum_photo_metadata: photo.metadata,
       };
-      setSampleDraft(next);
-      queueAutoSave("sample", next);
+      await persistSampleDraft(next);
     });
   }
 
@@ -2068,7 +2191,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                   <PyrolysisPhotoSlot
                     label="QR on the packet"
                     required
-                    hint="Photograph the QR. Scan again if the code is wrong."
+                    hint="Photograph the QR. Scan again to clear this QR section and start over."
                     captureLabel="Scan sample QR"
                     retakeLabel="Scan again"
                     localUri={sampleDraft.sample_qr_photo_local_uri}
@@ -2077,16 +2200,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     capturing={capturingKey === "sample-qr"}
                     onCapture={() => void handleScanSampleQr()}
                     onRemove={() => {
-                      const next = {
-                        ...sampleDraft,
-                        sample_qr_code: "",
-                        sample_id: "",
-                        sample_qr_photo_local_uri: null,
-                        sample_qr_photo_url: null,
-                        sample_qr_photo_metadata: null,
-                      };
-                      setSampleDraft(next);
-                      queueAutoSave("sample", next);
+                      void resetSampleQrSection();
                     }}
                   />
                   <View style={styles.sampleIdCard}>
@@ -2106,13 +2220,12 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     onCapture={() => void handleSamplePacketPhoto()}
                     onRemove={() => {
                       const next = {
-                        ...sampleDraft,
+                        ...sampleDraftRef.current,
                         sample_packet_photo_local_uri: null,
                         sample_packet_photo_url: null,
                         sample_packet_photo_metadata: null,
                       };
-                      setSampleDraft(next);
-                      queueAutoSave("sample", next);
+                      void persistSampleDraft(next);
                     }}
                   />
                   <PyrolysisPhotoSlot
@@ -2126,13 +2239,12 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     onCapture={() => void handleSampleDrumPhoto()}
                     onRemove={() => {
                       const next = {
-                        ...sampleDraft,
+                        ...sampleDraftRef.current,
                         sample_drum_photo_local_uri: null,
                         sample_drum_photo_url: null,
                         sample_drum_photo_metadata: null,
                       };
-                      setSampleDraft(next);
-                      queueAutoSave("sample", next);
+                      void persistSampleDraft(next);
                     }}
                   />
                   <FormInput
