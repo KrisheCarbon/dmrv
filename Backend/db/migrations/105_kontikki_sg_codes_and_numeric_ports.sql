@@ -1,6 +1,8 @@
 -- SG kiln codes use a hyphen: SG001 becomes SG-001.
 -- Port IDs are numbers. A leading T is dropped, so T2 becomes 2.
 
+begin;
+
 update public.kontikkis
 set port_id = regexp_replace(btrim(port_id), '^[Tt]', '')
 where port_id is not null
@@ -64,3 +66,5 @@ comment on column public.kontikkis.port_id is
   'Numeric port on the hardware module that this kiln uses. Unique together with module_id.';
 
 notify pgrst, 'reload schema';
+
+commit;
