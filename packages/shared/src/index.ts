@@ -81,6 +81,11 @@ export {
   canViewSiteCompositeSample,
 } from "./roles";
 export type { UserRole } from "./roles";
+export {
+  normalizeKontikkiCode,
+  normalizeKontikkiPortId,
+  isKontikkiPortId,
+} from "./kontikkiIds";
 
 export {
   ONLINE_TRAINING_LANGUAGES,

@@ -120,7 +120,7 @@ export default function KontikkiZoneOperatorFields({
         </label>
         <input
           className={idLocked ? lockedInputClass : inputClass}
-          placeholder="e.g. AE001"
+          placeholder="e.g. SG-001"
           value={kontikkiId}
           readOnly={idLocked}
           onChange={(e) => onKontikkiIdChange(e.target.value)}
@@ -128,7 +128,7 @@ export default function KontikkiZoneOperatorFields({
         <p className="text-xs text-neutral-500">
           {idLocked
             ? "This ID is fixed and cannot be changed."
-            : "Required. Once this kontikki is saved, the ID cannot be changed."}
+            : "Required. SG kiln IDs use a hyphen, such as SG-001. Once this kontikki is saved, the ID cannot be changed."}
         </p>
       </div>
 

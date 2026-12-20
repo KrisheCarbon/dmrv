@@ -13,6 +13,10 @@ import {
   uploadKontikkiPhoto,
   type KontikkiPhotoType,
 } from "@/lib/uploadKontikkiAssets";
+import {
+  normalizeKontikkiCode,
+  normalizeKontikkiPortId,
+} from "@krishecarbon/shared";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapQuery } from "@/lib/queryResult";
 import { calcKontikkiCapacityLiters } from "./kontikkiLib";
@@ -81,7 +85,7 @@ function toFormState(
     kontikki_code: data?.kontikki_code ?? "",
     kontikki_name: data?.kontikki_name ?? "",
     module_id: data?.module_id ?? "",
-    port_id: data?.port_id ?? "",
+    port_id: normalizeKontikkiPortId(data?.port_id) ?? data?.port_id ?? "",
     zone_id:
       data?.zone_id ??
       (Array.isArray(data?.zone)
@@ -368,6 +372,11 @@ export default function KontikkiForm({
       return;
     }
 
+    if (form.port_id.trim() && !normalizeKontikkiPortId(form.port_id)) {
+      setError("Port ID must be a number such as 1, 2, 3, or 4.");
+      return;
+    }
+
     const hasDesignDoc =
       Boolean(form.designDocFile) ||
       (Boolean(form.designDocPath) && !form.removeDesignDoc);
@@ -392,13 +401,13 @@ export default function KontikkiForm({
         return;
       }
 
-      const kontikkiCode = form.kontikki_code.trim();
+      const kontikkiCode = normalizeKontikkiCode(form.kontikki_code);
       const writtenName = form.kontikki_name.trim();
       const baseRow = {
         kontikki_code: kontikkiCode,
         kontikki_name: isEdit ? writtenName || null : writtenName || kontikkiCode,
         module_id: form.module_id.trim() || null,
-        port_id: form.port_id.trim() || null,
+        port_id: normalizeKontikkiPortId(form.port_id),
         zone_id: form.zone_id,
         status: form.status,
         use_model: form.use_model,
@@ -575,16 +584,19 @@ export default function KontikkiForm({
           </label>
           <input
             className={inputClass}
+            inputMode="numeric"
             value={form.port_id}
-            onChange={(e) =>
-              setForm({ ...form, port_id: e.target.value })
-            }
-            placeholder="Port on this module"
+            onChange={(e) => {
+              const raw = e.target.value;
+              const next = raw.replace(/^[Tt](?=\d)/, "");
+              setForm({ ...form, port_id: next });
+            }}
+            placeholder="1, 2, 3, or 4"
             required={Boolean(form.module_id.trim())}
           />
           <p className="text-xs text-neutral-500">
-            The port on this hardware module that this kiln uses. The module ID
-            and port together must be unique.
+            Enter the port number on this hardware module, such as 1, 2, 3, or 4.
+            The module ID and port together must be unique.
           </p>
         </div>
         <div className="space-y-1.5">

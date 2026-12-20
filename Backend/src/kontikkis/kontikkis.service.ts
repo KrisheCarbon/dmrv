@@ -13,6 +13,8 @@ import {
   isDmrvViewer,
   isKilnUse,
   nextKilnUseHistory,
+  normalizeKontikkiCode,
+  normalizeKontikkiPortId,
   pyrolysisProtocolForRegistry,
   withoutPeopleForDmrvViewer,
   type KilnUse,
@@ -299,13 +301,14 @@ export class KontikkisService {
   ): Promise<KontikkiRecord> {
     this.assertCanManage(user);
     this.validateCoreFields(payload);
-    await this.assertKilnCodeFree(payload.kontikki_code);
+    const kontikkiCode = normalizeKontikkiCode(payload.kontikki_code);
+    await this.assertKilnCodeFree(kontikkiCode);
     await this.assertRainbowModuleId(
       payload.zone_id,
       payload.module_id,
     );
     const createModuleId = this.boundedLabel(payload.module_id, 'Module ID');
-    const createPortId = this.boundedLabel(payload.port_id, 'Port ID');
+    const createPortId = this.requireNumericPort(payload.port_id);
     this.requirePortWhenModuleSet(createModuleId, createPortId);
     await this.assertModulePortFree(createModuleId, createPortId);
 
@@ -343,7 +346,6 @@ export class KontikkisService {
       zone_site_id ?? null,
       false,
     );
-    const kontikkiCode = payload.kontikki_code.trim();
     const kontikkiName = kontikki_name?.trim() || kontikkiCode;
     const openedAt = new Date().toISOString();
 
@@ -355,7 +357,7 @@ export class KontikkisService {
         kontikki_name: kontikkiName,
         zone_site_id: siteId,
         module_id: this.boundedLabel(row.module_id, 'Module ID'),
-        port_id: this.boundedLabel(row.port_id, 'Port ID'),
+        port_id: createPortId,
         kp_number: null,
         top_photo_url: null,
         side_photo_url: null,
@@ -515,7 +517,7 @@ export class KontikkisService {
     }
     if ('module_id' in row || 'port_id' in row) {
       const moduleId = this.boundedLabel(nextModuleId, 'Module ID');
-      const portId = this.boundedLabel(nextPortId, 'Port ID');
+      const portId = this.requireNumericPort(nextPortId);
       this.requirePortWhenModuleSet(moduleId, portId);
       await this.assertModulePortFree(moduleId, portId, id);
     }
@@ -526,7 +528,7 @@ export class KontikkisService {
         updateRow.module_id = this.boundedLabel(updateRow.module_id, 'Module ID');
       }
       if ('port_id' in updateRow) {
-        updateRow.port_id = this.boundedLabel(updateRow.port_id, 'Port ID');
+        updateRow.port_id = this.requireNumericPort(updateRow.port_id);
       }
 
       const { error } = await this.db
@@ -723,7 +725,7 @@ export class KontikkisService {
     }
     this.requireUseModel(payload.use_model);
     this.boundedLabel(payload.module_id, 'Module ID');
-    this.boundedLabel(payload.port_id, 'Port ID');
+    this.requireNumericPort(payload.port_id);
     if (!payload.zone_id) {
       throw new BadRequestException('Zone is required.');
     }
@@ -844,6 +846,17 @@ export class KontikkisService {
         'Enter the port on this hardware module. Several kilns can share a module, but each port can be used only once.',
       );
     }
+  }
+
+  private requireNumericPort(value: string | null | undefined): string | null {
+    if (value == null || !String(value).trim()) return null;
+    const portId = normalizeKontikkiPortId(value);
+    if (!portId) {
+      throw new BadRequestException(
+        'Port ID must be a number such as 1, 2, 3, or 4.',
+      );
+    }
+    return portId;
   }
 
   private pairKey(value: string | null | undefined): string {
