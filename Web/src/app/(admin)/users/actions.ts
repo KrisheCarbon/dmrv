@@ -451,6 +451,8 @@ async function applyRoleChangePlan(
         })),
       );
     if (insertError) throw new Error(insertError.message);
+
+    await moveClusterMembership(userId, "climapreneur", "supervisor");
   }
 
   if (toRole === "climapreneur") {
@@ -480,6 +482,8 @@ async function applyRoleChangePlan(
       .delete()
       .eq("supervisor_id", userId);
     if (unlinkError) throw new Error(unlinkError.message);
+
+    await moveClusterMembership(userId, "supervisor", "climapreneur");
   }
 
   if (!keepOperators) {
@@ -489,6 +493,59 @@ async function applyRoleChangePlan(
       .eq("operator_id", userId);
     if (operatorError) throw new Error(operatorError.message);
   }
+}
+
+async function moveClusterMembership(
+  userId: string,
+  fromRole: "supervisor" | "climapreneur",
+  toRole: "supervisor" | "climapreneur",
+): Promise<void> {
+  const fromTable =
+    fromRole === "supervisor" ? "cluster_supervisors" : "cluster_climapreneurs";
+  const fromColumn = fromRole === "supervisor" ? "supervisor_id" : "climapreneur_id";
+  const toTable =
+    toRole === "supervisor" ? "cluster_supervisors" : "cluster_climapreneurs";
+  const toColumn = toRole === "supervisor" ? "supervisor_id" : "climapreneur_id";
+
+  const { data: current, error: readError } = await (await rows())
+    .from(fromTable)
+    .select("cluster_id")
+    .eq(fromColumn, userId);
+  if (readError) throw new Error(readError.message);
+
+  const clusterIds = [
+    ...new Set((current ?? []).map((row) => row.cluster_id as string).filter(Boolean)),
+  ];
+
+  if (clusterIds.length > 0) {
+    const { data: existing, error: existingError } = await (await rows())
+      .from(toTable)
+      .select("cluster_id")
+      .eq(toColumn, userId)
+      .in("cluster_id", clusterIds);
+    if (existingError) throw new Error(existingError.message);
+
+    const already = new Set(
+      (existing ?? []).map((row) => row.cluster_id as string),
+    );
+    const toInsert = clusterIds
+      .filter((clusterId) => !already.has(clusterId))
+      .map((cluster_id) => ({
+        cluster_id,
+        [toColumn]: userId,
+      }));
+
+    if (toInsert.length > 0) {
+      const { error: insertError } = await (await rows()).from(toTable).insert(toInsert);
+      if (insertError) throw new Error(insertError.message);
+    }
+  }
+
+  const { error: deleteError } = await (await rows())
+    .from(fromTable)
+    .delete()
+    .eq(fromColumn, userId);
+  if (deleteError) throw new Error(deleteError.message);
 }
 
 async function getPendingSoilAndSupervisorState(userId: string) {

@@ -242,7 +242,7 @@ export default function MyNetworkScreen({ navigation }) {
 
               <Section title="Kontikkis" count={data.kontikkis.length}>
                 {data.kontikkis.length === 0 ? (
-                  <EmptyRow message="No kontikkis assigned yet." />
+                  <EmptyRow message="No kontikkis in your zone yet." />
                 ) : (
                   data.kontikkis.map((kontikki) => (
                     <KontikkiCard key={kontikki.id} kontikki={kontikki} />

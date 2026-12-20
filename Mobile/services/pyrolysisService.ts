@@ -166,7 +166,7 @@ export async function fetchAvailableKontikkis(): Promise<{
 }> {
   const overview: MobileNetworkOverview = await fetchMobileNetworkOverview();
   const occupiedIds = await getLocallyOccupiedKontikkiIds();
-  // Show every kontikki assigned to this user (active or inactive) so they can
+  // Show every kontikki this person can run (active or inactive) so they can
   // see what they have access to. The UI disables selection of anything that
   // isn't "active" — only active kontikkis can actually be used for a batch.
   const kontikkis = overview.kontikkis.map(mapNetworkKontikki);

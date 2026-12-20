@@ -285,9 +285,9 @@ export function assertCanEditUser(actorRole: string, targetUserRole: string): vo
   }
 }
 
-/** Climapreneurs and site supervisors may operate kontikkis. */
+/** Climapreneurs operate kontikkis. Supervisors review and do not start kiln runs. */
 export function canOperateKontikkis(role: string): boolean {
-  return role === "climapreneur" || role === "supervisor";
+  return role === "climapreneur";
 }
 
 /** Who may take the Site Composite Sample: the kiln supervisor, and portal admins. */

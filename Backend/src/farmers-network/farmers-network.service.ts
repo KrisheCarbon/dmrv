@@ -779,28 +779,7 @@ export class FarmersNetworkService {
       }));
     }
 
-    const { data: kontikkiLinks, error: kontikkiError } = await this.db
-      .from('kontikki_operators')
-      .select('kontikki_id')
-      .eq('operator_id', user.id);
-    if (kontikkiError) throw new BadRequestException(kontikkiError.message);
-
-    const kontikkiIds = (kontikkiLinks ?? []).map((row) => row.kontikki_id as string);
-    if (kontikkiIds.length === 0) return [];
-
-    const { data: kontikkis, error: kError } = await this.db
-      .from('kontikkis')
-      .select('zone_id')
-      .in('id', kontikkiIds);
-    if (kError) throw new BadRequestException(kError.message);
-
-    const zoneIds = [
-      ...new Set(
-        (kontikkis ?? [])
-          .map((row) => row.zone_id as string | null)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
+    const zoneIds = await this.zoneIdsForClimapreneur(user.id);
     if (zoneIds.length === 0) return [];
 
     const { data: supervisorLinks, error: sError } = await this.db
@@ -952,7 +931,54 @@ export class FarmersNetworkService {
     return isDmrvViewer(user.role) ? this.withoutDigSites(test) : test;
   }
 
-  /** Climapreneurs on kontikkis of zones this supervisor oversees. */
+  /** Zones a climapreneur reaches through a cluster, plus leftover kiln links. */
+  private async zoneIdsForClimapreneur(climapreneurId: string): Promise<string[]> {
+    const { data: clusterLinks, error: clusterError } = await this.db
+      .from('cluster_climapreneurs')
+      .select('cluster_id')
+      .eq('climapreneur_id', climapreneurId);
+    if (clusterError) throw new BadRequestException(clusterError.message);
+    const clusterIds = [
+      ...new Set(
+        (clusterLinks ?? [])
+          .map((row) => row.cluster_id as string | null)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+
+    const zoneIds = new Set<string>();
+    if (clusterIds.length > 0) {
+      const { data: zoneLinks, error: zoneError } = await this.db
+        .from('zone_clusters')
+        .select('zone_id')
+        .in('cluster_id', clusterIds);
+      if (zoneError) throw new BadRequestException(zoneError.message);
+      for (const row of zoneLinks ?? []) {
+        if (row.zone_id) zoneIds.add(row.zone_id as string);
+      }
+    }
+
+    const { data: kontikkiLinks, error: kontikkiError } = await this.db
+      .from('kontikki_operators')
+      .select('kontikki_id')
+      .eq('operator_id', climapreneurId);
+    if (kontikkiError) throw new BadRequestException(kontikkiError.message);
+    const kontikkiIds = (kontikkiLinks ?? []).map((row) => row.kontikki_id as string);
+    if (kontikkiIds.length > 0) {
+      const { data: kontikkis, error: kError } = await this.db
+        .from('kontikkis')
+        .select('zone_id')
+        .in('id', kontikkiIds);
+      if (kError) throw new BadRequestException(kError.message);
+      for (const row of kontikkis ?? []) {
+        if (row.zone_id) zoneIds.add(row.zone_id as string);
+      }
+    }
+
+    return [...zoneIds];
+  }
+
+  /** Climapreneurs on clusters in zones this supervisor oversees. */
   private async supervisedCollectorIds(supervisorId: string): Promise<string[]> {
     const { data: zoneLinks, error: pError } = await this.db
       .from('zone_supervisors')
@@ -964,26 +990,51 @@ export class FarmersNetworkService {
     );
     if (zoneIds.length === 0) return [];
 
+    const collectorIds = new Set<string>();
+
+    const { data: clusterLinks, error: clusterError } = await this.db
+      .from('zone_clusters')
+      .select('cluster_id')
+      .in('zone_id', zoneIds);
+    if (clusterError) throw new BadRequestException(clusterError.message);
+    const clusterIds = [
+      ...new Set(
+        (clusterLinks ?? [])
+          .map((row) => row.cluster_id as string | null)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (clusterIds.length > 0) {
+      const { data: climapreneurs, error: climapreneurError } = await this.db
+        .from('cluster_climapreneurs')
+        .select('climapreneur_id')
+        .in('cluster_id', clusterIds);
+      if (climapreneurError) throw new BadRequestException(climapreneurError.message);
+      for (const row of climapreneurs ?? []) {
+        const id = row.climapreneur_id as string | null;
+        if (id && id !== supervisorId) collectorIds.add(id);
+      }
+    }
+
     const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
       .select('id')
       .in('zone_id', zoneIds);
     if (kError) throw new BadRequestException(kError.message);
     const kontikkiIds = (kontikkis ?? []).map((row) => row.id as string);
-    if (kontikkiIds.length === 0) return [];
+    if (kontikkiIds.length > 0) {
+      const { data: operators, error: oError } = await this.db
+        .from('kontikki_operators')
+        .select('operator_id')
+        .in('kontikki_id', kontikkiIds);
+      if (oError) throw new BadRequestException(oError.message);
+      for (const row of operators ?? []) {
+        const id = row.operator_id as string | null;
+        if (id && id !== supervisorId) collectorIds.add(id);
+      }
+    }
 
-    const { data: operators, error: oError } = await this.db
-      .from('kontikki_operators')
-      .select('operator_id')
-      .in('kontikki_id', kontikkiIds);
-    if (oError) throw new BadRequestException(oError.message);
-    return [
-      ...new Set(
-        (operators ?? [])
-          .map((row) => row.operator_id as string | null)
-          .filter((id): id is string => Boolean(id) && id !== supervisorId),
-      ),
-    ];
+    return [...collectorIds];
   }
 
   private async supervisesSample(

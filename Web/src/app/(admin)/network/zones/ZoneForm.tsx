@@ -1227,8 +1227,8 @@ function SupervisorSection({
             Supervisors
           </h3>
           <p className="mt-0.5 text-xs text-neutral-500">
-            Select one or more supervisors for this zone. They can also
-            operate any kontikki at this site.
+            Select one or more supervisors for this zone. They review the
+            work here. Climapreneurs on clusters in this zone run the kontikkis.
           </p>
         </div>
 

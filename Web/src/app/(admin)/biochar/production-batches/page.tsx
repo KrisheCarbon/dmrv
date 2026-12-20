@@ -17,7 +17,6 @@ import DataTable from "@/components/table/DataTable";
 import LocationPicker from "@/components/maps/Locationpicker";
 import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import { browserData } from "@/lib/awsDataBrowser";
-import { unwrapQuery } from "@/lib/queryResult";
 import type { AffiliationFields, FeedstockDetail, LocationValue, ZoneDetail } from "@/types";
 import {
   affiliationFromZone,
@@ -27,7 +26,7 @@ import {
   isAffiliationComplete,
   selectValueToAffiliation,
 } from "../../network/zones/zoneLib";
-import { listKontikkis, updateKontikki } from "../../network/kontikkis/actions";
+import { listKontikkis } from "../../network/kontikkis/actions";
 import { feedstockOptionLabel } from "../feedstock/feedstockLib";
 import { listFeedstocks } from "../feedstock/actions";
 import { listZones } from "../../network/zones/actions";
@@ -249,12 +248,11 @@ export default function ProductionBatchesPage() {
 }
 
 type ZoneKiln = { id: string; code: string; name: string; use: "hub" | "mobile" };
-type AssignedKiln = { id: string; operatorId: string };
-type OperatorOption = { id: string; name: string };
+type AssignedKiln = { id: string };
 
 const MODEL_OPTIONS: Array<{ value: Model; title: string; detail: string }> = [
   { value: "hub", title: "Hub", detail: "Fixed sites, then a kontikki on each site." },
-  { value: "mobile", title: "Mobile", detail: "A mobile line. Each kontikki has an operator." },
+  { value: "mobile", title: "Mobile", detail: "A mobile line. Climapreneurs in this zone can run every kontikki." },
   { value: "both", title: "Hub + Mobile", detail: "Hub sites and a mobile line." },
 ];
 
@@ -511,12 +509,6 @@ function CreateBatch({
         if (place) {
           for (const kiln of mobileKilns) {
             current = await assignProductionBatchKiln(current.id, place.id, kiln.id);
-            if (kiln.operatorId) {
-              unwrapQuery(
-                await updateKontikki(kiln.id, { operator_ids: [kiln.operatorId] }),
-                "The operator could not be saved.",
-              );
-            }
           }
         }
       }
@@ -657,10 +649,9 @@ function CreateBatch({
           <section className={cardClass}>
             <div className="space-y-1">
               <h2 className="text-lg font-medium text-brand-dark">Mobile kontikkis</h2>
-              <p className="text-sm text-text-secondary">Add a kontikki and the operator who runs it.</p>
+              <p className="text-sm text-text-secondary">Add a kontikki. Climapreneurs on clusters in this zone can run it.</p>
             </div>
             <KontikkiAssign
-              requireOperator
               kilns={kilns.filter((kiln) => kiln.use === "mobile")}
               saved={mobileKilns}
               onChange={setMobileKilns}
@@ -1020,7 +1011,6 @@ function PlacePanel({
         batchId={detail.id}
         placeId={place.id}
         kilns={detail.unassigned_kilns.filter((kiln) => kiln.use_model === line || kiln.use_model == null)}
-        requireOperator={place.kind === "mobile"}
         disabled={closed}
         onChanged={onChanged}
       />
@@ -1032,7 +1022,6 @@ function PlacePanel({
             key={kiln.id}
             batchId={detail.id}
             kiln={kiln}
-            showOperator={place.kind === "mobile"}
             disabled={closed}
             onChanged={onChanged}
           />
@@ -1042,49 +1031,14 @@ function PlacePanel({
   );
 }
 
-function KilnOperator({ kontikkiId }: { kontikkiId: string }) {
-  const [name, setName] = useState("Loading operator…");
-
-  useEffect(() => {
-    let ignore = false;
-    browserData()
-      .then((db) =>
-        db
-          .from("kontikki_operators")
-          .select("users(full_name)")
-          .eq("kontikki_id", kontikkiId),
-      )
-      .then(({ data }) => {
-        if (ignore) return;
-        const names = (data ?? [])
-          .map((row) => {
-            const user = Array.isArray(row.users) ? row.users[0] : row.users;
-            return user?.full_name?.trim() || "";
-          })
-          .filter(Boolean);
-        setName(names.length ? names.join(", ") : "Not set");
-      })
-      .catch(() => {
-        if (!ignore) setName("Not set");
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [kontikkiId]);
-
-  return <p className="text-sm text-text-secondary">Operator: {name}</p>;
-}
-
 function KilnCard({
   batchId,
   kiln,
-  showOperator = false,
   disabled,
   onChanged,
 }: {
   batchId: string;
   kiln: ProductionBatchKiln;
-  showOperator?: boolean;
   disabled: boolean;
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
@@ -1116,7 +1070,6 @@ function KilnCard({
             {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code ? ` · ${kiln.kontikki_name}` : ""}
           </h4>
           <p className="text-sm text-text-secondary">Feedstock: {kiln.feedstock_name || "Not set"}</p>
-          {showOperator ? <KilnOperator kontikkiId={kiln.kontikki_id} /> : null}
           <p className={`text-sm font-medium ${done ? "text-status-success" : "text-brand-dark"}`}>
             {done
               ? `✓ Runs saved · density used ${kiln.biochar_bulk_density_kg_m3} kg/m³`
@@ -1278,39 +1231,6 @@ function ModelChoices({
   );
 }
 
-function useOperators() {
-  const [operators, setOperators] = useState<OperatorOption[]>([]);
-
-  useEffect(() => {
-    let ignore = false;
-    browserData()
-      .then((db) =>
-        db
-          .from("users")
-          .select("id, full_name, role")
-          .in("role", ["climapreneur", "supervisor"])
-          .order("full_name"),
-      )
-      .then(({ data }) => {
-        if (ignore) return;
-        setOperators(
-          (data ?? []).map((user) => ({
-            id: user.id,
-            name: `${user.full_name?.trim() || "Unnamed"} · ${user.role === "supervisor" ? "Supervisor" : "Climapreneur"}`,
-          })),
-        );
-      })
-      .catch(() => {
-        if (!ignore) setOperators([]);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  return operators;
-}
-
 function kilnLabel(kiln: { code: string; name: string }) {
   return kiln.name && kiln.name !== kiln.code ? `${kiln.code} · ${kiln.name}` : kiln.code;
 }
@@ -1322,7 +1242,6 @@ function KontikkiAssign({
   runs,
   onRunsChange,
   emptyText,
-  requireOperator = false,
 }: {
   kilns: ZoneKiln[];
   saved: AssignedKiln[];
@@ -1330,12 +1249,9 @@ function KontikkiAssign({
   runs: Record<string, RunsDraft>;
   onRunsChange: (kilnId: string, next: RunsDraft) => void;
   emptyText: string;
-  requireOperator?: boolean;
 }) {
-  const operators = useOperators();
   const [open, setOpen] = useState(false);
   const [kontikkiId, setKontikkiId] = useState("");
-  const [operatorId, setOperatorId] = useState("");
   const [error, setError] = useState("");
   const savedIds = new Set(saved.map((item) => item.id));
   const available = kilns.filter((kiln) => !savedIds.has(kiln.id));
@@ -1345,14 +1261,9 @@ function KontikkiAssign({
       setError("Select a kontikki.");
       return;
     }
-    if (requireOperator && !operatorId) {
-      setError("Select the operator for this kontikki.");
-      return;
-    }
-    onChange([...saved, { id: kontikkiId, operatorId }]);
+    onChange([...saved, { id: kontikkiId }]);
     setOpen(false);
     setKontikkiId("");
-    setOperatorId("");
     setError("");
   }
 
@@ -1362,15 +1273,11 @@ function KontikkiAssign({
       {kilns.length === 0 ? <p className="text-sm text-text-secondary">{emptyText}</p> : null}
       {saved.map((item) => {
         const kiln = kilns.find((row) => row.id === item.id);
-        const operator = operators.find((person) => person.id === item.operatorId);
         return (
           <div key={item.id} className="space-y-3 rounded-2xl border border-border p-4">
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div className="space-y-1">
                 <p className="text-base font-medium text-brand-dark">{kiln ? kilnLabel(kiln) : "Kontikki"}</p>
-                {requireOperator ? (
-                  <p className="text-sm text-text-secondary">Operator: {operator?.name ?? "Not set"}</p>
-                ) : null}
               </div>
               <button
                 type="button"
@@ -1397,19 +1304,6 @@ function KontikkiAssign({
               ))}
             </select>
           </label>
-          {requireOperator ? (
-            <label className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">Operator</span>
-              <select className={inputClass} value={operatorId} onChange={(event) => setOperatorId(event.target.value)}>
-                <option value="">{operators.length ? "Select an operator" : "No operators yet"}</option>
-                {operators.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
           {error ? <p className="text-sm text-status-error">{error}</p> : null}
           <div className="flex flex-wrap gap-2.5">
             <button type="button" onClick={confirm} className={primaryButton}>
@@ -1590,21 +1484,17 @@ function AssignKiln({
   batchId,
   placeId,
   kilns,
-  requireOperator = false,
   disabled,
   onChanged,
 }: {
   batchId: string;
   placeId: string;
   kilns: ProductionBatchDetail["unassigned_kilns"];
-  requireOperator?: boolean;
   disabled: boolean;
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
-  const operators = useOperators();
   const [open, setOpen] = useState(false);
   const [kontikkiId, setKontikkiId] = useState("");
-  const [operatorId, setOperatorId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -1613,24 +1503,13 @@ function AssignKiln({
       setError("Select a kontikki.");
       return;
     }
-    if (requireOperator && !operatorId) {
-      setError("Select the operator for this kontikki.");
-      return;
-    }
     setSaving(true);
     setError("");
     try {
       const next = await assignProductionBatchKiln(batchId, placeId, kontikkiId);
-      if (requireOperator) {
-        unwrapQuery(
-          await updateKontikki(kontikkiId, { operator_ids: [operatorId] }),
-          "The operator could not be saved.",
-        );
-      }
       onChanged(next);
       setOpen(false);
       setKontikkiId("");
-      setOperatorId("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The kontikki could not be assigned.");
     } finally {
@@ -1666,24 +1545,6 @@ function AssignKiln({
           ))}
         </select>
       </label>
-      {requireOperator ? (
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-brand-dark">Operator</span>
-          <select
-            className={inputClass}
-            value={operatorId}
-            disabled={disabled || saving}
-            onChange={(event) => setOperatorId(event.target.value)}
-          >
-            <option value="">{operators.length ? "Select an operator" : "No operators yet"}</option>
-            {operators.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       {error ? <p className="text-sm text-status-error">{error}</p> : null}
       <div className="flex flex-wrap gap-2.5">
         <button type="button" disabled={disabled || saving} onClick={() => void assign()} className={primaryButton}>

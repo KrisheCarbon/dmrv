@@ -410,7 +410,7 @@ export class MobileNetworkService {
       return this.queryDirectoryKontikkis(zoneIds);
     }
     if (user.role === 'climapreneur') {
-      const kontikkiIds = await this.fetchKontikkiIdsForOperator(user.id);
+      const kontikkiIds = await this.fetchKontikkiIdsForClimapreneur(user);
       return this.queryDirectoryKontikkis(undefined, kontikkiIds);
     }
     return [];
@@ -497,7 +497,7 @@ export class MobileNetworkService {
   private async getClimapreneurOverview(
     user: AuthenticatedUser,
   ): Promise<MobileNetworkOverview> {
-    const kontikkiIds = await this.fetchKontikkiIdsForOperator(user.id);
+    const kontikkiIds = await this.fetchKontikkiIdsForClimapreneur(user);
     const zoneIds = await this.zoneIdsForUser(user);
     return this.buildKontikkiScopedOverview(user.role, kontikkiIds, zoneIds ?? []);
   }
@@ -528,6 +528,27 @@ export class MobileNetworkService {
     return this.uniqueIds([
       ...kontikkis.map((kontikki) => kontikki.zone_id),
       ...clusterZoneIds,
+    ]);
+  }
+
+  /**
+   * A climapreneur on a cluster can run every kontikki in the zone that
+   * cluster belongs to. A leftover per-kiln assignment still counts.
+   */
+  private async fetchKontikkiIdsForClimapreneur(
+    user: AuthenticatedUser,
+  ): Promise<string[]> {
+    const clusterZoneIds = await this.fetchZoneIdsForClusters(
+      await this.fetchAssignedClusterIds(user),
+    );
+    const zoneKontikkis =
+      clusterZoneIds.length === 0
+        ? []
+        : await this.fetchKontikkis(clusterZoneIds);
+    const operatorIds = await this.fetchKontikkiIdsForOperator(user.id);
+    return this.uniqueIds([
+      ...zoneKontikkis.map((kontikki) => kontikki.id),
+      ...operatorIds,
     ]);
   }
 
@@ -877,11 +898,7 @@ export class MobileNetworkService {
       return this.fetchFarmsForZones(zoneIds);
     }
 
-    const kontikkiIds = await this.fetchKontikkiIdsForOperator(user.id);
-    const kontikkis = await this.fetchKontikkis(undefined, kontikkiIds);
-    const zoneIds = this.uniqueIds(
-      kontikkis.map((kontikki) => kontikki.zone_id),
-    );
+    const zoneIds = (await this.zoneIdsForUser(user)) ?? [];
     return this.fetchFarmsForZones(zoneIds);
   }
 

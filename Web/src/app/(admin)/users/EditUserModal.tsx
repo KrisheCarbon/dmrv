@@ -314,8 +314,8 @@ export default function EditUserModal({
                   </p>
                   <p className="mt-1 text-sm text-amber-900">
                     {promoting
-                      ? "Supervisors belong to a zone site, can use the web portal, and can operate any kontikki at that site. A label-only change is not enough."
-                      : "Climapreneurs use the mobile app and operate the kontikkis they are assigned to. They cannot stay as a site supervisor."}
+                      ? "Supervisors belong to a zone site and can use the web portal. They review work and do not start kiln runs. A label-only change is not enough."
+                      : "Climapreneurs use the mobile app and operate every kontikki in the zone of their cluster. They cannot stay as a site supervisor."}
                   </p>
                 </div>
 
@@ -346,10 +346,10 @@ export default function EditUserModal({
                         onChange={(e) => setKeepOperators(e.target.checked)}
                       />
                       <span>
-                        Keep them as operator of the assigned kontikkis
+                        Keep leftover per-kiln operator links
                         {promoting
-                          ? ". Supervisors at a zone site can also operate any kontikki there."
-                          : "."}
+                          ? ". Supervisors review the zone and do not start kiln runs."
+                          : ". Cluster assignment already lets them run every kontikki in the zone."}
                       </span>
                     </label>
 

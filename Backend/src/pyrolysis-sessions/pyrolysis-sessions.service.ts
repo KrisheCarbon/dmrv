@@ -160,7 +160,7 @@ export class PyrolysisSessionsService {
     const allowed = await this.getAllowedKontikkiIds(user);
     const unauthorized = kontikkiIds.filter((id) => !allowed.has(id));
     if (unauthorized.length > 0) {
-      throw new ForbiddenException('One or more kontikkis are not assigned to you.');
+      throw new ForbiddenException('One or more kontikkis are not in your zone.');
     }
 
     const resumed = await this.resumeOrClearActiveKontikkiUse(user, kontikkiIds);
