@@ -304,6 +304,10 @@ export class KontikkisService {
       payload.zone_id,
       payload.module_id,
     );
+    const createModuleId = this.boundedLabel(payload.module_id, 'Module ID');
+    const createPortId = this.boundedLabel(payload.port_id, 'Port ID');
+    this.requirePortWhenModuleSet(createModuleId, createPortId);
+    await this.assertModulePortFree(createModuleId, createPortId);
 
     const {
       operator_ids = [],
@@ -364,10 +368,7 @@ export class KontikkisService {
       .single();
 
     if (error) {
-      if (error.code === '23505' && error.message.includes('kontikkis_code')) {
-        throw new BadRequestException('This kiln code is already registered.');
-      }
-      throw new BadRequestException(error.message);
+      throw new BadRequestException(this.uniqueViolationMessage(error));
     }
 
     await this.syncOperators(data.id, operator_ids);
@@ -508,8 +509,15 @@ export class KontikkisService {
     }
     const nextModuleId =
       'module_id' in row ? row.module_id : existing.module_id;
+    const nextPortId = 'port_id' in row ? row.port_id : existing.port_id;
     if (nextZoneId) {
       await this.assertRainbowModuleId(nextZoneId, nextModuleId);
+    }
+    if ('module_id' in row || 'port_id' in row) {
+      const moduleId = this.boundedLabel(nextModuleId, 'Module ID');
+      const portId = this.boundedLabel(nextPortId, 'Port ID');
+      this.requirePortWhenModuleSet(moduleId, portId);
+      await this.assertModulePortFree(moduleId, portId, id);
     }
 
     if (Object.keys(row).length > 0) {
@@ -527,10 +535,7 @@ export class KontikkisService {
         .eq('id', id);
 
       if (error) {
-        if (error.code === '23505' && error.message.includes('kontikkis_code')) {
-          throw new BadRequestException('This kiln code is already registered.');
-        }
-        throw new BadRequestException(error.message);
+        throw new BadRequestException(this.uniqueViolationMessage(error));
       }
     }
 
@@ -744,6 +749,7 @@ export class KontikkisService {
   private async ensureKontikkiExists(id: string): Promise<{
     zone_id: string | null;
     module_id: string | null;
+    port_id: string | null;
     kontikki_code: string | null;
     kontikki_name: string | null;
     zone_site_id: string | null;
@@ -752,7 +758,7 @@ export class KontikkisService {
     const { data, error } = await this.db
       .from('kontikkis')
       .select(
-        'id, zone_id, module_id, kontikki_code, kontikki_name, zone_site_id, use_model',
+        'id, zone_id, module_id, port_id, kontikki_code, kontikki_name, zone_site_id, use_model',
       )
       .eq('id', id)
       .maybeSingle();
@@ -768,6 +774,7 @@ export class KontikkisService {
     return {
       zone_id: (data.zone_id as string | null) ?? null,
       module_id: (data.module_id as string | null) ?? null,
+      port_id: (data.port_id as string | null) ?? null,
       kontikki_code: (data.kontikki_code as string | null) ?? null,
       kontikki_name: (data.kontikki_name as string | null) ?? null,
       zone_site_id: (data.zone_site_id as string | null) ?? null,
@@ -808,6 +815,68 @@ export class KontikkisService {
       throw new BadRequestException('That site is not on this zone.');
     }
     return trimmed;
+  }
+
+  private uniqueViolationMessage(error: {
+    code?: string;
+    message?: string;
+  }): string {
+    const message = error.message ?? '';
+    if (error.code === '23505' && message.includes('kontikkis_code')) {
+      return 'This kiln code is already registered.';
+    }
+    if (
+      error.code === '23505' &&
+      (message.includes('kontikkis_module_port') ||
+        message.includes('kontikkis_module_id'))
+    ) {
+      return 'This hardware module and port are already used by another kiln.';
+    }
+    return message || 'The kontikki could not be saved.';
+  }
+
+  private requirePortWhenModuleSet(
+    moduleId: string | null,
+    portId: string | null,
+  ): void {
+    if (moduleId && !portId) {
+      throw new BadRequestException(
+        'Enter the port on this hardware module. Several kilns can share a module, but each port can be used only once.',
+      );
+    }
+  }
+
+  private pairKey(value: string | null | undefined): string {
+    return (value ?? '').trim().toLowerCase();
+  }
+
+  private async assertModulePortFree(
+    moduleId: string | null | undefined,
+    portId: string | null | undefined,
+    exceptId?: string,
+  ): Promise<void> {
+    const moduleKey = this.pairKey(moduleId);
+    if (!moduleKey) return;
+    const portKey = this.pairKey(portId);
+
+    const { data, error } = await this.db
+      .from('kontikkis')
+      .select('id, kontikki_code, module_id, port_id');
+    if (error) throw new BadRequestException(error.message);
+
+    const taken = (data ?? []).find((row) => {
+      if (exceptId && String(row.id) === exceptId) return false;
+      return (
+        this.pairKey(row.module_id as string | null) === moduleKey &&
+        this.pairKey(row.port_id as string | null) === portKey
+      );
+    });
+    if (!taken) return;
+
+    const code = String(taken.kontikki_code ?? '').trim() || 'another kontikki';
+    throw new BadRequestException(
+      `This hardware module and port are already used by ${code}.`,
+    );
   }
 
   private async assertKilnCodeFree(code: string, exceptId?: string): Promise<void> {

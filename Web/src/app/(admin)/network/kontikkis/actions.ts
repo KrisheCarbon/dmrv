@@ -1,6 +1,6 @@
 "use server";
 
-import { backendFetch } from "@/lib/backendApi";
+import { backendFetch, backendQuery } from "@/lib/backendApi";
 import type { KontikkiDetail } from "@/types";
 
 export interface KontikkiSavePayload {
@@ -43,14 +43,14 @@ export async function getKontikki(id: string) {
 }
 
 export async function createKontikki(payload: KontikkiSavePayload) {
-  return backendFetch<KontikkiDetail>("/kontikkis", {
+  return backendQuery<KontikkiDetail>("/kontikkis", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function updateKontikki(id: string, payload: KontikkiUpdatePayload) {
-  return backendFetch<KontikkiDetail>(`/kontikkis/${id}`, {
+  return backendQuery<KontikkiDetail>(`/kontikkis/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });

@@ -17,6 +17,7 @@ import DataTable from "@/components/table/DataTable";
 import LocationPicker from "@/components/maps/Locationpicker";
 import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import { browserData } from "@/lib/awsDataBrowser";
+import { unwrapQuery } from "@/lib/queryResult";
 import type { AffiliationFields, FeedstockDetail, LocationValue, ZoneDetail } from "@/types";
 import {
   affiliationFromZone,
@@ -511,7 +512,10 @@ function CreateBatch({
           for (const kiln of mobileKilns) {
             current = await assignProductionBatchKiln(current.id, place.id, kiln.id);
             if (kiln.operatorId) {
-              await updateKontikki(kiln.id, { operator_ids: [kiln.operatorId] });
+              unwrapQuery(
+                await updateKontikki(kiln.id, { operator_ids: [kiln.operatorId] }),
+                "The operator could not be saved.",
+              );
             }
           }
         }
@@ -1617,7 +1621,12 @@ function AssignKiln({
     setError("");
     try {
       const next = await assignProductionBatchKiln(batchId, placeId, kontikkiId);
-      if (requireOperator) await updateKontikki(kontikkiId, { operator_ids: [operatorId] });
+      if (requireOperator) {
+        unwrapQuery(
+          await updateKontikki(kontikkiId, { operator_ids: [operatorId] }),
+          "The operator could not be saved.",
+        );
+      }
       onChanged(next);
       setOpen(false);
       setKontikkiId("");

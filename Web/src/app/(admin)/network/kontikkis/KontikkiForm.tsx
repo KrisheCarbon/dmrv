@@ -14,6 +14,7 @@ import {
   type KontikkiPhotoType,
 } from "@/lib/uploadKontikkiAssets";
 import { getErrorMessage } from "@/lib/errors";
+import { unwrapQuery } from "@/lib/queryResult";
 import { calcKontikkiCapacityLiters } from "./kontikkiLib";
 import type { KontikkiDetail, KontikkiStatus } from "@/types";
 
@@ -360,6 +361,13 @@ export default function KontikkiForm({
       return;
     }
 
+    if (form.module_id.trim() && !form.port_id.trim()) {
+      setError(
+        "Enter the port on this hardware module. Several kilns can share a module, but each port can be used only once.",
+      );
+      return;
+    }
+
     const hasDesignDoc =
       Boolean(form.designDocFile) ||
       (Boolean(form.designDocPath) && !form.removeDesignDoc);
@@ -436,17 +444,23 @@ export default function KontikkiForm({
 
         const { kontikki_code: _kontikkiId, ...editableRow } = baseRow;
         void _kontikkiId;
-        await updateKontikki(data.id, {
-          ...editableRow,
-          plan_pdf_url: designDocPath,
-          top_photo_urls: topPhotoUrls,
-          bottom_photo_urls: bottomPhotoUrls,
-        });
+        unwrapQuery(
+          await updateKontikki(data.id, {
+            ...editableRow,
+            plan_pdf_url: designDocPath,
+            top_photo_urls: topPhotoUrls,
+            bottom_photo_urls: bottomPhotoUrls,
+          }),
+          "Failed to save kontikki",
+        );
         onSuccess(data.id);
         return;
       }
 
-      const created = await createKontikki(baseRow);
+      const created = unwrapQuery(
+        await createKontikki(baseRow),
+        "Failed to save kontikki",
+      );
 
       const topPhotoUrls = await uploadGalleryPhotos(
         created.id,
@@ -463,11 +477,14 @@ export default function KontikkiForm({
         file: form.designDocFile!,
       });
 
-      await updateKontikki(created.id, {
-        plan_pdf_url: designDocPath,
-        top_photo_urls: topPhotoUrls,
-        bottom_photo_urls: bottomPhotoUrls,
-      });
+      unwrapQuery(
+        await updateKontikki(created.id, {
+          plan_pdf_url: designDocPath,
+          top_photo_urls: topPhotoUrls,
+          bottom_photo_urls: bottomPhotoUrls,
+        }),
+        "Failed to save kontikki",
+      );
       onSuccess(created.id);
     } catch (err) {
       setError(getErrorMessage(err, "Failed to save kontikki"));
@@ -547,12 +564,15 @@ export default function KontikkiForm({
           <p className="text-xs text-neutral-500">
             {form.zone_registry === "rainbow" ||
             form.zone_registry === "both"
-              ? "Required for a Rainbow zone. Enter the sensor Bluetooth address, or the KILN_ID on an older board. The kiln sensor screen only connects to this module."
-              : "For a KriSHE Carbon node, enter the sensor Bluetooth address. For an older Kiln-ESP32 board, enter its KILN_ID. The kiln sensor screen only connects to this module."}
+              ? "Required for a Rainbow zone. Enter the sensor Bluetooth address, or the KILN_ID on an older board. Several kilns can share this module when each uses a different port."
+              : "For a KriSHE Carbon node, enter the sensor Bluetooth address. For an older Kiln-ESP32 board, enter its KILN_ID. Several kilns can share this module when each uses a different port."}
           </p>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-neutral-700">Port ID</label>
+          <label className="text-sm font-medium text-neutral-700">
+            Port ID
+            {form.module_id.trim() ? " *" : ""}
+          </label>
           <input
             className={inputClass}
             value={form.port_id}
@@ -560,9 +580,11 @@ export default function KontikkiForm({
               setForm({ ...form, port_id: e.target.value })
             }
             placeholder="Port on this module"
+            required={Boolean(form.module_id.trim())}
           />
           <p className="text-xs text-neutral-500">
-            The port on this hardware module that this kiln uses.
+            The port on this hardware module that this kiln uses. The module ID
+            and port together must be unique.
           </p>
         </div>
         <div className="space-y-1.5">
