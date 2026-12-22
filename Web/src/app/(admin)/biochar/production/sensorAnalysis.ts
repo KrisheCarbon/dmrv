@@ -58,7 +58,7 @@ function roundRate(value: number) {
 }
 
 function temperatureLike(key: string) {
-  return /t1$|t2$|t3$|temp/i.test(key);
+  return /t[1-4]$|temp/i.test(key);
 }
 
 function usable(value: number) {

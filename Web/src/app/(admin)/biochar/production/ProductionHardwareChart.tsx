@@ -28,12 +28,15 @@ import {
   hardwareChartSeries,
   hardwareDeviceName,
   hardwareImei,
+  hardwarePortFromKilnPortId,
+  kilnReadingsNeedPort,
   marksInsideWindow,
   openProductionPhoto,
   photoDots,
   photoInstantMs,
   productionPhotoMarks,
   productionSensorWindow,
+  readingsForKilnPort,
   type ProductionPhotoMark,
 } from "./productionHardware";
 
@@ -118,26 +121,25 @@ export default function ProductionHardwareChart({
   const [coverage, setCoverage] = useState<SensorCoverage | null>(null);
   const [readings, setReadings] = useState<Array<{ received_at: string; payload: Record<string, unknown> }>>([]);
   const [hardwareId, setHardwareId] = useState<string | null>(batch.hardware_id?.trim() || null);
-  const [hardwareReady, setHardwareReady] = useState(Boolean(batch.hardware_id?.trim()));
+  const [portId, setPortId] = useState<string | null>(null);
+  const [hardwareReady, setHardwareReady] = useState(false);
+  const [needsPort, setNeedsPort] = useState(false);
 
   useEffect(() => {
-    const onBatch = batch.hardware_id?.trim();
-    if (onBatch) {
-      setHardwareId(onBatch);
-      setHardwareReady(true);
-      return;
-    }
     let cancelled = false;
     setHardwareReady(false);
+    setNeedsPort(false);
     void getKontikki(batch.kontikki_id)
       .then((kontikki) => {
         if (cancelled) return;
-        setHardwareId(kontikki.module_id?.trim() || null);
+        setHardwareId(batch.hardware_id?.trim() || kontikki.module_id?.trim() || null);
+        setPortId(kontikki.port_id?.trim() || null);
         setHardwareReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        setHardwareId(null);
+        setHardwareId(batch.hardware_id?.trim() || null);
+        setPortId(null);
         setHardwareReady(true);
       });
     return () => {
@@ -191,12 +193,13 @@ export default function ProductionHardwareChart({
   }
 
   useEffect(() => {
-    if (!hardwareId || !sensorWindow) {
+    if (!hardwareReady || !hardwareId || !sensorWindow) {
       setReadings([]);
       setDeviceId(null);
       setError(null);
       setIncomplete(false);
       setCoverage(null);
+      setNeedsPort(false);
       setLoading(false);
       return;
     }
@@ -205,8 +208,10 @@ export default function ProductionHardwareChart({
     setError(null);
     void getProductionHardwareReadings(hardwareId, sensorWindow.from, sensorWindow.to).then((result) => {
       if (cancelled) return;
+      const missingPort = kilnReadingsNeedPort(result.readings, portId);
       setDeviceId(result.device_id);
-      setReadings(result.readings);
+      setReadings(missingPort ? [] : readingsForKilnPort(result.readings, portId));
+      setNeedsPort(missingPort);
       setIncomplete(result.incomplete);
       setCoverage(result.coverage);
       setError(result.error);
@@ -215,7 +220,7 @@ export default function ProductionHardwareChart({
     return () => {
       cancelled = true;
     };
-  }, [hardwareId, sensorWindow]);
+  }, [hardwareId, hardwareReady, portId, sensorWindow]);
 
   const model = useMemo(() => hardwareChartSeries(readings), [readings]);
   const dots = useMemo(() => {
@@ -228,6 +233,8 @@ export default function ProductionHardwareChart({
   const kilnTimeKnown = marks.some((mark) => mark.role === "kiln");
   const imei = hardwareId ? hardwareImei(hardwareId) : null;
   const deviceName = hardwareId ? hardwareDeviceName(hardwareId) : null;
+  const kilnPort = hardwarePortFromKilnPortId(portId);
+  const portLabel = kilnPort ? `Port ${kilnPort.slice(1)}` : portId?.trim() ? `Port ${portId.trim()}` : null;
 
   const kilnMark = marks.find((mark) => mark.role === "kiln");
   const quenchMark = marks.reduce<ProductionPhotoMark | null>((latest, mark) => {
@@ -247,7 +254,7 @@ export default function ProductionHardwareChart({
     ? `Temperature from the kiln photo until the quenching photo${windowLabel ? ` (${windowLabel})` : ""}.${readingCount}`
     : `Temperature from the first timestamped photo until the quenching photo${windowLabel ? ` (${windowLabel})` : ""}.${readingCount}`;
   if (!hardwareReady) {
-    note = "Reading the IMEI from this kontikki’s hardware id.";
+    note = "Reading the sensor and port from this kiln.";
   } else if (!hardwareId) {
     note = "This kontikki has no hardware id, so its IMEI cannot be read.";
   } else if (!imei) {
@@ -256,6 +263,8 @@ export default function ProductionHardwareChart({
     note = "This run has no kiln photo time and no quenching photo time, so the sensor window is unknown.";
   } else if (error) {
     note = error;
+  } else if (needsPort) {
+    note = "This kiln has no port, so readings from other kilns on the same sensor cannot be separated.";
   } else if (!loading && !deviceId) {
     note = deviceName
       ? `No stored readings for ${deviceName}. The hardware module is ${hardwareId}.`
@@ -273,7 +282,9 @@ export default function ProductionHardwareChart({
         : coverage && coverage.returned_count === 0
           ? " The sensor API returned no rows for this IMEI."
           : "";
-    note = `No temperature readings between ${span}${searched}.${stored}${returned}`;
+    note = portLabel
+      ? `No temperature readings on ${portLabel.toLowerCase()} between ${span}${searched}.${stored}${returned}`
+      : `No temperature readings between ${span}${searched}.${stored}${returned}`;
   }
 
   const canChart = Boolean(hardwareId && sensorWindow && !error && model.points.length > 0 && model.series.length > 0);
@@ -308,6 +319,7 @@ export default function ProductionHardwareChart({
           <p className="mt-0.5 text-xs text-text-secondary">
             {deviceId && deviceId !== imei ? `${deviceId} · ` : ""}
             {imei ? `IMEI ${imei} · ` : ""}
+            {portLabel ? `${portLabel} · ` : ""}
             {note}
           </p>
           {lowestDip != null ? (

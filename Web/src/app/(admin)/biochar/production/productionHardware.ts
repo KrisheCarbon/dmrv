@@ -1,8 +1,15 @@
 import {
   PYROLYSIS_BATCH_STATUS_PHOTO_KEYS,
+  normalizeKontikkiPortId,
   pyrolysisBatchStatusPhotoLabel,
   type PyrolysisBatchStatusPhotoKey,
 } from "@krishecarbon/shared";
+import {
+  HARDWARE_PORTS,
+  payloadHasPortFields,
+  readPort,
+  type HardwarePort,
+} from "../hardware-testing/ports";
 import { batchPhotoUrl, type PyrolysisBatchDetail } from "./productionLib";
 
 export interface ProductionPhotoMark {
@@ -390,7 +397,7 @@ function chartNumber(value: string): number | null {
 }
 
 function temperatureLike(key: string): boolean {
-  return /t1$|t2$|t3$|temp/i.test(key);
+  return /t[1-4]$|temp/i.test(key);
 }
 
 function usableReading(key: string, value: number): boolean {
@@ -403,6 +410,7 @@ export function seriesLabel(key: string): string {
   if (/^t1$/i.test(bare)) return "Probe 1";
   if (/^t2$/i.test(bare)) return "Probe 2";
   if (/^t3$/i.test(bare)) return "Probe 3";
+  if (/^t4$/i.test(bare)) return "Probe 4";
   if (/temp/i.test(bare)) return "Temperature";
   return bare.replaceAll("_", " ");
 }
@@ -450,6 +458,70 @@ export function hardwareChartSeries(readings: HardwareReading[]): {
   });
 
   return { series, points };
+}
+
+/** Kiln port IDs are 1–4 and match sensor probes T1–T4. */
+export function hardwarePortFromKilnPortId(
+  portId: string | null | undefined,
+): HardwarePort | null {
+  const digits = normalizeKontikkiPortId(portId);
+  if (!digits) return null;
+  const port = `T${digits}` as HardwarePort;
+  return (HARDWARE_PORTS as readonly string[]).includes(port) ? port : null;
+}
+
+function matchesHardwarePort(key: string, port: HardwarePort): boolean {
+  const bare = (key.split(".").pop() ?? key).toLowerCase();
+  const wanted = port.toLowerCase();
+  return bare === wanted || bare === `${wanted}_c` || bare.endsWith(`_${wanted}`);
+}
+
+function payloadForKilnPort(
+  payload: Record<string, unknown>,
+  port: HardwarePort,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (HARDWARE_PORTS.some((item) => item !== port && matchesHardwarePort(key, item))) {
+      continue;
+    }
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      next[key] = payloadForKilnPort(value as Record<string, unknown>, port);
+    } else {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+/**
+ * A shared sensor module reports every kiln port in one payload.
+ * Keep only the probe that belongs to this kiln.
+ */
+export function readingsForKilnPort(
+  readings: HardwareReading[],
+  portId: string | null | undefined,
+): HardwareReading[] {
+  const port = hardwarePortFromKilnPortId(portId);
+  return readings.flatMap((reading) => {
+    const hasPorts = payloadHasPortFields(reading.payload);
+    if (!port) {
+      return hasPorts ? [] : [reading];
+    }
+    const value = readPort(reading.payload, port, !hasPorts);
+    if (value.raw == null && value.celsius == null) return [];
+    return [{ ...reading, payload: payloadForKilnPort(reading.payload, port) }];
+  });
+}
+
+export function kilnReadingsNeedPort(
+  readings: HardwareReading[],
+  portId: string | null | undefined,
+): boolean {
+  return (
+    hardwarePortFromKilnPortId(portId) == null &&
+    readings.some((reading) => payloadHasPortFields(reading.payload))
+  );
 }
 
 export function photoDots(
