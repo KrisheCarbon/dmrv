@@ -317,6 +317,7 @@ export default function ProductionHardwareChart({
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-neutral-950">Kiln sensor</h3>
           <p className="mt-0.5 text-xs text-text-secondary">
+            {batch.kontikki_code ? `${batch.kontikki_code} · ` : ""}
             {deviceId && deviceId !== imei ? `${deviceId} · ` : ""}
             {imei ? `IMEI ${imei} · ` : ""}
             {portLabel ? `${portLabel} · ` : ""}

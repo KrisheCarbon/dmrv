@@ -112,7 +112,7 @@ export default function SensorDataPage() {
     <div className="space-y-8">
       <PageHeader
         title="Sensor data"
-        description="Every stored reading for a sensor, filtered by date and time. Times are India Standard Time. Batch recordings from the kiln app are below."
+        description="Pick a sensor and a port, then a date and time. Times are India Standard Time. Batch recordings from the kiln app are below."
         action={
           <DownloadExcelButton
             filename="sensor-batches.xlsx"

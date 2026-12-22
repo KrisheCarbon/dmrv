@@ -13,7 +13,19 @@ import {
   YAxis,
 } from "recharts";
 import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
-import { hardwareModuleLabel } from "../production/productionHardware";
+import { listKontikkis } from "../../network/kontikkis/actions";
+import {
+  HARDWARE_PORTS,
+  payloadHasPortFields,
+  readPort,
+} from "../hardware-testing/ports";
+import {
+  hardwareDeviceName,
+  hardwareImei,
+  hardwareModuleLabel,
+  hardwarePortFromKilnPortId,
+  readingsForKilnPort,
+} from "../production/productionHardware";
 import {
   getLiveSensorReadings,
   listLiveSensors,
@@ -21,6 +33,7 @@ import {
   type SensorReadingDetail,
   type SensorReadingRow,
 } from "./liveActions";
+import type { KontikkiDetail } from "@/types";
 
 const POLL_MS = 5_000;
 const TABLE_PAGE = 100;
@@ -219,9 +232,77 @@ function csvCell(value: string) {
   return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
+function sensorIdentityKeys(
+  deviceId: string,
+  payload: Record<string, unknown> | null | undefined,
+) {
+  const keys = new Set<string>();
+  const add = (value: string | null | undefined) => {
+    const trimmed = value?.trim().toLowerCase();
+    if (trimmed) keys.add(trimmed);
+  };
+  add(deviceId);
+  add(hardwareImei(deviceId));
+  add(hardwareDeviceName(deviceId));
+  for (const imei of JSON.stringify(payload ?? {}).match(/\d{14,17}/g) ?? []) add(imei);
+  return keys;
+}
+
+function moduleMatchesSensor(
+  moduleId: string | null | undefined,
+  keys: Set<string>,
+) {
+  const module = moduleId?.trim().toLowerCase() ?? "";
+  if (!module) return false;
+  if (keys.has(module)) return true;
+  const imei = hardwareImei(module);
+  if (imei && keys.has(imei.toLowerCase())) return true;
+  const name = hardwareDeviceName(module);
+  if (name && keys.has(name)) return true;
+  return [...keys].some(
+    (key) => key.length >= 8 && (module.includes(key) || key.includes(module)),
+  );
+}
+
+function portsForSensor(
+  deviceId: string,
+  kontikkis: KontikkiDetail[],
+  payload: Record<string, unknown> | null | undefined,
+): Array<{ portId: string; kilnCodes: string[] }> {
+  const keys = sensorIdentityKeys(deviceId, payload);
+  const assigned = new Map<string, string[]>();
+  for (const kiln of kontikkis) {
+    if (!moduleMatchesSensor(kiln.module_id, keys)) continue;
+    const port = hardwarePortFromKilnPortId(kiln.port_id);
+    if (!port) continue;
+    const digits = port.slice(1);
+    const codes = assigned.get(digits) ?? [];
+    const code = kiln.kontikki_code?.trim();
+    if (code && !codes.includes(code)) codes.push(code);
+    assigned.set(digits, codes);
+  }
+  const fromPayload = HARDWARE_PORTS.flatMap((port) => {
+    if (!payload || !payloadHasPortFields(payload)) return [];
+    return readPort(payload, port, false).raw != null ? [port.slice(1)] : [];
+  });
+  const ids = [...new Set([...assigned.keys(), ...fromPayload])].sort(
+    (a, b) => Number(a) - Number(b),
+  );
+  const fallback =
+    ids.length === 0 && payloadHasPortFields(payload)
+      ? HARDWARE_PORTS.map((port) => port.slice(1))
+      : ids;
+  return fallback.map((portId) => ({
+    portId,
+    kilnCodes: assigned.get(portId) ?? [],
+  }));
+}
+
 export default function LiveSensors() {
   const [sensors, setSensors] = useState<LiveSensor[]>([]);
+  const [kontikkis, setKontikkis] = useState<KontikkiDetail[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPort, setSelectedPort] = useState<string | null>(null);
   const [detail, setDetail] = useState<SensorReadingDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [applied, setApplied] = useState<AppliedRange | null>(null);
@@ -264,6 +345,20 @@ export default function LiveSensors() {
     return () => {
       cancelled = true;
       clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listKontikkis()
+      .then((kilns) => {
+        if (!cancelled) setKontikkis(kilns);
+      })
+      .catch(() => {
+        if (!cancelled) setKontikkis([]);
+      });
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -357,7 +452,19 @@ export default function LiveSensors() {
   }, [selectedId, applied]);
 
   const ready = Boolean(detail && loadedKey && applied && loadedKey === applied.key);
-  const readings = ready ? detail!.readings : [];
+  const selected = sensors.find((sensor) => sensor.device_id === selectedId) ?? null;
+  const portChoices = useMemo(
+    () =>
+      selectedId
+        ? portsForSensor(selectedId, kontikkis, selected?.latest_payload)
+        : [],
+    [selectedId, kontikkis, selected?.latest_payload],
+  );
+  const rawReadings = ready ? detail!.readings : [];
+  const readings =
+    selectedPort && portChoices.length > 0
+      ? readingsForKilnPort(rawReadings, selectedPort)
+      : rawReadings;
   const columns = useMemo(() => {
     const keys = new Set<string>();
     for (const reading of readings) {
@@ -397,7 +504,18 @@ export default function LiveSensors() {
   const pageCount = Math.max(1, Math.ceil(newestFirst.length / TABLE_PAGE));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = newestFirst.slice(safePage * TABLE_PAGE, (safePage + 1) * TABLE_PAGE);
-  const selected = sensors.find((sensor) => sensor.device_id === selectedId) ?? null;
+  const selectedPortChoice = portChoices.find((item) => item.portId === selectedPort) ?? null;
+
+  const portChoiceKey = portChoices.map((item) => item.portId).join(",");
+
+  useEffect(() => {
+    if (!portChoiceKey) {
+      setSelectedPort(null);
+      return;
+    }
+    const ids = portChoiceKey.split(",");
+    setSelectedPort((current) => (current && ids.includes(current) ? current : ids[0]));
+  }, [portChoiceKey]);
 
   function applyRange(event?: FormEvent) {
     event?.preventDefault();
@@ -477,7 +595,7 @@ export default function LiveSensors() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${selected.device_id || "sensor"}-readings.csv`;
+    link.download = `${selected.device_id || "sensor"}${selectedPort ? `-port-${selectedPort}` : ""}-readings.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -488,7 +606,7 @@ export default function LiveSensors() {
         <div>
           <h2 className="text-sm uppercase tracking-wide text-text-secondary">Live sensors</h2>
           <p className="mt-1 text-sm text-text-secondary">
-            Pick a sensor, then a date and time. The graph and table show every reading in that range.
+            Pick a sensor and a port, then a date and time. The graph and table show only that port.
             Heat-up under {PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}°C is not flagged. A later dip below it is.
             A sensor is live when a reading arrived in the last 30 seconds.
           </p>
@@ -570,6 +688,37 @@ export default function LiveSensors() {
         </div>
       </form>
 
+      {portChoices.length > 0 ? (
+        <fieldset className="space-y-2.5 rounded-2xl border border-border bg-white p-4">
+          <legend className="text-xs font-medium text-text-secondary">Port</legend>
+          <div className="flex flex-wrap gap-2.5">
+            {portChoices.map((item) => {
+              const active = item.portId === selectedPort;
+              const kilns = item.kilnCodes.length > 0 ? ` · ${item.kilnCodes.join(", ")}` : "";
+              return (
+                <button
+                  key={item.portId}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSelectedPort(item.portId);
+                    setPage(0);
+                  }}
+                  className={`min-h-12 rounded-xl border px-4 text-sm ${
+                    active
+                      ? "border-brand-dark bg-brand-dark text-white"
+                      : "border-border bg-white text-brand-dark"
+                  }`}
+                >
+                  Port {item.portId}
+                  {kilns}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="space-y-2.5">
           {loadingList ? (
@@ -628,9 +777,20 @@ export default function LiveSensors() {
                   label="Sensor"
                   value={hardwareModuleLabel(selected.device_id ?? "") || selected.device_id || "Unknown"}
                 />
+                <Metric
+                  label="Port"
+                  value={
+                    selectedPortChoice
+                      ? `Port ${selectedPortChoice.portId}${
+                          selectedPortChoice.kilnCodes.length
+                            ? ` · ${selectedPortChoice.kilnCodes.join(", ")}`
+                            : ""
+                        }`
+                      : "All probes"
+                  }
+                />
                 <Metric label="Status" value={selected.live ? "Live" : "Offline"} />
                 <Metric label="Readings in range" value={String(readings.length)} />
-                <Metric label="Stored in total" value={String(selected.reading_count)} />
               </div>
               <p className="text-sm text-text-secondary">
                 {formatWhen(applied?.from)} to {formatWhen(applied?.followLive ? latestRef.current ?? applied.to : applied?.to)}

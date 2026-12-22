@@ -498,10 +498,10 @@ function payloadForKilnPort(
  * A shared sensor module reports every kiln port in one payload.
  * Keep only the probe that belongs to this kiln.
  */
-export function readingsForKilnPort(
-  readings: HardwareReading[],
+export function readingsForKilnPort<T extends HardwareReading>(
+  readings: T[],
   portId: string | null | undefined,
-): HardwareReading[] {
+): T[] {
   const port = hardwarePortFromKilnPortId(portId);
   return readings.flatMap((reading) => {
     const hasPorts = payloadHasPortFields(reading.payload);
