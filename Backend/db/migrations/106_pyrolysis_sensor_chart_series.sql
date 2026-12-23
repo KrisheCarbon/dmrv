@@ -10,7 +10,7 @@ create table if not exists pyrolysis_sensor_chart_series (
 );
 
 comment on table pyrolysis_sensor_chart_series is
-  'Kiln temperature chart saved per pyrolysis batch: raw readings and averages at 10s, 30s, 60s, 5m, 10m, 15m, 30m, and 60m.';
+  'Kiln temperature chart saved per pyrolysis batch: raw readings and averages at 10s, 30s, 60s, 3m, 5m, 10m, 15m, 30m, and 60m.';
 
 alter table pyrolysis_sensor_chart_series enable row level security;
 

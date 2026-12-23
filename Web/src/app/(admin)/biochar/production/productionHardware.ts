@@ -465,6 +465,7 @@ export const CHART_INTERVALS = [
   { id: "10s", label: "10 sec", ms: 10_000 },
   { id: "30s", label: "30 sec", ms: 30_000 },
   { id: "60s", label: "60 sec", ms: 60_000 },
+  { id: "3m", label: "3 min", ms: 3 * 60_000 },
   { id: "5m", label: "5 min", ms: 5 * 60_000 },
   { id: "10m", label: "10 min", ms: 10 * 60_000 },
   { id: "15m", label: "15 min", ms: 15 * 60_000 },

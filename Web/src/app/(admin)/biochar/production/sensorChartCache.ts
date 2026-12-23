@@ -68,6 +68,18 @@ export function chartSeriesForInterval(
   };
 }
 
+/** Fill any interval added after this cache was saved, using the stored raw points. */
+export function withAllChartIntervals(cache: SensorChartCache): SensorChartCache {
+  const intervals = { ...cache.intervals };
+  let changed = false;
+  for (const interval of CHART_INTERVALS) {
+    if (Array.isArray(intervals[interval.id]) && intervals[interval.id].length > 0) continue;
+    intervals[interval.id] = chartPointsForInterval(cache.intervals.raw, cache.series, interval.id);
+    changed = true;
+  }
+  return changed ? { ...cache, intervals } : cache;
+}
+
 export function buildSensorChartCache(input: {
   readings: HardwareReading[];
   hardwareId: string;

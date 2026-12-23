@@ -22,6 +22,7 @@ import {
   buildSensorChartCache,
   chartCacheMatches,
   chartSeriesForInterval,
+  withAllChartIntervals,
   type SensorChartCache,
 } from "./sensorChartCache";
 import { readLocalChartCache, writeLocalChartCache } from "./sensorChartLocal";
@@ -252,8 +253,9 @@ export default function ProductionHardwareChart({
     setLoading(true);
     setError(null);
     void (async () => {
-      const saved =
+      const loadedCache =
         (await readSensorChartCache(batch.id).catch(() => null)) ?? readLocalChartCache(batch.id);
+      const saved = loadedCache ? withAllChartIntervals(loadedCache) : null;
       if (cancelled) return;
       if (
         saved &&

@@ -1,6 +1,7 @@
 "use server";
 
 import { serverData } from "@/lib/awsData";
+import { CHART_INTERVALS } from "./productionHardware";
 import { isSensorChartCache, type SensorChartCache } from "./sensorChartCache";
 
 const BATCH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,7 +47,8 @@ export async function storeSensorChartCache(
     (existing.port_id ?? null) === (cache.port_id ?? null) &&
     existing.window_from === cache.window_from &&
     existing.window_to === cache.window_to &&
-    existing.reading_count === cache.reading_count
+    existing.reading_count === cache.reading_count &&
+    CHART_INTERVALS.every((interval) => Boolean(existing.intervals[interval.id]?.length))
   ) {
     return existing;
   }
