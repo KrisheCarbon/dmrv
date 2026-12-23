@@ -13,19 +13,24 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  dippedAfterCreditCrossing,
-  PYROLYSIS_CREDIT_MIN_TEMPERATURE_C,
-  quenchStartMs,
-} from "@krishecarbon/shared";
+import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C, quenchStartMs } from "@krishecarbon/shared";
 import { getKontikki } from "../../network/kontikkis/actions";
 import { getProductionHardwareReadings, type SensorCoverage } from "../sensor-data/liveActions";
 import { analyseTemperatureTrace, type SensorAnalysis } from "./sensorAnalysis";
 import { readSensorAnalysis, storeSensorAnalysis } from "./sensorAnalysisStore";
+import {
+  buildSensorChartCache,
+  chartCacheMatches,
+  chartSeriesForInterval,
+  type SensorChartCache,
+} from "./sensorChartCache";
+import { readLocalChartCache, writeLocalChartCache } from "./sensorChartLocal";
+import { readSensorChartCache, storeSensorChartCache } from "./sensorChartStore";
 import { SensorAnalysisTable } from "./SensorAnalysisView";
 import { type PyrolysisBatchDetail } from "./productionLib";
 import {
-  hardwareChartSeries,
+  CHART_INTERVALS,
+  isChartIntervalId,
   hardwareDeviceName,
   hardwareImei,
   hardwarePortFromKilnPortId,
@@ -37,6 +42,7 @@ import {
   productionPhotoMarks,
   productionSensorWindow,
   readingsForKilnPort,
+  type ChartIntervalId,
   type ProductionPhotoMark,
 } from "./productionHardware";
 
@@ -124,6 +130,8 @@ export default function ProductionHardwareChart({
   const [portId, setPortId] = useState<string | null>(null);
   const [hardwareReady, setHardwareReady] = useState(false);
   const [needsPort, setNeedsPort] = useState(false);
+  const [chartCache, setChartCache] = useState<SensorChartCache | null>(null);
+  const [intervalId, setIntervalId] = useState<ChartIntervalId>("raw");
 
   useEffect(() => {
     let cancelled = false;
@@ -160,6 +168,29 @@ export default function ProductionHardwareChart({
     };
   }, [batch.id]);
 
+  async function loadPortReadings() {
+    if (!hardwareId || !sensorWindow) {
+      return {
+        deviceId: null as string | null,
+        readings: [] as Array<{ received_at: string; payload: Record<string, unknown> }>,
+        missingPort: false,
+        incomplete: false,
+        coverage: null as SensorCoverage | null,
+        error: null as string | null,
+      };
+    }
+    const result = await getProductionHardwareReadings(hardwareId, sensorWindow.from, sensorWindow.to);
+    const missingPort = kilnReadingsNeedPort(result.readings, portId);
+    return {
+      deviceId: result.device_id,
+      readings: missingPort ? [] : readingsForKilnPort(result.readings, portId),
+      missingPort,
+      incomplete: result.incomplete,
+      coverage: result.coverage,
+      error: result.error,
+    };
+  }
+
   async function openAnalysis() {
     setAnalysisOpen(true);
     if (analysis?.version === 2) return;
@@ -167,10 +198,23 @@ export default function ProductionHardwareChart({
     setAnalysisError(null);
     try {
       const saved = await readSensorAnalysis(batch.id);
+      let source = readings;
+      let sourceDeviceId = deviceId;
+      if (!saved && source.length === 0) {
+        const loaded = await loadPortReadings();
+        source = loaded.readings;
+        sourceDeviceId = loaded.deviceId;
+        setDeviceId(loaded.deviceId);
+        setReadings(loaded.readings);
+        setNeedsPort(loaded.missingPort);
+        setIncomplete(loaded.incomplete);
+        setCoverage(loaded.coverage);
+        setError(loaded.error);
+      }
       const next =
         saved ??
-        analyseTemperatureTrace(readings, {
-          deviceId,
+        analyseTemperatureTrace(source, {
+          deviceId: sourceDeviceId,
           windowFrom: sensorWindow?.from ?? null,
           windowTo: sensorWindow?.to ?? null,
         });
@@ -200,29 +244,79 @@ export default function ProductionHardwareChart({
       setIncomplete(false);
       setCoverage(null);
       setNeedsPort(false);
+      setChartCache(null);
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError(null);
-    void getProductionHardwareReadings(hardwareId, sensorWindow.from, sensorWindow.to).then((result) => {
+    void (async () => {
+      const saved =
+        (await readSensorChartCache(batch.id).catch(() => null)) ?? readLocalChartCache(batch.id);
       if (cancelled) return;
-      const missingPort = kilnReadingsNeedPort(result.readings, portId);
-      setDeviceId(result.device_id);
-      setReadings(missingPort ? [] : readingsForKilnPort(result.readings, portId));
-      setNeedsPort(missingPort);
-      setIncomplete(result.incomplete);
-      setCoverage(result.coverage);
-      setError(result.error);
+      if (
+        saved &&
+        chartCacheMatches(saved, {
+          hardwareId,
+          portId,
+          windowFrom: sensorWindow.from,
+          windowTo: sensorWindow.to,
+        })
+      ) {
+        setChartCache(saved);
+        setDeviceId(saved.device_id);
+        setReadings([]);
+        setNeedsPort(false);
+        setIncomplete(saved.incomplete);
+        setCoverage(null);
+        setError(null);
+        setLoading(false);
+        writeLocalChartCache(batch.id, saved);
+        void storeSensorChartCache(batch.id, saved).catch(() => undefined);
+        return;
+      }
+
+      const loaded = await loadPortReadings();
+      if (cancelled) return;
+      setDeviceId(loaded.deviceId);
+      setReadings(loaded.readings);
+      setNeedsPort(loaded.missingPort);
+      setIncomplete(loaded.incomplete);
+      setCoverage(loaded.coverage);
+      setError(loaded.error);
+
+      const quenchStartsAtMs = quenchStartMs(
+        marks.filter((mark) => mark.role === "quench").map((mark) => mark.at),
+      );
+      const next = loaded.error
+        ? null
+        : buildSensorChartCache({
+            readings: loaded.readings,
+            hardwareId,
+            portId,
+            deviceId: loaded.deviceId,
+            windowFrom: sensorWindow.from,
+            windowTo: sensorWindow.to,
+            incomplete: loaded.incomplete,
+            quenchStartsAtMs,
+          });
+      setChartCache(next);
       setLoading(false);
-    });
+      if (next) {
+        writeLocalChartCache(batch.id, next);
+        void storeSensorChartCache(batch.id, next).catch(() => undefined);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [hardwareId, hardwareReady, portId, sensorWindow]);
+  }, [batch.id, hardwareId, hardwareReady, marks, portId, sensorWindow]);
 
-  const model = useMemo(() => hardwareChartSeries(readings), [readings]);
+  const model = useMemo(
+    () => (chartCache ? chartSeriesForInterval(chartCache, intervalId) : { series: [], points: [] }),
+    [chartCache, intervalId],
+  );
   const dots = useMemo(() => {
     const primary = model.series[0]?.key;
     if (!primary) return [];
@@ -248,8 +342,10 @@ export default function ProductionHardwareChart({
     windowStart && windowEnd
       ? `${formatIndiaTime(photoInstantMs(windowStart.at))} – ${formatIndiaTime(photoInstantMs(windowEnd.at))}`
       : null;
+  const storedReadingCount = chartCache?.reading_count ?? readings.length;
   const readingCount =
-    !loading && readings.length > 0 ? ` ${readings.length.toLocaleString()} readings.` : "";
+    !loading && storedReadingCount > 0 ? ` ${storedReadingCount.toLocaleString()} readings.` : "";
+  const intervalLabel = CHART_INTERVALS.find((interval) => interval.id === intervalId)?.label ?? "Raw";
   let note = kilnTimeKnown
     ? `Temperature from the kiln photo until the quenching photo${windowLabel ? ` (${windowLabel})` : ""}.${readingCount}`
     : `Temperature from the first timestamped photo until the quenching photo${windowLabel ? ` (${windowLabel})` : ""}.${readingCount}`;
@@ -288,22 +384,12 @@ export default function ProductionHardwareChart({
   }
 
   const canChart = Boolean(hardwareId && sensorWindow && !error && model.points.length > 0 && model.series.length > 0);
-  const quenchStartsAtMs = quenchStartMs(
-    marks.filter((mark) => mark.role === "quench").map((mark) => mark.at),
-  );
-  const timesMs = model.points.map((point) => point.x);
-  const traces = model.series.map((series) =>
-    dippedAfterCreditCrossing(
-      model.points.map((point) => point[series.key]),
-      { timesMs, quenchStartsAtMs },
-    ),
-  );
-  const dips = traces.filter((trace) => trace.dipped);
+  const dips = (chartCache?.dips ?? []).filter((trace) => trace.dipped);
   const dipValues = dips
     .map((trace) => trace.lowest_c)
     .filter((value): value is number => value != null);
   const lowestDip = dipValues.length > 0 ? Math.min(...dipValues) : null;
-  const chartReachesKilnHeat = traces.some((trace) => trace.crossed);
+  const chartReachesKilnHeat = (chartCache?.dips ?? []).some((trace) => trace.crossed);
 
   return (
     <section
@@ -370,6 +456,30 @@ export default function ProductionHardwareChart({
         <p className="mt-3 text-sm text-text-secondary">Loading sensor readings…</p>
       ) : canChart ? (
         <div className="mt-3">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <label htmlFor="kiln-plot-interval" className="text-xs font-medium text-text-secondary">
+              Plot interval
+            </label>
+            <select
+              id="kiln-plot-interval"
+              value={intervalId}
+              onChange={(event) => {
+                if (isChartIntervalId(event.target.value)) setIntervalId(event.target.value);
+              }}
+              className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-950"
+            >
+              {CHART_INTERVALS.map((interval) => (
+                <option key={interval.id} value={interval.id}>
+                  {interval.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="mb-2 text-xs text-text-secondary">
+            {intervalId === "raw"
+              ? "Every stored reading in this window."
+              : `Average temperature in each ${intervalLabel.toLowerCase()} interval. The dip check uses every reading.`}
+          </p>
           <ResponsiveContainer width="100%" height={height}>
             <ComposedChart data={model.points} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />

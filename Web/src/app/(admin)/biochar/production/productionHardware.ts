@@ -460,6 +460,96 @@ export function hardwareChartSeries(readings: HardwareReading[]): {
   return { series, points };
 }
 
+export const CHART_INTERVALS = [
+  { id: "raw", label: "Raw", ms: 0 },
+  { id: "10s", label: "10 sec", ms: 10_000 },
+  { id: "30s", label: "30 sec", ms: 30_000 },
+  { id: "60s", label: "60 sec", ms: 60_000 },
+  { id: "5m", label: "5 min", ms: 5 * 60_000 },
+  { id: "10m", label: "10 min", ms: 10 * 60_000 },
+  { id: "15m", label: "15 min", ms: 15 * 60_000 },
+  { id: "30m", label: "30 min", ms: 30 * 60_000 },
+  { id: "60m", label: "60 min", ms: 60 * 60_000 },
+] as const;
+
+export type ChartIntervalId = (typeof CHART_INTERVALS)[number]["id"];
+
+export function isChartIntervalId(value: unknown): value is ChartIntervalId {
+  return CHART_INTERVALS.some((interval) => interval.id === value);
+}
+
+function roundChartValue(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * One point per interval. Temperature is the average of the readings in that
+ * bucket, and the time is the average reading time so photo marks still land
+ * near the curve.
+ */
+export function downsampleChartPoints(
+  points: HardwareChartPoint[],
+  seriesKeys: string[],
+  intervalMs: number,
+): HardwareChartPoint[] {
+  if (intervalMs <= 0 || points.length === 0) return points;
+
+  const buckets = new Map<
+    number,
+    { timeSum: number; count: number; sums: Record<string, number>; counts: Record<string, number> }
+  >();
+
+  for (const point of points) {
+    if (!Number.isFinite(point.x)) continue;
+    const bucket = Math.floor(point.x / intervalMs) * intervalMs;
+    let row = buckets.get(bucket);
+    if (!row) {
+      row = { timeSum: 0, count: 0, sums: {}, counts: {} };
+      buckets.set(bucket, row);
+    }
+    row.timeSum += point.x;
+    row.count += 1;
+    for (const key of seriesKeys) {
+      const value = point[key];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      row.sums[key] = (row.sums[key] ?? 0) + value;
+      row.counts[key] = (row.counts[key] ?? 0) + 1;
+    }
+  }
+
+  return [...buckets.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .flatMap(([, row]) => {
+      if (row.count === 0) return [];
+      const next: HardwareChartPoint = { x: Math.round(row.timeSum / row.count) };
+      let hasTemperature = false;
+      for (const key of seriesKeys) {
+        const count = row.counts[key] ?? 0;
+        if (count === 0) {
+          next[key] = null;
+          continue;
+        }
+        next[key] = roundChartValue(row.sums[key] / count);
+        hasTemperature = true;
+      }
+      return hasTemperature ? [next] : [];
+    });
+}
+
+export function chartPointsForInterval(
+  points: HardwareChartPoint[],
+  series: HardwareSeries[],
+  intervalId: ChartIntervalId,
+): HardwareChartPoint[] {
+  const interval = CHART_INTERVALS.find((item) => item.id === intervalId);
+  if (!interval || interval.ms <= 0) return points;
+  return downsampleChartPoints(
+    points,
+    series.map((item) => item.key),
+    interval.ms,
+  );
+}
+
 /** Kiln port IDs are 1–4 and match sensor probes T1–T4. */
 export function hardwarePortFromKilnPortId(
   portId: string | null | undefined,
