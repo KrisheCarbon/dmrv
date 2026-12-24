@@ -83,7 +83,8 @@ export const DMRV_VIEWER_PATHS: readonly string[] = [
 
 export function dmrvViewerPathAllowed(pathname: string): boolean {
   if (/\/(new|edit)(\/|$)/.test(pathname)) return false;
-  if (pathname === "/biochar/hardware-testing" || pathname.startsWith("/biochar/hardware-testing/")) {
+  const staffOnly = ["/biochar/hardware-testing", "/biochar/teltonika-testing"];
+  if (staffOnly.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     return false;
   }
   if (pathname === "/" || pathname === "/network" || pathname === "/operations") return true;
