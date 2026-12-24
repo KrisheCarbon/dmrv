@@ -9,6 +9,7 @@ import {
   type SubmitMixingEntryStatusPayload,
 } from "@krishecarbon/shared";
 import StatusBadge from "../production/StatusBadge";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import {
   canCurrentUserReviewMixingEntries,
   getMixingEntry,
@@ -17,7 +18,6 @@ import {
 import MixingEntryDetailView from "./MixingEntryDetailView";
 import MixingReviewDecisionBar from "./MixingReviewDecisionBar";
 import {
-  formatDateTime,
   formatMaterial,
   formatReviewStatus,
   photoFlagMap,
@@ -177,7 +177,7 @@ export default function MixingEntryReviewPanel({
                     : "text-2xl font-semibold tracking-tight text-neutral-950"
                 }
               >
-                {formatDateTime(data.started_at)}
+                {formatFieldCaptureDateTime(data.started_at)}
               </h2>
               <StatusBadge
                 label={formatReviewStatus(currentStatus)}

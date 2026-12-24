@@ -13,6 +13,7 @@ import {
 
 export { formatApplicationAcres };
 import type { DbRow } from "@/types/entities";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import { buildSearchIndex, photoMetadataSearchParts } from "@/lib/searchIndex";
 
 export interface ApplicationEntryListItem extends ApplicationEntryRecord {
@@ -118,7 +119,7 @@ export function applicationEntrySearchIndex(entry: ApplicationEntryListItem): st
     entry.entry_status?.reviewer_notes,
     entry.entry_status?.reviewer?.full_name,
     entry.applied_at,
-    formatDateTime(entry.applied_at),
+    formatFieldCaptureDateTime(entry.applied_at),
     entry.pyrolysis_links,
     entry.pyrolysis_links.map((link) => formatLinkedBatchLabel(link)),
     entry.pyrolysis_links.map((link) => link.zone_name),

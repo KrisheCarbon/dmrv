@@ -5,6 +5,7 @@ import type {
 } from "@krishecarbon/shared";
 import { mixingEntryReviewStatusLabel, mixingMaterialLabel, mixingEntryPhotoLabel } from "@krishecarbon/shared";
 import type { DbRow } from "@/types/entities";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import { buildSearchIndex, photoMetadataSearchParts } from "@/lib/searchIndex";
 
 export interface MixingEntryListItem extends MixingEntryRecord {
@@ -104,7 +105,7 @@ export function mixingEntrySearchIndex(entry: MixingEntryListItem): string {
     entry.entry_status?.reviewer_notes,
     entry.entry_status?.reviewer?.full_name,
     entry.started_at,
-    formatDateTime(entry.started_at),
+    formatFieldCaptureDateTime(entry.started_at),
     entry.pyrolysis_links,
     entry.pyrolysis_links.map((link) => formatLinkedBatchLabel(link)),
     entry.pyrolysis_links.map((link) => link.zone_name),

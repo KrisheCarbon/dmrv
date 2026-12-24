@@ -8,6 +8,7 @@ import {
   type SubmitApplicationEntryStatusPayload,
 } from "@krishecarbon/shared";
 import StatusBadge from "../production/StatusBadge";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import {
   canCurrentUserReviewApplicationEntries,
   getApplicationEntry,
@@ -16,7 +17,6 @@ import {
 import ApplicationEntryDetailView from "./ApplicationEntryDetailView";
 import ApplicationReviewDecisionBar from "./ApplicationReviewDecisionBar";
 import {
-  formatDateTime,
   formatMediaType,
   formatReviewStatus,
   mediaFlagMap,
@@ -158,7 +158,7 @@ export default function ApplicationEntryReviewPanel({
                     : "text-2xl font-semibold tracking-tight text-neutral-950"
                 }
               >
-                {formatDateTime(data.applied_at)}
+                {formatFieldCaptureDateTime(data.applied_at)}
               </h2>
               <StatusBadge
                 label={formatReviewStatus(currentStatus)}

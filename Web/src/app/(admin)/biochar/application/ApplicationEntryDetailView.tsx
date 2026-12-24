@@ -8,6 +8,7 @@ import {
   formatApplicationAcres,
 } from "@krishecarbon/shared";
 import FarmLocationMap, { googleMapsUrl } from "@/components/maps/FarmLocationMap";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import StatusBadge from "../production/StatusBadge";
 import ApplicationMediaThumb from "./ApplicationMediaThumb";
 import {
@@ -63,7 +64,7 @@ export default function ApplicationEntryDetailView({
     <div className="space-y-3">
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <dl>
-          <DetailRow label="Time">{formatDateTime(data.applied_at)}</DetailRow>
+          <DetailRow label="Time">{formatFieldCaptureDateTime(data.applied_at)}</DetailRow>
           <DetailRow label="Operator">{data.operator_name}</DetailRow>
           <DetailRow label="Farm">
             {data.farm_id && data.farm_name ? (
@@ -108,7 +109,7 @@ export default function ApplicationEntryDetailView({
             {data.media_metadata?.address?.trim() || data.location_address?.trim() || "—"}
           </DetailRow>
           <DetailRow label="Captured">
-            {formatDateTime(data.media_metadata?.captured_at ?? data.applied_at)}
+            {formatFieldCaptureDateTime(data.media_metadata?.captured_at ?? data.applied_at)}
           </DetailRow>
           <DetailRow label="Device time">
             {formatDateTime(data.media_metadata?.device_time_iso)}

@@ -5,6 +5,7 @@ import {
   formatApplicationAcres,
 } from "@krishecarbon/shared";
 import type { DbRow } from "@/types/entities";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import { buildSearchIndex, photoMetadataSearchParts } from "@/lib/searchIndex";
 
 export { formatApplicationAcres };
@@ -102,8 +103,8 @@ export function biomassCollectionSearchIndex(record: BiomassCollectionRecord): s
     record.operator_email,
     record.loaded_at,
     record.unloaded_at,
-    formatDateTime(record.loaded_at),
-    formatDateTime(record.unloaded_at),
+    formatFieldCaptureDateTime(record.loaded_at),
+    formatFieldCaptureDateTime(record.unloaded_at),
     photoMetadataSearchParts(record.loaded_photo_metadata),
     photoMetadataSearchParts(record.unloaded_photo_metadata),
     farmDistanceSummary(record).short,

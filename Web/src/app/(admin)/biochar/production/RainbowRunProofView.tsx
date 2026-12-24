@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import PyrolysisPhotoThumb from "./PyrolysisPhotoThumb";
 import { createSignedStorageUrl } from "@/lib/privateStorage";
-import { PYROLYSIS_PHOTOS_BUCKET, formatDateTime, type RainbowRunProof } from "./productionLib";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
+import { PYROLYSIS_PHOTOS_BUCKET, type RainbowRunProof } from "./productionLib";
 import { readSensorAnalysis } from "./sensorAnalysisStore";
 import { QuenchSensorSummary } from "./SensorAnalysisView";
 import type { SensorAnalysis } from "./sensorAnalysis";
@@ -34,7 +35,7 @@ function QuenchVideo({
       <p className="text-sm font-medium text-neutral-900">Quench video</p>
       <p className="text-xs text-neutral-500">
         {duration ? `${duration} long` : "Short video"}
-        {capturedAt ? ` · recorded ${formatDateTime(capturedAt)}` : ""}
+        {capturedAt ? ` · recorded ${formatFieldCaptureDateTime(capturedAt)}` : ""}
       </p>
       {src ? (
         <video className="mt-2 w-full rounded-xl" controls src={src}>
@@ -93,7 +94,7 @@ function ProofPhoto({
     <div id={`production-photo-${anchor}`} className="rounded-xl border border-neutral-200 bg-white p-2">
       <p className="text-sm font-medium text-neutral-900">{label}</p>
       <p className="text-xs text-neutral-500">
-        {capturedAt ? formatDateTime(capturedAt) : "No timestamp on this photo."}
+        {capturedAt ? formatFieldCaptureDateTime(capturedAt) : "No timestamp on this photo."}
       </p>
       <div className="mt-2">
         <PyrolysisPhotoThumb size={photoLayout} path={path} label={label} />

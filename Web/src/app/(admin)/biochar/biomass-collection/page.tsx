@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DataTable from "@/components/table/DataTable";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
@@ -20,7 +21,6 @@ import {
   farmDistanceFlagText,
   farmDistanceSummary,
   formatApplicationAcres,
-  formatDateTime,
   transitDuration,
   travelSummary,
   type BiomassCollectionTableRow,
@@ -63,8 +63,8 @@ export default function BiomassCollectionPage() {
           const travel = travelSummary(record);
           return {
             id: record.id,
-            loaded: formatDateTime(record.loaded_at),
-            unloaded: formatDateTime(record.unloaded_at),
+            loaded: formatFieldCaptureDateTime(record.loaded_at),
+            unloaded: formatFieldCaptureDateTime(record.unloaded_at),
             farm_name: record.sources?.length
               ? record.sources.length === 1
                 ? `${record.sources[0].farm_name ?? "Farmer"} · ${record.sources[0].field_code ?? "plot"}`

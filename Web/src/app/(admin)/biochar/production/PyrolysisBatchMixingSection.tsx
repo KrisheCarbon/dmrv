@@ -5,8 +5,8 @@ import type {
   MixingEntryReviewStatus,
   PyrolysisBatchMixingEntrySummary,
 } from "@krishecarbon/shared";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import {
-  formatDateTime,
   formatMaterial,
   formatRatio,
   formatReviewStatus,
@@ -47,7 +47,7 @@ export default function PyrolysisBatchMixingSection({
               {entries.map((entry) => (
                 <tr key={entry.id} className="text-neutral-900">
                   <td className="py-2.5 pr-4 whitespace-nowrap">
-                    {formatDateTime(entry.started_at)}
+                    {formatFieldCaptureDateTime(entry.started_at)}
                   </td>
                   <td className="py-2.5 pr-4">
                     {entry.farm_id && entry.farm_name ? (

@@ -9,6 +9,7 @@ import {
 } from "@krishecarbon/shared";
 import StatusBadge from "../production/StatusBadge";
 import MixingPhotoThumb from "./MixingPhotoThumb";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import {
   formatDateTime,
   formatLinkedBatchLabel,
@@ -51,7 +52,7 @@ export default function MixingEntryDetailView({
     <div className="space-y-3">
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <dl>
-          <DetailRow label="Time">{formatDateTime(data.started_at)}</DetailRow>
+          <DetailRow label="Time">{formatFieldCaptureDateTime(data.started_at)}</DetailRow>
           <DetailRow label="Operator">{data.operator_name}</DetailRow>
           <DetailRow label="Farm">
             {data.farm_id && data.farm_name ? (

@@ -12,6 +12,7 @@ import {
   type FieldPhotoMetadata,
 } from "@krishecarbon/shared";
 import ApplicationMediaThumb from "../application/ApplicationMediaThumb";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import { getBiomassCollection } from "./actions";
 import {
   farmDistanceFlagText,
@@ -47,7 +48,7 @@ function PhotoMetadata({
 
   return (
     <dl>
-      <DetailRow label="Captured (IST)">{formatDateTime(metadata.captured_at)}</DetailRow>
+      <DetailRow label="Captured (IST)">{formatFieldCaptureDateTime(metadata.captured_at)}</DetailRow>
       <DetailRow label="GPS">
         <a
           href={mapsUrl(metadata)}
@@ -209,7 +210,7 @@ export default function BiomassCollectionPanel({
               → {data.site_name ?? "Site not set"}
             </h2>
             <p className="mt-0.5 text-xs text-neutral-500">
-              {formatDateTime(data.loaded_at)} · {data.operator_name ?? "Unknown"}
+              {formatFieldCaptureDateTime(data.loaded_at)} · {data.operator_name ?? "Unknown"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -329,8 +330,8 @@ export default function BiomassCollectionPanel({
             <DetailRow label="Operator">{data.operator_name ?? "—"}</DetailRow>
             <DetailRow label="Operator email">{data.operator_email?.trim() || "—"}</DetailRow>
             <DetailRow label="Entered">{formatDateTime(data.created_at)}</DetailRow>
-            <DetailRow label="Loaded">{formatDateTime(data.loaded_at)}</DetailRow>
-            <DetailRow label="Unloaded">{formatDateTime(data.unloaded_at)}</DetailRow>
+            <DetailRow label="Loaded">{formatFieldCaptureDateTime(data.loaded_at)}</DetailRow>
+            <DetailRow label="Unloaded">{formatFieldCaptureDateTime(data.unloaded_at)}</DetailRow>
             <DetailRow label="Transit time">{duration ?? "—"}</DetailRow>
           </dl>
         </section>

@@ -14,6 +14,7 @@ import {
 import type { PyrolysisBatchStatusPhotoKey } from "@krishecarbon/shared";
 import PyrolysisPhotoThumb from "./PyrolysisPhotoThumb";
 import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import PyrolysisBatchMixingSection from "./PyrolysisBatchMixingSection";
 import StatusBadge from "./StatusBadge";
 import VolumePercentField from "./VolumePercentField";
@@ -291,7 +292,7 @@ export default function PyrolysisBatchDetailView({
                   title="QR on the packet"
                   caption={
                     data.sample_qr_photo_metadata?.captured_at
-                      ? `Taken ${formatDateTime(data.sample_qr_photo_metadata.captured_at)}`
+                      ? `Taken ${formatFieldCaptureDateTime(data.sample_qr_photo_metadata.captured_at)}`
                       : "The QR stuck on the sample packet. The code is the sample ID."
                   }
                   path={data.sample_qr_photo_url}
@@ -303,7 +304,7 @@ export default function PyrolysisBatchDetailView({
                   title="QR and sample packet"
                   caption={
                     data.sample_packet_photo_metadata?.captured_at
-                      ? `Taken ${formatDateTime(data.sample_packet_photo_metadata.captured_at)}`
+                      ? `Taken ${formatFieldCaptureDateTime(data.sample_packet_photo_metadata.captured_at)}`
                       : "The QR and the whole sample packet."
                   }
                   path={data.sample_packet_photo_url}
@@ -315,7 +316,7 @@ export default function PyrolysisBatchDetailView({
                   title="Packet in the drum"
                   caption={
                     data.sample_drum_photo_metadata?.captured_at
-                      ? `Taken ${formatDateTime(data.sample_drum_photo_metadata.captured_at)}`
+                      ? `Taken ${formatFieldCaptureDateTime(data.sample_drum_photo_metadata.captured_at)}`
                       : "The packet going into the drum where the samples are kept."
                   }
                   path={data.sample_drum_photo_url}
@@ -328,7 +329,7 @@ export default function PyrolysisBatchDetailView({
                     title="Sample photo"
                     caption={
                       data.sample_photo_metadata?.captured_at
-                        ? `Taken ${formatDateTime(data.sample_photo_metadata.captured_at)}`
+                        ? `Taken ${formatFieldCaptureDateTime(data.sample_photo_metadata.captured_at)}`
                         : "Earlier sample photo from this run."
                     }
                     path={data.sample_photo_url}

@@ -11,6 +11,7 @@ import {
 } from "@krishecarbon/shared";
 import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
 import { excelEntryColumns } from "@/lib/excelEntry";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -45,7 +46,7 @@ function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[]
     {
       name: "Application",
       columns: [
-        { label: "Time", value: (row) => formatDateTime(row.applied_at) },
+        { label: "Time", value: (row) => formatFieldCaptureDateTime(row.applied_at) },
         { label: "Farm", value: (row) => row.farm_name ?? null },
         { label: "Plot", value: (row) => row.field_code ?? null },
         { label: "Farm acres", value: (row) => row.farm_area_acres ?? null },
@@ -77,7 +78,7 @@ function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[]
     {
       name: "Kiln runs",
       columns: [
-        { label: "Time", value: (row) => formatDateTime(row.entry.applied_at) },
+        { label: "Time", value: (row) => formatFieldCaptureDateTime(row.entry.applied_at) },
         { label: "Farm", value: (row) => row.entry.farm_name ?? null },
         { label: "Batch", value: (row) => formatLinkedBatchLabel(row.link) },
         { label: "Kontikki", value: (row) => row.link.kontikki_code ?? null },
@@ -88,7 +89,7 @@ function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[]
     {
       name: "Bags",
       columns: [
-        { label: "Time", value: (row) => formatDateTime(row.entry.applied_at) },
+        { label: "Time", value: (row) => formatFieldCaptureDateTime(row.entry.applied_at) },
         { label: "Farm", value: (row) => row.entry.farm_name ?? null },
         { label: "Bag", value: (row) => row.bag.qr_code },
         { label: "Weight kg", value: (row) => row.bag.weight_kg },
@@ -127,7 +128,7 @@ export default function ApplicationPage() {
       setRows(
         data.map((entry) => ({
           id: entry.id,
-          time: formatDateTime(entry.applied_at),
+          time: formatFieldCaptureDateTime(entry.applied_at),
           farm_name: entry.farm_name ?? "—",
           farm_id: entry.farm_id,
           field_code: entry.field_code ?? "—",

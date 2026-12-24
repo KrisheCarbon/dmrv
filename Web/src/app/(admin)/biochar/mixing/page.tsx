@@ -11,6 +11,7 @@ import {
 } from "@krishecarbon/shared";
 import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
 import { excelEntryColumns } from "@/lib/excelEntry";
+import { formatFieldCaptureDateTime } from "@/lib/fieldCaptureTime";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
@@ -42,7 +43,7 @@ function mixingSheets(entries: MixingEntryDetail[]): ExcelSheet<any>[] {
     {
       name: "Mixing",
       columns: [
-        { label: "Time", value: (row) => formatDateTime(row.started_at) },
+        { label: "Time", value: (row) => formatFieldCaptureDateTime(row.started_at) },
         { label: "Farm", value: (row) => row.farm_name ?? null },
         { label: "Location", value: (row) => row.location_address ?? null },
         { label: "Material", value: (row) => formatMaterial(row) },
@@ -70,7 +71,7 @@ function mixingSheets(entries: MixingEntryDetail[]): ExcelSheet<any>[] {
     {
       name: "Kiln runs",
       columns: [
-        { label: "Time", value: (row) => formatDateTime(row.entry.started_at) },
+        { label: "Time", value: (row) => formatFieldCaptureDateTime(row.entry.started_at) },
         { label: "Farm", value: (row) => row.entry.farm_name ?? null },
         { label: "Batch", value: (row) => formatLinkedBatchLabel(row.link) },
         { label: "Kontikki", value: (row) => row.link.kontikki_code ?? null },
@@ -113,7 +114,7 @@ export default function MixingPage() {
       setRows(
         data.map((entry) => ({
           id: entry.id,
-          time: formatDateTime(entry.started_at),
+          time: formatFieldCaptureDateTime(entry.started_at),
           farm_name: entry.farm_name ?? "—",
           farm_id: entry.farm_id,
           material: formatMaterial(entry),
