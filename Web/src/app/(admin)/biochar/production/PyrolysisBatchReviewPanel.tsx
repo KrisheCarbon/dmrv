@@ -175,7 +175,7 @@ export default function PyrolysisBatchReviewPanel({
   if (!data) return null;
 
   const currentStatus = data.batch_status?.status ?? "pending";
-  const reviewEnabled = canReview && data.protocol !== "rainbow";
+  const reviewEnabled = canReview;
 
   return (
     <div className={embedded ? "flex h-full min-h-0 flex-col" : "space-y-4"}>

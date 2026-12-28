@@ -243,7 +243,6 @@ export default function ProductionPage() {
           { key: "kiln_run_code", label: "Kiln run ID" },
           { key: "batch_label", label: "Batch" },
           { key: "kontikki_code", label: "Kontikki" },
-          { key: "kiln_use", label: "Line" },
           {
             key: "zone",
             label: "Zone",

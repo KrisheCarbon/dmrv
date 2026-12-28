@@ -482,7 +482,7 @@ export class PyrolysisSessionsService {
 
     const { data: rainbow, error: rainbowError } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('id, kiln_run_code, generated_batch_code')
+      .select('id, kiln_run_code, generated_batch_code, rainbow_pyrolysis_batch_status ( status, reviewer_notes )')
       .in('session_id', sessionIds)
       .eq('submission_status', 'submitted');
     if (rainbowError) throw new BadRequestException(rainbowError.message);
@@ -498,13 +498,16 @@ export class PyrolysisSessionsService {
 
     return [
       ...csi,
-      ...(rainbow ?? []).filter((row) => row.kiln_run_code).map((row) => ({
-        batch_id: row.id as string,
-        review_status: 'pending',
-        reviewer_notes: null,
-        kiln_run_code: row.kiln_run_code as string,
-        generated_batch_code: (row.generated_batch_code as string) ?? null,
-      })),
+      ...(rainbow ?? []).filter((row) => row.kiln_run_code).map((row) => {
+        const statusRow = this.unwrapRecord(row.rainbow_pyrolysis_batch_status);
+        return {
+          batch_id: row.id as string,
+          review_status: (statusRow?.status as string | undefined) ?? 'pending',
+          reviewer_notes: (statusRow?.reviewer_notes as string | null | undefined) ?? null,
+          kiln_run_code: row.kiln_run_code as string,
+          generated_batch_code: (row.generated_batch_code as string) ?? null,
+        };
+      }),
     ];
   }
 
@@ -871,7 +874,7 @@ export class PyrolysisSessionsService {
   ): Promise<RainbowPyrolysisBatchRecord[]> {
     const { data: batches, error } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('*')
+      .select('*, rainbow_pyrolysis_batch_status ( status, reviewer_notes )')
       .eq('session_id', sessionId)
       .order('kontikki_code', { ascending: true });
 
@@ -910,7 +913,10 @@ export class PyrolysisSessionsService {
       const numeric = (value: unknown) => (value != null ? Number(value) : null);
       const moistureRows = moistureByBatch.get(row.id as string) ?? [];
       const loadRows = loadsByBatch.get(row.id as string) ?? [];
+      const batchStatus = this.unwrapRecord(row.rainbow_pyrolysis_batch_status);
       return {
+        review_status: (batchStatus?.status as string | undefined) ?? 'pending',
+        reviewer_notes: (batchStatus?.reviewer_notes as string | null | undefined) ?? null,
         id: row.id as string,
         session_id: row.session_id as string,
         kontikki_id: row.kontikki_id as string,
