@@ -1,6 +1,6 @@
 "use server";
 
-import { backendFetch } from "@/lib/backendApi";
+import { backendFetch, backendQuery } from "@/lib/backendApi";
 import { fetchPortalProfile } from "@/lib/portalRole";
 import { canReviewPyrolysisBatches } from "@krishecarbon/shared";
 import type { SubmitPyrolysisBatchStatusPayload } from "@krishecarbon/shared";
@@ -17,6 +17,14 @@ export async function listPyrolysisBatches() {
 
 export async function getPyrolysisBatch(id: string) {
   return backendFetch<PyrolysisBatchDetail>(`/pyrolysis-batches/${id}`);
+}
+
+/** Returns the error as data so production builds still show why a delete failed. */
+export async function deletePyrolysisBatch(id: string): Promise<{ error: string | null }> {
+  const result = await backendQuery<void>(`/pyrolysis-batches/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  return { error: result.error };
 }
 
 export async function submitPyrolysisBatchStatus(

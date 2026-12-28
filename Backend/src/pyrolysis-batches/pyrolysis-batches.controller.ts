@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Put, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import type {
   SubmitPyrolysisBatchStatusPayload,
   UpdatePyrolysisBatchYieldPayload,
@@ -21,6 +32,12 @@ export class PyrolysisBatchesController {
   @Get(':id')
   getOne(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.pyrolysisBatchesService.findById(user, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@AuthUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.pyrolysisBatchesService.remove(user, id);
   }
 
   @Put(':id/batch-status')

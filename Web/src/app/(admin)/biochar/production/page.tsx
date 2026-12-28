@@ -13,11 +13,14 @@ import { excelEntryColumns } from "@/lib/excelEntry";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
+import { parseStoredString, usePersistedState } from "@/hooks/usePersistedState";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
 import PyrolysisBatchReviewPanel from "./PyrolysisBatchReviewPanel";
 import StatusBadge from "./StatusBadge";
 import { listPyrolysisBatches } from "./actions";
+import DeleteKilnRunDialog from "./DeleteKilnRunDialog";
+import { usePortalRole } from "@/components/DmrvViewerGate";
 import {
   formatBatchLabel,
   formatReviewStatus,
@@ -108,6 +111,15 @@ type ProductionTableRow = PyrolysisBatchTableRow & {
   temperature_block_message: string | null;
 };
 
+const FILTER_STORAGE_PREFIX = "krishecarbon:kiln-runs:filters";
+
+function parseStoredStatus(value: unknown): string | undefined {
+  return typeof value === "string" &&
+    (PYROLYSIS_BATCH_STATUS_VALUES as readonly string[]).includes(value)
+    ? value
+    : undefined;
+}
+
 export default function ProductionPage() {
   const router = useRouter();
   const [rows, setRows] = useState<ProductionTableRow[]>([]);
@@ -115,6 +127,8 @@ export default function ProductionPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const canDelete = usePortalRole() === "admin";
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null);
   const {
     searchDraft,
     setSearchDraft,
@@ -122,9 +136,17 @@ export default function ProductionPage() {
     addSearchFilter,
     removeSearchFilter,
     clearSearchFilters,
-  } = useSearchFilterChips();
-  const [statusFilter, setStatusFilter] = useState("");
-  const [sessionFilter, setSessionFilter] = useState("");
+  } = useSearchFilterChips(`${FILTER_STORAGE_PREFIX}:search`);
+  const [statusFilter, setStatusFilter] = usePersistedState(
+    `${FILTER_STORAGE_PREFIX}:review-status`,
+    "",
+    parseStoredStatus,
+  );
+  const [sessionFilter, setSessionFilter] = usePersistedState(
+    `${FILTER_STORAGE_PREFIX}:session-status`,
+    "",
+    parseStoredString,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -168,12 +190,15 @@ export default function ProductionPage() {
   }, [load]);
 
   const sessionStatusOptions = useMemo(() => {
-    const values = [...new Set(rows.map((row) => row.session_status).filter(Boolean))].sort();
+    // Keep the saved choice listed while rows load or if no run has it any more.
+    const values = [
+      ...new Set([...rows.map((row) => row.session_status), sessionFilter].filter(Boolean)),
+    ].sort();
     return [
       { value: "", label: "All sessions" },
       ...values.map((value) => ({ value, label: value })),
     ];
-  }, [rows]);
+  }, [rows, sessionFilter]);
 
   const filteredRows = useMemo(
     () =>
@@ -214,6 +239,13 @@ export default function ProductionPage() {
     );
   }
 
+  function handleDeleted(id: string) {
+    setRows((current) => current.filter((row) => row.id !== id));
+    setBatches((current) => current.filter((batch) => batch.id !== id));
+    setSelectedId((current) => (current === id ? null : current));
+    setPendingDelete(null);
+  }
+
   return (
     <div
       className={`space-y-4 transition-[margin] duration-300 ease-out ${
@@ -238,7 +270,7 @@ export default function ProductionPage() {
       </div>
 
       {error ? (
-        <div className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl bg-status-error-bg px-4 py-2.5 text-sm text-status-error">
           Could not load production batches: {error}
         </div>
       ) : null}
@@ -330,15 +362,41 @@ export default function ProductionPage() {
         ]}
         rows={filteredRows}
         actions={(row) => (
-          <button
-            type="button"
-            onClick={() => router.push(`/biochar/production/${row.id}`)}
-            className="text-sm font-medium text-brand-dark hover:underline"
-          >
-            Open
-          </button>
+          <div className="flex items-center justify-end gap-4">
+            <button
+              type="button"
+              onClick={() => router.push(`/biochar/production/${row.id}`)}
+              className="text-sm font-medium text-brand-dark hover:underline"
+            >
+              Open
+            </button>
+            {canDelete ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setPendingDelete({
+                    id: String(row.id),
+                    label: String(row.batch_label || row.kontikki_code || "This kiln run"),
+                  })
+                }
+                aria-label={`Delete kiln run ${row.batch_label}`}
+                className="text-sm font-medium text-status-error hover:underline"
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
         )}
       />
+
+      {pendingDelete ? (
+        <DeleteKilnRunDialog
+          id={pendingDelete.id}
+          label={pendingDelete.label}
+          onCancel={() => setPendingDelete(null)}
+          onDeleted={handleDeleted}
+        />
+      ) : null}
 
       <BiocharRightDrawer open={Boolean(selectedId)} onClose={() => setSelectedId(null)}>
         {selectedId ? (

@@ -375,6 +375,37 @@ export class PyrolysisBatchesService {
     return this.findRainbowById(id);
   }
 
+  async remove(user: AuthenticatedUser, id: string): Promise<void> {
+    if (user.role !== 'admin') {
+      throw new ForbiddenException('Only an admin can delete a kiln run.');
+    }
+
+    const { data, error } = await this.db.rpc('admin_delete_kiln_run', {
+      p_batch_id: id,
+    });
+    if (error) throw new BadRequestException(error.message);
+    const registry: unknown = data;
+    if (registry !== 'csi' && registry !== 'rainbow') {
+      throw new BadRequestException('This kiln run no longer exists.');
+    }
+
+    this.logger.warn(`Kiln run ${registry} ${id} deleted by admin ${user.id}`);
+
+    try {
+      await this.fingerprints.clearRun(registry, id);
+    } catch (clearError) {
+      const message = clearError instanceof Error ? clearError.message : 'unknown error';
+      this.logger.warn(`Photo duplicate cleanup skipped for ${registry} ${id}: ${message}`);
+    }
+
+    if (registry === 'rainbow') {
+      const { error: refreshError } = await this.db.rpc('refresh_due_rainbow_production_batches');
+      if (refreshError) {
+        this.logger.warn(`Biochar tonne refresh skipped: ${refreshError.message}`);
+      }
+    }
+  }
+
   async submitBatchStatus(
     user: AuthenticatedUser,
     batchId: string,
