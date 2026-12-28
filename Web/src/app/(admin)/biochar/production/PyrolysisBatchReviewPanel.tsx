@@ -13,6 +13,7 @@ import {
   getPyrolysisBatch,
   submitPyrolysisBatchStatus,
 } from "./actions";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import PyrolysisBatchDetailView from "./PyrolysisBatchDetailView";
 import ProductionHardwareChart from "./ProductionHardwareChart";
 import PyrolysisSensorLogs from "./PyrolysisSensorLogs";
@@ -148,7 +149,7 @@ export default function PyrolysisBatchReviewPanel({
 
   if (loading) {
     return (
-      <div className="flex h-40 items-center justify-center text-sm text-neutral-500">
+      <div className="flex h-40 items-center justify-center text-sm text-text-secondary">
         Loading batch...
       </div>
     );
@@ -157,7 +158,7 @@ export default function PyrolysisBatchReviewPanel({
   if (error && !data) {
     return (
       <div className="space-y-3 p-4">
-        <p className="text-sm text-red-600">{error}</p>
+        <p className="text-sm text-status-error">{error}</p>
         {onClose ? (
           <button
             type="button"
@@ -200,23 +201,23 @@ export default function PyrolysisBatchReviewPanel({
                 />
               )}
             </div>
-            <p className="mt-0.5 text-xs text-neutral-500">
+            <p className="mt-0.5 text-xs text-text-secondary">
               {data.kontikki_code} · {data.operator_name}
               {data.protocol === "rainbow" ? " · Rainbow" : ""}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-2.5">
             {!fullPage ? (
               <Link
                 href={`/biochar/production/${batchId}`}
-                className="rounded-lg px-2 py-1.5 text-xs font-medium text-brand-dark hover:bg-neutral-100"
+                className="rounded-xl px-2 py-1.5 text-xs font-medium text-brand-dark hover:bg-neutral-100"
               >
                 Open
               </Link>
             ) : (
               <Link
                 href="/biochar/production"
-                className="rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-100 hover:text-brand-dark"
+                className="rounded-xl px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-neutral-100 hover:text-brand-dark"
               >
                 List
               </Link>
@@ -225,7 +226,7 @@ export default function PyrolysisBatchReviewPanel({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
+                className="rounded-xl p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
                 aria-label="Close panel"
               >
                 <svg
@@ -260,13 +261,19 @@ export default function PyrolysisBatchReviewPanel({
         ) : null}
 
         {error ? (
-          <div className="border-t border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <div className="border-t border-status-error-bg bg-status-error-bg px-4 py-2 text-sm text-status-error">
             {error}
           </div>
         ) : null}
       </div>
 
       <div className={embedded ? "min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" : "space-y-3 px-0"}>
+        <div className="flex justify-end">
+          <DownloadExcelButton
+            filename="kiln-run.xlsx"
+            workbookRequest={{ url: "/biochar/production/download", body: { id: data.id } }}
+          />
+        </div>
         <ProductionHardwareChart batch={data} compact={embedded && !fullPage} />
         <PyrolysisSensorLogs logs={data.sensor_logs ?? []} />
         <PyrolysisBatchDetailView

@@ -63,6 +63,7 @@ export async function getProductionHardwareReadings(
   hardwareId: string,
   from: string,
   to: string,
+  knownSensors?: Awaited<ReturnType<typeof listLiveSensors>>,
 ): Promise<{
   device_id: string | null;
   readings: SensorReadingRow[];
@@ -79,7 +80,7 @@ export async function getProductionHardwareReadings(
     listed: false,
   };
   try {
-    const listed = await listLiveSensors();
+    const listed = knownSensors ?? (await listLiveSensors());
     const candidates = sensorDeviceCandidates(
       hardwareId,
       listed.sensors.map((sensor) => sensor.device_id),

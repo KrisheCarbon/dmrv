@@ -8,8 +8,7 @@ import {
   pyrolysisBatchStatusValueLabel,
   type PyrolysisBatchStatusValue,
 } from "@krishecarbon/shared";
-import DownloadExcelButton, { type ExcelSheet } from "@/components/DownloadExcelButton";
-import { excelEntryColumns } from "@/lib/excelEntry";
+import DownloadExcelButton from "@/components/DownloadExcelButton";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
@@ -27,84 +26,8 @@ import {
   productionBatchSearchIndex,
   reviewStatusTone,
   type PyrolysisBatchDetail,
-  type PyrolysisBatchListItem,
   type PyrolysisBatchTableRow,
 } from "./productionLib";
-
-function productionDay(value?: string | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
-}
-
-function productionSheets(batches: PyrolysisBatchListItem[]): ExcelSheet<any>[] {
-  const moisture = batches.flatMap((batch) =>
-    (batch.moisture_readings ?? []).map((reading, index) => ({
-      batch: formatBatchLabel(batch),
-      kontikki: batch.kontikki_code,
-      slot: index + 1,
-      reading,
-    })),
-  );
-  return [
-    {
-      name: "Kiln runs",
-      columns: [
-        { label: "Kiln run ID", value: (row) => row.kiln_run_code ?? null },
-        { label: "Batch", value: (row) => formatBatchLabel(row) },
-        { label: "Kontikki", value: (row) => row.kontikki_code },
-        {
-          label: "Line",
-          value: (row) => (row.kiln_use === "mobile" ? "Mobile" : row.kiln_use === "hub" ? "Hub" : null),
-        },
-        { label: "Zone", value: (row) => row.zone_name },
-        { label: "Operator", value: (row) => row.operator_name },
-        { label: "Session", value: (row) => row.session_status },
-        {
-          label: "Status",
-          value: (row) =>
-            row.temperature_flagged ? "Flagged" : formatReviewStatus(row.review_status),
-        },
-        { label: "Volume %", value: (row) => row.volume_percent ?? null },
-        { label: "Feedstock", value: (row) => row.feedstock_name ?? null },
-        { label: "Feedstock kg", value: (row) => row.feedstock_quantity ?? null },
-        { label: "Average size (cm)", value: (row) => row.avg_feedstock_size_cm ?? null },
-        { label: "Sample id", value: (row) => row.sample_id ?? null },
-        { label: "Location", value: (row) => row.location_address ?? null },
-        { label: "Comment", value: (row) => row.comment ?? null },
-        { label: "Reviewer notes", value: (row) => row.reviewer_notes ?? null },
-        { label: "Temperature flagged", value: (row) => (row.temperature_flagged ? "Yes" : "No") },
-        { label: "Lowest temperature (°C)", value: (row) => row.temperature_lowest_c ?? null },
-        { label: "Temperature note", value: (row) => row.temperature_block_message ?? null },
-        { label: "Recorded", value: (row) => productionDay(row.created_at) },
-        ...excelEntryColumns<PyrolysisBatchListItem>({
-          by: (row) => row.entered_by_name ?? row.operator_name,
-          started: (row) => row.entered_at ?? row.created_at,
-          received: (row) => row.uploaded_at ?? row.created_at,
-        }),
-      ],
-      rows: batches,
-    },
-    {
-      name: "Moisture",
-      columns: [
-        { label: "Batch", key: "batch" },
-        { label: "Kontikki", key: "kontikki" },
-        { label: "Reading", key: "slot" },
-        { label: "Moisture %", key: "reading" },
-      ],
-      rows: moisture,
-    },
-  ];
-}
 
 type ProductionTableRow = PyrolysisBatchTableRow & {
   kiln_run_code: string;
@@ -125,7 +48,6 @@ function parseStoredStatus(value: unknown): string | undefined {
 export default function ProductionPage() {
   const router = useRouter();
   const [rows, setRows] = useState<ProductionTableRow[]>([]);
-  const [batches, setBatches] = useState<PyrolysisBatchListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -156,7 +78,6 @@ export default function ProductionPage() {
 
     try {
       const data = await listPyrolysisBatches();
-      setBatches(data);
       setRows(
         data.map((batch) => ({
           id: batch.id,
@@ -181,7 +102,6 @@ export default function ProductionPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load batches");
-      setBatches([]);
       setRows([]);
     }
 
@@ -244,7 +164,6 @@ export default function ProductionPage() {
 
   function handleDeleted(id: string) {
     setRows((current) => current.filter((row) => row.id !== id));
-    setBatches((current) => current.filter((batch) => batch.id !== id));
     setSelectedId((current) => (current === id ? null : current));
     setPendingDelete(null);
   }
@@ -266,9 +185,10 @@ export default function ProductionPage() {
         </div>
         <DownloadExcelButton
           filename="production.xlsx"
-          sheets={productionSheets(
-            batches.filter((batch) => filteredRows.some((row) => row.id === batch.id)),
-          )}
+          workbookRequest={{
+            url: "/biochar/production/download",
+            body: { ids: filteredRows.map((row) => row.id) },
+          }}
         />
       </div>
 
