@@ -58,6 +58,7 @@ function productionSheets(batches: PyrolysisBatchListItem[]): ExcelSheet<any>[] 
     {
       name: "Kiln runs",
       columns: [
+        { label: "Kiln run ID", value: (row) => row.kiln_run_code ?? null },
         { label: "Batch", value: (row) => formatBatchLabel(row) },
         { label: "Kontikki", value: (row) => row.kontikki_code },
         {
@@ -106,6 +107,7 @@ function productionSheets(batches: PyrolysisBatchListItem[]): ExcelSheet<any>[] 
 }
 
 type ProductionTableRow = PyrolysisBatchTableRow & {
+  kiln_run_code: string;
   review_status_raw: PyrolysisBatchStatusValue;
   temperature_flagged: boolean;
   temperature_block_message: string | null;
@@ -158,6 +160,7 @@ export default function ProductionPage() {
       setRows(
         data.map((batch) => ({
           id: batch.id,
+          kiln_run_code: batch.kiln_run_code?.trim() || "—",
           batch_label: formatBatchLabel(batch),
           kontikki_code: batch.kontikki_code,
           kiln_use: batch.kiln_use === "mobile" ? "Mobile" : batch.kiln_use === "hub" ? "Hub" : "—",
@@ -317,6 +320,7 @@ export default function ProductionPage() {
         selectedRowId={selectedId}
         onRowClick={(row) => setSelectedId(String(row.id))}
         columns={[
+          { key: "kiln_run_code", label: "Kiln run ID" },
           { key: "batch_label", label: "Batch" },
           { key: "kontikki_code", label: "Kontikki" },
           { key: "kiln_use", label: "Line" },

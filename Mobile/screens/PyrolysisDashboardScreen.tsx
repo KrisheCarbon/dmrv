@@ -47,6 +47,7 @@ function SessionCard({
   session,
   syncing,
   batchIds,
+  kilnRunCodes,
   reviewStatus,
   reviewerNotes,
   onPress,
@@ -54,6 +55,7 @@ function SessionCard({
   session: PyrolysisSession;
   syncing: boolean;
   batchIds: string[];
+  kilnRunCodes: string[];
   reviewStatus: string | null;
   reviewerNotes: string | null;
   onPress: () => void;
@@ -91,6 +93,9 @@ function SessionCard({
           <ReviewStatusBadge status={reviewStatus || "pending"} />
         ) : null}
       </View>
+      {kilnRunCodes.length > 0 ? (
+        <Text style={styles.kilnRunCode}>Kiln run ID: {kilnRunCodes.join(", ")}</Text>
+      ) : null}
       <Text style={styles.cardMeta}>
         {new Date(session.createdAt).toLocaleDateString()}{" "}
         {new Date(session.createdAt).toLocaleTimeString([], {
@@ -127,6 +132,7 @@ export default function PyrolysisDashboardScreen({ navigation }) {
       string,
       {
         batchIds: string[];
+        kilnRunCodes?: string[];
         reviewStatus: string | null;
         reviewerNotes: string | null;
         subtitle: string;
@@ -175,6 +181,9 @@ export default function PyrolysisDashboardScreen({ navigation }) {
           session.id,
           {
             batchIds,
+            kilnRunCodes: kontikkis
+              .map((row) => row.kilnRunCode?.trim())
+              .filter((value): value is string => Boolean(value)),
             reviewStatus:
               session.uploadStatus === "synced"
                 ? summarizeReviewStatuses(kontikkis.map((row) => row.reviewStatus))
@@ -311,6 +320,7 @@ export default function PyrolysisDashboardScreen({ navigation }) {
                 session={item}
                 syncing={syncingSessionIds.has(item.id) || isPyrolysisSessionSyncing(item.id)}
                 batchIds={sessionSamples[item.id]?.batchIds ?? []}
+                kilnRunCodes={sessionSamples[item.id]?.kilnRunCodes ?? []}
                 reviewStatus={sessionSamples[item.id]?.reviewStatus ?? null}
                 reviewerNotes={sessionSamples[item.id]?.reviewerNotes ?? null}
                 onPress={() =>
@@ -382,6 +392,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     flex: 1,
     marginRight: spacing.sm,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.body,
+    color: colors.brunswick,
+  },
+  kilnRunCode: {
+    marginVertical: spacing.xs,
     fontFamily: fonts.medium,
     fontSize: typeScale.body,
     color: colors.brunswick,

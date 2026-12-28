@@ -152,6 +152,7 @@ export interface RainbowPyrolysisBatchRecord {
   protocol: "rainbow";
   batch_number?: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   feedstock_quantity?: number | null;
   avg_feedstock_size_cm?: number | null;
   feedstock_id?: string | null;

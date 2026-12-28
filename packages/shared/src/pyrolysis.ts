@@ -212,6 +212,7 @@ export type PyrolysisSubmissionStatus = (typeof PYROLYSIS_SUBMISSION_STATUSES)[n
 export interface PyrolysisBatchRecord extends PyrolysisBatchFlatRow {
   id: string;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   session_id: string;
   kontikki_id: string;
   kontikki_code: string;

@@ -97,6 +97,11 @@ export default function PyrolysisBatchDetailView({
     <div className="space-y-3">
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <dl>
+          {data.protocol === "rainbow" ? (
+            <DetailRow label="Kiln run ID">
+              {data.kiln_run_code?.trim() ? data.kiln_run_code : "—"}
+            </DetailRow>
+          ) : null}
           <DetailRow label="Field batch">
             {data.batch_number?.trim() ? data.batch_number : "—"}
           </DetailRow>

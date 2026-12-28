@@ -41,6 +41,7 @@ export interface PyrolysisBatchListItem {
   id: string;
   batch_number?: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   kontikki_id: string;
   kontikki_code: string;
   kiln_use: 'hub' | 'mobile' | null;
@@ -566,6 +567,7 @@ export class PyrolysisBatchesService {
         id,
         batch_number,
         generated_batch_code,
+        kiln_run_code,
         kontikki_id,
         kontikki_code,
         session_id,
@@ -630,6 +632,7 @@ export class PyrolysisBatchesService {
         id: row.id as string,
         batch_number: (row.batch_number as string) ?? null,
         generated_batch_code: (row.generated_batch_code as string) ?? null,
+        kiln_run_code: (row.kiln_run_code as string) ?? null,
         kontikki_id: row.kontikki_id as string,
         kontikki_code: row.kontikki_code as string,
         kiln_use: this.kilnUse(kontikki?.use_model),
@@ -902,6 +905,7 @@ export class PyrolysisBatchesService {
       submission_status: ((row.submission_status as string) ?? 'draft') as PyrolysisBatchRecord['submission_status'],
       batch_number: (row.batch_number as string) ?? null,
       generated_batch_code: (row.generated_batch_code as string) ?? null,
+      kiln_run_code: (row.kiln_run_code as string) ?? null,
       feedstock_quantity: numeric(row.feedstock_quantity),
       avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
       feedstock_id: (row.feedstock_id as string) ?? null,

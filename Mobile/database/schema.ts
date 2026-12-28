@@ -507,6 +507,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     zone_name TEXT,
     batch_number TEXT,
     generated_batch_code TEXT,
+    kiln_run_code TEXT,
     feedstock_quantity REAL,
     avg_feedstock_size_cm REAL,
     feedstock_id TEXT,

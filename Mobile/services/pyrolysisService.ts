@@ -69,6 +69,7 @@ export type SessionKontikkiView = {
   zoneName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
+  kilnRunCode?: string | null;
   standard: PyrolysisProtocol;
   infoCompleted: boolean;
   moistureCompleted: boolean;
@@ -237,6 +238,7 @@ export async function getSessionKontikkis(sessionId: string): Promise<SessionKon
       zoneName: batch.zoneName,
       batchNumber: batch.batchNumber,
       generatedBatchCode: batch.generatedBatchCode,
+      kilnRunCode: batch.kilnRunCode ?? null,
       standard: "rainbow",
       infoCompleted: batch.infoCompleted,
       moistureCompleted: batch.moistureCompleted,
@@ -265,6 +267,7 @@ export async function refreshPyrolysisReviewStatuses() {
       batch_id: string;
       review_status: string;
       reviewer_notes: string | null;
+      kiln_run_code?: string | null;
     }>
   >("/pyrolysis-sessions/review-statuses");
 
@@ -274,6 +277,15 @@ export async function refreshPyrolysisReviewStatuses() {
   if (byServerId.size === 0) return;
 
   const db = await getDb();
+  const rainbowLocals = await db.getAllAsync<{ id: string; server_id: string; kiln_run_code: string | null }>(
+    "SELECT id, server_id, kiln_run_code FROM rainbow_pyrolysis_batches WHERE server_id IS NOT NULL",
+  );
+  for (const row of rainbowLocals) {
+    const code = byServerId.get(row.server_id)?.kiln_run_code;
+    if (!code || code === row.kiln_run_code) continue;
+    await db.runAsync("UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?", [code, row.id]);
+  }
+
   const locals = await db.getAllAsync<any>("SELECT * FROM pyrolysis_batches");
 
   for (const row of locals) {
@@ -870,8 +882,8 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
       const serverBatch = rainbowByKontikki.get(localBatch.kontikkiId);
       if (!serverBatch) continue;
       await db.runAsync(
-        "UPDATE rainbow_pyrolysis_batches SET server_id = ?, generated_batch_code = COALESCE(?, generated_batch_code), updated_at = ? WHERE id = ?",
-        [serverBatch.id, serverBatch.generated_batch_code ?? null, Date.now(), localBatch.id],
+        "UPDATE rainbow_pyrolysis_batches SET server_id = ?, generated_batch_code = COALESCE(?, generated_batch_code), kiln_run_code = COALESCE(?, kiln_run_code), updated_at = ? WHERE id = ?",
+        [serverBatch.id, serverBatch.generated_batch_code ?? null, serverBatch.kiln_run_code ?? null, Date.now(), localBatch.id],
       );
     }
   });
@@ -1005,6 +1017,12 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
             [uploadedBatch.generated_batch_code, localBatch.id],
           );
         }
+        if (uploadedBatch?.kiln_run_code) {
+          await db.runAsync(
+            "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?",
+            [uploadedBatch.kiln_run_code, localBatch.id],
+          );
+        }
       } catch (error) {
         if (!isUploadedLockError(error)) throw error;
         const current = await backendFetch<PyrolysisSessionRecord>(
@@ -1016,6 +1034,12 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
           await db.runAsync(
             "UPDATE rainbow_pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
             [locked.generated_batch_code, localBatch.id],
+          );
+        }
+        if (locked?.kiln_run_code) {
+          await db.runAsync(
+            "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?",
+            [locked.kiln_run_code, localBatch.id],
           );
         }
       }

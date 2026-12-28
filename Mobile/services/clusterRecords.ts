@@ -25,15 +25,15 @@ export async function listClusterPyrolysisCards(userId: string): Promise<Cluster
       operator_id: string;
       status: string;
       created_at?: string;
-      batches?: Array<{ kontikki_code?: string | null }>;
-      rainbow_batches?: Array<{ kontikki_code?: string | null }>;
+      batches?: Array<{ kontikki_code?: string | null; kiln_run_code?: string | null }>;
+      rainbow_batches?: Array<{ kontikki_code?: string | null; kiln_run_code?: string | null }>;
     }>
   >("/pyrolysis-sessions");
   return rows
     .filter((row) => row.operator_id !== userId)
     .map((row) => {
       const codes = [...(row.batches ?? []), ...(row.rainbow_batches ?? [])]
-        .map((batch) => batch.kontikki_code?.trim())
+        .map((batch) => batch.kiln_run_code?.trim() || batch.kontikki_code?.trim())
         .filter((code): code is string => Boolean(code));
       return {
         id: row.id,

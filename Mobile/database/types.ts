@@ -1736,6 +1736,7 @@ export interface RainbowPyrolysisBatch {
   zoneName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
+  kilnRunCode?: string | null;
   feedstockQuantity: number | null;
   avgFeedstockSizeCm: number | null;
   feedstockId: string | null;
@@ -1834,6 +1835,7 @@ interface RainbowPyrolysisBatchRowRaw {
   zone_name: string | null;
   batch_number: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   feedstock_quantity: number | null;
   avg_feedstock_size_cm: number | null;
   feedstock_id: string | null;
@@ -1933,6 +1935,7 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     zoneName: row.zone_name,
     batchNumber: row.batch_number,
     generatedBatchCode: row.generated_batch_code ?? null,
+    kilnRunCode: row.kiln_run_code ?? null,
     feedstockQuantity: row.feedstock_quantity,
     avgFeedstockSizeCm: row.avg_feedstock_size_cm,
     feedstockId: row.feedstock_id,

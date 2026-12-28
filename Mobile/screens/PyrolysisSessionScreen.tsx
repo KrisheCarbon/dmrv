@@ -109,6 +109,9 @@ function KontikkiCard({
             </View>
           ))}
         </View>
+        {row.kilnRunCode?.trim() ? (
+          <Text style={styles.kilnRunCode}>Kiln run ID: {row.kilnRunCode.trim()}</Text>
+        ) : null}
         {row.batchNumber?.trim() || row.payload?.batch_number?.trim() ? (
           <Text style={styles.sampleMeta}>
             Field batch: {(row.batchNumber || row.payload?.batch_number || "").trim()}
@@ -436,6 +439,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: typeScale.label,
     color: colors.textSecondary,
+  },
+  kilnRunCode: {
+    marginTop: spacing.xs,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.body,
+    color: colors.brunswick,
   },
   sampleMeta: {
     fontFamily: fonts.regular,

@@ -18,6 +18,7 @@ export interface PyrolysisBatchListItem extends DbRow {
   id: string;
   batch_number?: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   kontikki_id: string;
   kontikki_code: string;
   kiln_use?: "hub" | "mobile" | null;
@@ -219,6 +220,7 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.id,
     batch.batch_number,
     batch.generated_batch_code,
+    batch.kiln_run_code,
     batch.kontikki_code,
     batch.kontikki_id,
     batch.kiln_use,

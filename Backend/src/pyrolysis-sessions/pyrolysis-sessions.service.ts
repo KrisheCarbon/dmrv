@@ -456,6 +456,7 @@ export class PyrolysisSessionsService {
       batch_id: string;
       review_status: string;
       reviewer_notes: string | null;
+      kiln_run_code?: string | null;
     }>
   > {
     this.assertMobileAccess(user);
@@ -478,7 +479,14 @@ export class PyrolysisSessionsService {
 
     if (error) throw new BadRequestException(error.message);
 
-    return (data ?? []).map((row) => {
+    const { data: rainbow, error: rainbowError } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id, kiln_run_code')
+      .in('session_id', sessionIds)
+      .eq('submission_status', 'submitted');
+    if (rainbowError) throw new BadRequestException(rainbowError.message);
+
+    const csi = (data ?? []).map((row) => {
       const statusRow = this.unwrapRecord(row.csi_pyrolysis_batch_status);
       return {
         batch_id: row.id as string,
@@ -486,6 +494,16 @@ export class PyrolysisSessionsService {
         reviewer_notes: (statusRow?.reviewer_notes as string | null | undefined) ?? null,
       };
     });
+
+    return [
+      ...csi,
+      ...(rainbow ?? []).filter((row) => row.kiln_run_code).map((row) => ({
+        batch_id: row.id as string,
+        review_status: 'pending',
+        reviewer_notes: null,
+        kiln_run_code: row.kiln_run_code as string,
+      })),
+    ];
   }
 
   private async loadBatchesForSession(sessionId: string): Promise<PyrolysisBatchRecord[]> {
@@ -900,6 +918,7 @@ export class PyrolysisSessionsService {
         protocol: 'rainbow' as const,
         batch_number: (row.batch_number as string) ?? null,
       generated_batch_code: (row.generated_batch_code as string) ?? null,
+        kiln_run_code: (row.kiln_run_code as string) ?? null,
         feedstock_quantity: numeric(row.feedstock_quantity),
         avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
         feedstock_id: (row.feedstock_id as string) ?? null,
