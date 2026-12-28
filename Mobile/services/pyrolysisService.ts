@@ -268,6 +268,7 @@ export async function refreshPyrolysisReviewStatuses() {
       review_status: string;
       reviewer_notes: string | null;
       kiln_run_code?: string | null;
+      generated_batch_code?: string | null;
     }>
   >("/pyrolysis-sessions/review-statuses");
 
@@ -277,13 +278,24 @@ export async function refreshPyrolysisReviewStatuses() {
   if (byServerId.size === 0) return;
 
   const db = await getDb();
-  const rainbowLocals = await db.getAllAsync<{ id: string; server_id: string; kiln_run_code: string | null }>(
-    "SELECT id, server_id, kiln_run_code FROM rainbow_pyrolysis_batches WHERE server_id IS NOT NULL",
+  const rainbowLocals = await db.getAllAsync<{
+    id: string;
+    server_id: string;
+    kiln_run_code: string | null;
+    generated_batch_code: string | null;
+  }>(
+    "SELECT id, server_id, kiln_run_code, generated_batch_code FROM rainbow_pyrolysis_batches WHERE server_id IS NOT NULL",
   );
   for (const row of rainbowLocals) {
-    const code = byServerId.get(row.server_id)?.kiln_run_code;
-    if (!code || code === row.kiln_run_code) continue;
-    await db.runAsync("UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?", [code, row.id]);
+    const next = byServerId.get(row.server_id);
+    const code = next?.kiln_run_code;
+    if (!code) continue;
+    const productionCode = next?.generated_batch_code || row.generated_batch_code;
+    if (code === row.kiln_run_code && productionCode === row.generated_batch_code) continue;
+    await db.runAsync(
+      "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ?, generated_batch_code = ? WHERE id = ?",
+      [code, productionCode, row.id],
+    );
   }
 
   const locals = await db.getAllAsync<any>("SELECT * FROM pyrolysis_batches");

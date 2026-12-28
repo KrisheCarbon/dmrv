@@ -210,7 +210,9 @@ export function formatBatchLabel(batch: {
   kontikki_code: string;
 }) {
   const productionBatch = batch.generated_batch_code?.trim();
-  if (productionBatch?.includes(" - ")) return productionBatch;
+  if (productionBatch && (productionBatch.startsWith("PB-") || productionBatch.includes(" - "))) {
+    return productionBatch;
+  }
   if (batch.batch_number?.trim()) return batch.batch_number;
   return batch.kontikki_code;
 }

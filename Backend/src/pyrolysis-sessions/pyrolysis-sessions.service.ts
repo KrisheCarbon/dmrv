@@ -457,6 +457,7 @@ export class PyrolysisSessionsService {
       review_status: string;
       reviewer_notes: string | null;
       kiln_run_code?: string | null;
+      generated_batch_code?: string | null;
     }>
   > {
     this.assertMobileAccess(user);
@@ -481,7 +482,7 @@ export class PyrolysisSessionsService {
 
     const { data: rainbow, error: rainbowError } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('id, kiln_run_code')
+      .select('id, kiln_run_code, generated_batch_code')
       .in('session_id', sessionIds)
       .eq('submission_status', 'submitted');
     if (rainbowError) throw new BadRequestException(rainbowError.message);
@@ -502,6 +503,7 @@ export class PyrolysisSessionsService {
         review_status: 'pending',
         reviewer_notes: null,
         kiln_run_code: row.kiln_run_code as string,
+        generated_batch_code: (row.generated_batch_code as string) ?? null,
       })),
     ];
   }
