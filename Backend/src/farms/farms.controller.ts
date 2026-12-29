@@ -48,6 +48,43 @@ export class FarmsController {
     });
   }
 
+  /**
+   * Same page as GET /farms?page=…, with Excel value filters in the body so a
+   * long multi-select does not overflow the request URL.
+   */
+  @Post('page')
+  listPage(
+    @AuthUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      page?: number;
+      pageSize?: number;
+      sort?: string;
+      dir?: string;
+      name?: string;
+      mobile?: string;
+      location?: string;
+      state?: string;
+      selected?: unknown;
+      record?: string;
+    },
+  ) {
+    return this.farmsService.findPage(user, {
+      page: Number(body.page),
+      pageSize: Number(body.pageSize),
+      sort: body.sort,
+      dir: body.dir,
+      filters: {
+        name: body.name,
+        mobile: body.mobile,
+        location: body.location,
+        state: body.state,
+      },
+      selected: parseSelectedObject(body.selected),
+      record: body.record,
+    });
+  }
+
   /** Distinct column values for the portal's Excel-style farmer filters. */
   @Get('filter-values')
   filterValues(
@@ -99,15 +136,20 @@ export class FarmsController {
 function parseSelectedFilters(raw: string | undefined) {
   if (!raw?.trim()) return undefined;
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const selected: Partial<Record<'name' | 'mobile' | 'location' | 'state', string[]>> = {};
-    for (const key of ['name', 'mobile', 'location', 'state'] as const) {
-      const values = parsed[key];
-      if (!Array.isArray(values)) continue;
-      selected[key] = values.filter((value): value is string => typeof value === 'string');
-    }
-    return selected;
+    return parseSelectedObject(JSON.parse(raw) as unknown);
   } catch {
     return undefined;
   }
+}
+
+function parseSelectedObject(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const parsed = raw as Record<string, unknown>;
+  const selected: Partial<Record<'name' | 'mobile' | 'location' | 'state', string[]>> = {};
+  for (const key of ['name', 'mobile', 'location', 'state'] as const) {
+    const values = parsed[key];
+    if (!Array.isArray(values)) continue;
+    selected[key] = values.filter((value): value is string => typeof value === 'string');
+  }
+  return selected;
 }

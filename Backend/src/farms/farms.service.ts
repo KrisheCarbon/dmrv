@@ -368,18 +368,21 @@ export class FarmsService {
       }
       return request;
     });
-    const listed = await this.withConsentTones(
-      await this.withBiomassMarks(data, collectedFarmIds),
-    );
-    const enriched = await this.withEntryDetails(listed);
     const selected = query.selected ?? {};
-    const filtered = enriched
+    const matched = data
       .map((row) => this.toListRow(row, viewer))
       .filter((row) => matchesSelected(row, selected, viewer));
     const start = (page - 1) * pageSize;
+    const pageRows = matched.slice(start, start + pageSize);
+    // Enrich only the current page. Loading consent for every farmer builds a
+    // PostgREST `in` URL long enough to overflow HTTP headers.
+    const listed = await this.withConsentTones(
+      await this.withBiomassMarks(pageRows, collectedFarmIds),
+    );
+    const enriched = await this.withEntryDetails(listed);
     return {
-      rows: filtered.slice(start, start + pageSize),
-      total: filtered.length,
+      rows: enriched.map((row) => this.toListRow(row, viewer)),
+      total: matched.length,
       page,
       pageSize,
     };
@@ -445,18 +448,27 @@ export class FarmsService {
   private async withConsentTones(rows: FarmerListRow[]): Promise<FarmerListRow[]> {
     const ids = rows.map((row) => row.id).filter(Boolean);
     if (ids.length === 0) return rows;
-    const { data, error } = await this.db
-      .from('farmer_consents')
-      .select('farm_id, consent_date, valid_to, created_at')
-      .in('farm_id', ids);
-    if (error) {
-      return rows.map((row) => ({ ...row, consent_tone: 'none' }));
+    const consentRows: Array<{
+      farm_id?: string | null;
+      consent_date?: string | null;
+      valid_to?: string | null;
+      created_at?: string | null;
+    }> = [];
+    for (let index = 0; index < ids.length; index += 80) {
+      const { data, error } = await this.db
+        .from('farmer_consents')
+        .select('farm_id, consent_date, valid_to, created_at')
+        .in('farm_id', ids.slice(index, index + 80));
+      if (error) {
+        return rows.map((row) => ({ ...row, consent_tone: 'none' }));
+      }
+      consentRows.push(...((data ?? []) as typeof consentRows));
     }
     const byFarm = new Map<
       string,
       Array<{ consentDate?: string | null; validTo?: string | null; recordedOn?: string | null }>
     >();
-    for (const row of data ?? []) {
+    for (const row of consentRows) {
       const farmId = String(row.farm_id ?? '');
       if (!farmId) continue;
       const list = byFarm.get(farmId) ?? [];
