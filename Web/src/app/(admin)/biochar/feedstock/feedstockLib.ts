@@ -86,9 +86,6 @@ export function resolveFeedstockZone(
 
 export function zoneLabel(zone: FeedstockZoneRef | null) {
   if (!zone) return "—";
-  if (zone.name && zone.zone_code) {
-    return `${zone.name} (${zone.zone_code})`;
-  }
   return zone.name ?? zone.zone_code ?? zone.id;
 }
 
