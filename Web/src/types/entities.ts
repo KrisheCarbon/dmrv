@@ -99,6 +99,7 @@ export interface KontikkiDetail extends Kontikki {
     name: string;
     zone_code?: string;
     registry?: string | null;
+    zone_sites?: Array<{ id: string; site_name?: string | null }> | null;
   };
 }
 

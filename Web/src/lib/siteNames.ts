@@ -18,3 +18,24 @@ export function siteNameFromJoin(
   const row = Array.isArray(site) ? site[0] : site;
   return row?.site_name?.trim() || "—";
 }
+
+/** Prefer the kiln's assigned site; if none is set, list the sites inside its zone. */
+export function siteNameForKontikki(row: {
+  zone_site?:
+    | { site_name?: string | null }
+    | { site_name?: string | null }[]
+    | null;
+  zone?:
+    | {
+        zone_sites?: Array<{ site_name?: string | null } | null | undefined> | null;
+      }
+    | {
+        zone_sites?: Array<{ site_name?: string | null } | null | undefined> | null;
+      }[]
+    | null;
+}): string {
+  const assigned = siteNameFromJoin(row.zone_site);
+  if (assigned !== "—") return assigned;
+  const zone = Array.isArray(row.zone) ? row.zone[0] : row.zone;
+  return formatSiteNames(zone?.zone_sites);
+}

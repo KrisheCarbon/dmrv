@@ -243,7 +243,8 @@ const BATCH_LIST_SELECT = `
     zone_site_id,
     zone:zones (
       id,
-      name
+      name,
+      zone_sites ( id, site_name )
     ),
     zone_site:zone_sites (
       id,
@@ -283,7 +284,8 @@ const BATCH_DETAIL_SELECT = `
     zone_site_id,
     zone:zones (
       id,
-      name
+      name,
+      zone_sites ( id, site_name )
     ),
     zone_site:zone_sites (
       id,
@@ -623,7 +625,8 @@ export class PyrolysisBatchesService {
           zone_site_id,
           zone:zones (
             id,
-            name
+            name,
+            zone_sites ( id, site_name )
           ),
           zone_site:zone_sites (
             id,
@@ -728,7 +731,8 @@ export class PyrolysisBatchesService {
           zone_site_id,
           zone:zones (
             id,
-            name
+            name,
+            zone_sites ( id, site_name )
           ),
           zone_site:zone_sites (
             id,
@@ -1513,8 +1517,13 @@ export class PyrolysisBatchesService {
 
   private siteName(kontikki: Record<string, unknown> | null): string {
     const site = this.unwrap(kontikki?.zone_site);
-    const name = typeof site?.site_name === 'string' ? site.site_name.trim() : '';
-    return name || '—';
+    const assigned = typeof site?.site_name === 'string' ? site.site_name.trim() : '';
+    if (assigned) return assigned;
+    const zone = this.unwrap(kontikki?.zone);
+    const names = this.unwrapArray(zone?.zone_sites)
+      .map((row) => (typeof row.site_name === 'string' ? row.site_name.trim() : ''))
+      .filter(Boolean);
+    return names.length > 0 ? names.join(', ') : '—';
   }
 
   private unwrap<T extends Record<string, unknown>>(value: unknown): T | null {

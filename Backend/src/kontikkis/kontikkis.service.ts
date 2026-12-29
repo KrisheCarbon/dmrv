@@ -164,7 +164,8 @@ const KONTIKKI_LIST_SELECT = `
   use_model,
   zone:zones (
     id,
-    name
+    name,
+    zone_sites ( id, site_name )
   ),
   zone_site:zone_sites (
     id,
