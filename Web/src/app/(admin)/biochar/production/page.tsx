@@ -87,6 +87,7 @@ export default function ProductionPage() {
           kiln_use: batch.kiln_use === "mobile" ? "Mobile" : batch.kiln_use === "hub" ? "Hub" : "—",
           zone: batch.zone_name,
           zone_id: batch.zone_id,
+          site_name: batch.site_name?.trim() || "—",
           operator_name: batch.operator_name,
           session_status: batch.session_status,
           review_status: batch.temperature_flagged
@@ -259,6 +260,7 @@ export default function ProductionPage() {
                 row.zone
               ),
           },
+          { key: "site_name", label: "Site name" },
           { key: "operator_name", label: "Operator" },
           { key: "session_status", label: "Session" },
           {

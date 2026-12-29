@@ -9,6 +9,7 @@ import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listZones } from "./actions";
 import { formatZoneClass, formatZoneRegistry, formatSiteModel } from "./zoneLib";
+import { formatSiteNames } from "@/lib/siteNames";
 
 interface ZoneRow extends Record<string, unknown> {
   id: string;
@@ -18,6 +19,7 @@ interface ZoneRow extends Record<string, unknown> {
   registry: string;
   model: string;
   sites: number;
+  site_name: string;
   status: string;
 }
 
@@ -46,6 +48,7 @@ export default function ZonesPage() {
           registry: formatZoneRegistry(p.registry),
           model: p.operation_model ? formatSiteModel(p.operation_model) : "—",
           sites: p.zone_sites?.length ?? 0,
+          site_name: formatSiteNames(p.zone_sites),
           status:
             p.status === "inactive"
               ? "Inactive"
@@ -103,6 +106,7 @@ export default function ZonesPage() {
                   name: "Zones",
                   columns: [
                     { label: "Name", key: "name" },
+                    { label: "Site name", key: "site_name" },
                     { label: "Contact", key: "contact" },
                     { label: "Class", key: "zoneClass" },
                     { label: "Registry", key: "registry" },
@@ -148,6 +152,7 @@ export default function ZonesPage() {
         loading={loading}
         columns={[
           { key: "name", label: "Name" },
+          { key: "site_name", label: "Site name" },
           { key: "contact", label: "Contact" },
           { key: "zoneClass", label: "Class" },
           { key: "registry", label: "Registry" },

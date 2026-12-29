@@ -208,6 +208,7 @@ export default function ProductionBatchesPage() {
         columns={[
           { key: "batch_code", label: "Batch" },
           { key: "zone_name", label: "Zone" },
+          { key: "site_name", label: "Site name" },
           { key: "feedstock_name", label: "Feedstock" },
           { key: "model", label: "Operating model" },
           { key: "started_on", label: "Started" },
@@ -221,6 +222,7 @@ export default function ProductionBatchesPage() {
           id: row.id,
           batch_code: row.batch_code,
           zone_name: row.zone_name,
+          site_name: row.site_name || "—",
           feedstock_name: row.feedstock_name || "—",
           model: row.operation_model ? modelLabel(row.operation_model) : "Not set",
           started_on: formatDate(row.started_on),

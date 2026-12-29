@@ -127,6 +127,7 @@ export interface ProductionBatchSummary {
   days: number;
   place_count: number;
   kiln_count: number;
+  site_name: string;
 }
 
 export interface ProductionBatchDetail extends ProductionBatchSummary {
@@ -175,20 +176,22 @@ export class ProductionBatchesService {
     await this.applyFeedstockLabels(rows);
     const zones = await this.zoneNames(rows.map((row) => row.zone_id));
     const counts = await this.counts(rows.map((row) => row.id));
-    return rows.map((row) => this.summary(row, zones, counts));
+    const siteNames = await this.siteNames(rows.map((row) => row.id));
+    return rows.map((row) => this.summary(row, zones, counts, siteNames));
   }
 
   async findById(user: AuthenticatedUser, id: string): Promise<ProductionBatchDetail> {
     this.assertCanView(user);
     const batch = await this.requireExplicit(id);
     await this.applyFeedstockLabels([batch]);
-    const [zones, counts, places, kilns, sites, unassigned] = await Promise.all([
+    const [zones, counts, places, kilns, sites, unassigned, siteNames] = await Promise.all([
       this.zoneNames([batch.zone_id]),
       this.counts([batch.id]),
       this.places(batch.id),
       this.kilns(batch),
       this.zoneSites(batch.zone_id),
       this.unassignedKilns(batch.zone_id),
+      this.siteNames([batch.id]),
     ]);
     const kilnsByPlace = new Map<string, ProductionBatchKilnView[]>();
     for (const kiln of kilns) {
@@ -197,7 +200,7 @@ export class ProductionBatchesService {
       kilnsByPlace.set(kiln.place_id, list);
     }
     const detail: ProductionBatchDetail = {
-      ...this.summary(batch, zones, counts),
+      ...this.summary(batch, zones, counts, siteNames),
       places: places.map((place) => ({
         ...place,
         kilns: kilnsByPlace.get(place.id) ?? [],
@@ -667,6 +670,7 @@ export class ProductionBatchesService {
     row: BatchRow,
     zones: Map<string, string>,
     counts: Map<string, { places: number; kilns: number }>,
+    siteNames: Map<string, string>,
   ): ProductionBatchSummary {
     const count = counts.get(row.id) ?? { places: 0, kilns: 0 };
     return {
@@ -683,7 +687,53 @@ export class ProductionBatchesService {
       days: daysSince(String(row.started_on).slice(0, 10)),
       place_count: count.places,
       kiln_count: count.kilns,
+      site_name: siteNames.get(row.id) ?? '—',
     };
+  }
+
+  private async siteNames(ids: string[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    for (const id of ids) names.set(id, '—');
+    if (!ids.length) return names;
+    const { data, error } = await this.db
+      .from('production_batch_places')
+      .select('production_batch_id, kind, zone_site_id')
+      .in('production_batch_id', ids);
+    if (error) throw new BadRequestException(error.message);
+    const siteIds = [
+      ...new Set(
+        (data ?? [])
+          .map((row) => row.zone_site_id as string | null)
+          .filter((siteId): siteId is string => Boolean(siteId)),
+      ),
+    ];
+    const siteNameById = new Map<string, string>();
+    if (siteIds.length) {
+      const { data: sites, error: siteError } = await this.db
+        .from('zone_sites')
+        .select('id, site_name')
+        .in('id', siteIds);
+      if (siteError) throw new BadRequestException(siteError.message);
+      for (const site of sites ?? []) {
+        siteNameById.set(site.id as string, ((site.site_name as string) || 'Site').trim() || 'Site');
+      }
+    }
+    const grouped = new Map<string, string[]>();
+    for (const row of data ?? []) {
+      const batchId = row.production_batch_id as string;
+      const label =
+        row.kind === 'mobile'
+          ? 'Mobile'
+          : siteNameById.get(row.zone_site_id as string) ?? null;
+      if (!label) continue;
+      const list = grouped.get(batchId) ?? [];
+      if (!list.includes(label)) list.push(label);
+      grouped.set(batchId, list);
+    }
+    for (const [batchId, list] of grouped) {
+      names.set(batchId, list.join(', '));
+    }
+    return names;
   }
 
   private async places(batchId: string): Promise<Omit<ProductionBatchPlaceView, 'kilns'>[]> {

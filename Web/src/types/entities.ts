@@ -110,6 +110,7 @@ export interface KontikkiTableRow extends DbRow {
   port_id: string;
   zone: string;
   zone_id: string | null;
+  site_name: string;
   capacity: string;
   bulk_density: string;
   operators: string;

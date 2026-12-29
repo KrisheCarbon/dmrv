@@ -200,7 +200,7 @@ export class ZonesService {
         contact_name,
         mobile_number,
         operation_model,
-        zone_sites ( id )
+        zone_sites ( id, site_name )
       `,
       )
       .order('created_at', { ascending: false });

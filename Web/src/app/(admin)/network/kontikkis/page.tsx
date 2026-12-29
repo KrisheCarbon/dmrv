@@ -9,6 +9,7 @@ import DataTable from "@/components/table/DataTable";
 import { listKontikkis } from "./actions";
 import {
   resolveOperatorNames,
+  resolveSiteName,
   resolveZoneName,
 } from "./kontikkiQueries";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "./kontikkiLib";
@@ -41,6 +42,7 @@ export default function KontikkisPage() {
             port_id: k.port_id?.trim() || "—",
             zone: resolveZoneName(k),
             zone_id: zone?.id ?? k.zone_id ?? null,
+            site_name: resolveSiteName(k),
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
             bulk_density:
               k.biochar_bulk_density_kg_m3 == null
@@ -106,6 +108,7 @@ export default function KontikkisPage() {
               { label: "Module ID", key: "module_id" },
               { label: "Port ID", key: "port_id" },
               { label: "Zone", key: "zone" },
+              { label: "Site name", key: "site_name" },
               { label: "Capacity", key: "capacity" },
               ...(readOnly ? [] : [{ label: "Operators", key: "operators" }]),
               { label: "Status", key: "status" },
@@ -152,6 +155,7 @@ export default function KontikkisPage() {
                 row.zone
               ),
           },
+          { key: "site_name", label: "Site name" },
           { key: "capacity", label: "Capacity" },
           ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
           { key: "status", label: "Status" },

@@ -1,22 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { PAGE_SIZE_OPTIONS } from "@krishecarbon/shared";
 import type { DataTableColumn } from "@/types";
 import type { DbRow } from "@/types/entities";
 import CircularLoader from "@/components/CircularLoader";
+import { usePersistedState } from "@/hooks/usePersistedState";
 import RowsPerPageMenu, { Chevron } from "./RowsPerPageMenu";
-import ColumnHeader from "./ColumnHeader";
+import ColumnHeader, { BLANK_FILTER_LABEL, BLANK_FILTER_VALUE } from "./ColumnHeader";
 
 type SortDir = "asc" | "desc";
 
-/** What the table is showing: page, rows per page, sort and column searches. */
+/** What the table is showing: page, rows per page, sort and column filters. */
 export interface DataTableQuery {
   page: number;
   pageSize: number;
   sortKey: string | null;
   sortDir: SortDir;
+  /** Server-side or typed search text, keyed by column. */
   filters: Record<string, string>;
+  /** Excel-style selected values. `null` or missing means every value is shown. */
+  valueFilters: Record<string, string[] | null>;
 }
 
 /**
@@ -41,6 +46,8 @@ interface DataTableProps<T extends DbRow = DbRow> {
   server?: DataTableServer;
   /** Rows per page to start with (default 10). */
   initialPageSize?: number;
+  /** Distinguishes more than one table on the same page when filters are saved. */
+  persistId?: string;
 }
 
 export const DEFAULT_TABLE_QUERY: DataTableQuery = {
@@ -49,13 +56,46 @@ export const DEFAULT_TABLE_QUERY: DataTableQuery = {
   sortKey: null,
   sortDir: "asc",
   filters: {},
+  valueFilters: {},
 };
+
+function parseStoredQuery(value: unknown): DataTableQuery | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const page = typeof raw.page === "number" && raw.page >= 1 ? raw.page : 1;
+  const pageSize =
+    typeof raw.pageSize === "number" && raw.pageSize > 0 ? raw.pageSize : DEFAULT_TABLE_QUERY.pageSize;
+  const sortKey = typeof raw.sortKey === "string" ? raw.sortKey : null;
+  const sortDir = raw.sortDir === "desc" ? "desc" : "asc";
+  const filters: Record<string, string> = {};
+  if (raw.filters && typeof raw.filters === "object") {
+    for (const [key, item] of Object.entries(raw.filters as Record<string, unknown>)) {
+      if (typeof item === "string") filters[key] = item;
+    }
+  }
+  const valueFilters: Record<string, string[] | null> = {};
+  if (raw.valueFilters && typeof raw.valueFilters === "object") {
+    for (const [key, item] of Object.entries(raw.valueFilters as Record<string, unknown>)) {
+      if (item == null) valueFilters[key] = null;
+      else if (Array.isArray(item) && item.every((entry) => typeof entry === "string")) {
+        valueFilters[key] = item;
+      }
+    }
+  }
+  return { page, pageSize, sortKey, sortDir, filters, valueFilters };
+}
 
 function cellText<T extends DbRow>(col: DataTableColumn<T>, row: T): string {
   if (col.filterValue) return col.filterValue(row);
   const value = row[col.key];
   if (value == null) return "";
   return String(value);
+}
+
+function filterKey(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed === "—" || trimmed === "-") return BLANK_FILTER_VALUE;
+  return trimmed;
 }
 
 function sortKeyValue<T extends DbRow>(col: DataTableColumn<T>, row: T): string | number {
@@ -65,6 +105,32 @@ function sortKeyValue<T extends DbRow>(col: DataTableColumn<T>, row: T): string 
   return Number.isFinite(numeric) && text.trim() !== "" && text !== "—" && text !== "None"
     ? numeric
     : text.toLowerCase();
+}
+
+function columnIsFilterable<T extends DbRow>(
+  col: DataTableColumn<T>,
+  server: boolean,
+): boolean {
+  if (col.filterable === false) return false;
+  if (server) return Boolean(col.filterable);
+  return col.filterable ?? true;
+}
+
+function rowMatchesColumn<T extends DbRow>(
+  col: DataTableColumn<T>,
+  row: T,
+  query: DataTableQuery,
+  server: boolean,
+): boolean {
+  if (!columnIsFilterable(col, server)) return true;
+  const text = cellText(col, row);
+  const key = filterKey(text);
+  const selected = query.valueFilters[col.key];
+  if (selected != null && !selected.includes(key)) return false;
+  const term = (query.filters[col.key] ?? "").trim().toLowerCase();
+  if (!term) return true;
+  if (selected != null) return true;
+  return text.toLowerCase().includes(term) || (key === BLANK_FILTER_VALUE && BLANK_FILTER_LABEL.toLowerCase().includes(term));
 }
 
 export default function DataTable<T extends DbRow = DbRow>({
@@ -78,21 +144,62 @@ export default function DataTable<T extends DbRow = DbRow>({
   getRowId = (row) => String(row.id ?? ""),
   server,
   initialPageSize = 10,
+  persistId = "main",
 }: DataTableProps<T>) {
-  const [localQuery, setLocalQuery] = useState<DataTableQuery>({
+  const pathname = usePathname();
+  const persistKey = `krishecarbon:table:${pathname}:${persistId}`;
+  const fallbackQuery = useMemo<DataTableQuery>(
+    () => ({ ...DEFAULT_TABLE_QUERY, pageSize: initialPageSize }),
+    [initialPageSize],
+  );
+  const [localQuery, setLocalQuery] = usePersistedState(
+    server ? undefined : persistKey,
+    fallbackQuery,
+    parseStoredQuery,
+  );
+  const [storedServerQuery, setStoredServerQuery] = usePersistedState(
+    server ? persistKey : undefined,
+    fallbackQuery,
+    parseStoredQuery,
+  );
+  const rawQuery = server?.query ?? localQuery;
+  const query: DataTableQuery = {
     ...DEFAULT_TABLE_QUERY,
-    pageSize: initialPageSize,
-  });
-  const query = server?.query ?? localQuery;
-  // Search boxes update instantly; in server mode the request waits for typing to pause.
+    ...rawQuery,
+    filters: rawQuery.filters ?? {},
+    valueFilters: rawQuery.valueFilters ?? {},
+  };
   const [draftFilters, setDraftFilters] = useState<Record<string, string>>(query.filters);
+  const [serverRestored, setServerRestored] = useState(!server);
+
+  useEffect(() => {
+    if (!server || serverRestored) return;
+    const stored = storedServerQuery;
+    const isDefault =
+      server.query.page === 1 &&
+      server.query.sortKey == null &&
+      Object.keys(server.query.filters).length === 0 &&
+      Object.keys(server.query.valueFilters ?? {}).length === 0;
+    if (isDefault && JSON.stringify(stored) !== JSON.stringify(fallbackQuery)) {
+      server.onQueryChange(stored);
+    }
+    setServerRestored(true);
+  }, [fallbackQuery, server, serverRestored, storedServerQuery]);
+
+  useEffect(() => {
+    if (!server || !serverRestored) return;
+    setStoredServerQuery(server.query);
+  }, [server, serverRestored, setStoredServerQuery]);
 
   function update(patch: Partial<DataTableQuery>) {
-    // Any change other than moving between pages starts again at page 1.
     const next = { ...query, page: 1, ...patch };
     if (server) server.onQueryChange(next);
     else setLocalQuery(next);
   }
+
+  useEffect(() => {
+    setDraftFilters(query.filters);
+  }, [query.filters]);
 
   useEffect(() => {
     if (!server) return;
@@ -104,10 +211,23 @@ export default function DataTable<T extends DbRow = DbRow>({
     return () => window.clearTimeout(timer);
   }, [draftFilters, server]);
 
-  function setFilter(key: string, value: string) {
+  function setSearch(key: string, value: string) {
     const next = { ...draftFilters, [key]: value };
     setDraftFilters(next);
     if (!server) update({ filters: next });
+  }
+
+  function setSelected(key: string, values: string[] | null) {
+    update({
+      valueFilters: { ...query.valueFilters, [key]: values },
+    });
+  }
+
+  function clearColumn(key: string) {
+    const nextSearch = { ...draftFilters, [key]: "" };
+    const nextValues = { ...query.valueFilters, [key]: null };
+    setDraftFilters(nextSearch);
+    update({ filters: nextSearch, valueFilters: nextValues });
   }
 
   function toggleSort(key: string) {
@@ -121,14 +241,7 @@ export default function DataTable<T extends DbRow = DbRow>({
   const processedRows = useMemo(() => {
     if (server) return rows;
     const filtered = rows.filter((row) =>
-      columns.every((col) => {
-        if (!col.filterable) return true;
-        const term = (query.filters[col.key] ?? "").trim().toLowerCase();
-        if (!term) return true;
-        const text = cellText(col, row).toLowerCase();
-        if (col.filterOptions) return text === term;
-        return text.includes(term);
-      }),
+      columns.every((col) => rowMatchesColumn(col, row, query, false)),
     );
     const col = query.sortKey ? columns.find((item) => item.key === query.sortKey) : null;
     if (!col) return filtered;
@@ -139,7 +252,27 @@ export default function DataTable<T extends DbRow = DbRow>({
       if (left > right) return query.sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [server, rows, columns, query.filters, query.sortKey, query.sortDir]);
+  }, [server, rows, columns, query]);
+
+  const uniqueValues = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (server) return map;
+    for (const col of columns) {
+      if (!columnIsFilterable(col, false)) continue;
+      const others = rows.filter((row) =>
+        columns.every((other) =>
+          other.key === col.key ? true : rowMatchesColumn(other, row, query, false),
+        ),
+      );
+      const values = [...new Set(others.map((row) => filterKey(cellText(col, row))))].sort((a, b) => {
+        if (a === BLANK_FILTER_VALUE) return 1;
+        if (b === BLANK_FILTER_VALUE) return -1;
+        return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+      });
+      map.set(col.key, values);
+    }
+    return map;
+  }, [server, rows, columns, query]);
 
   const total = server ? server.total : processedRows.length;
   const pageCount = Math.max(1, Math.ceil(total / query.pageSize));
@@ -156,10 +289,20 @@ export default function DataTable<T extends DbRow = DbRow>({
 
   const colSpan = columns.length + (actions ? 1 : 0);
   const activeFilters = columns.flatMap((col) => {
-    const value = (draftFilters[col.key] ?? "").trim();
-    if (!col.filterable || !value) return [];
-    const shown = col.filterOptions?.find((option) => option.value === value)?.label ?? value;
-    return [{ key: col.key, label: col.label, value: shown }];
+    if (!columnIsFilterable(col, Boolean(server))) return [];
+    const selected = query.valueFilters[col.key];
+    const search = (draftFilters[col.key] ?? "").trim();
+    if (selected != null) {
+      const shown =
+        selected.length === 0
+          ? "None"
+          : selected
+              .map((value) => (value === BLANK_FILTER_VALUE ? BLANK_FILTER_LABEL : value))
+              .join(", ");
+      return [{ key: col.key, label: col.label, value: shown }];
+    }
+    if (!search) return [];
+    return [{ key: col.key, label: col.label, value: search }];
   });
 
   return (
@@ -172,12 +315,12 @@ export default function DataTable<T extends DbRow = DbRow>({
               className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white py-1 pl-3 pr-1.5"
             >
               <span className="text-text-secondary">{item.label}:</span>
-              <span className="font-medium text-neutral-900">{item.value}</span>
+              <span className="max-w-[16rem] truncate font-medium text-neutral-900">{item.value}</span>
               <button
                 type="button"
-                onClick={() => setFilter(item.key, "")}
-                aria-label={`Remove ${item.label} search`}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+                onClick={() => clearColumn(item.key)}
+                aria-label={`Remove ${item.label} filter`}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-text-secondary hover:bg-neutral-100 hover:text-neutral-900"
               >
                 ✕
               </button>
@@ -187,9 +330,10 @@ export default function DataTable<T extends DbRow = DbRow>({
             <button
               type="button"
               onClick={() => {
-                const cleared: Record<string, string> = {};
-                setDraftFilters(cleared);
-                if (!server) update({ filters: cleared });
+                const clearedSearch: Record<string, string> = {};
+                const clearedValues: Record<string, string[] | null> = {};
+                setDraftFilters(clearedSearch);
+                update({ filters: clearedSearch, valueFilters: clearedValues });
               }}
               className="font-medium text-brand-dark hover:underline"
             >
@@ -204,7 +348,8 @@ export default function DataTable<T extends DbRow = DbRow>({
             <thead className="border-b border-neutral-200 bg-white">
               <tr>
                 {columns.map((col) => {
-                  const sortable = col.sortable ?? Boolean(col.filterable);
+                  const filterable = columnIsFilterable(col, Boolean(server));
+                  const sortable = col.sortable ?? true;
                   const active = query.sortKey === col.key;
                   return (
                     <th
@@ -232,12 +377,16 @@ export default function DataTable<T extends DbRow = DbRow>({
                             : undefined
                         }
                         filter={
-                          col.filterable
+                          filterable
                             ? {
-                                value: draftFilters[col.key] ?? "",
-                                onChange: (value) => setFilter(col.key, value),
+                                mode: server ? "search" : "excel",
+                                search: draftFilters[col.key] ?? "",
+                                selected: query.valueFilters[col.key] ?? null,
+                                values: uniqueValues.get(col.key) ?? col.filterOptions?.map((option) => option.value) ?? [],
                                 placeholder: col.filterPlaceholder,
-                                options: col.filterOptions,
+                                onSearch: (value) => setSearch(col.key, value),
+                                onSelected: (values) => setSelected(col.key, values),
+                                onClear: () => clearColumn(col.key),
                               }
                             : undefined
                         }
@@ -289,7 +438,7 @@ export default function DataTable<T extends DbRow = DbRow>({
                           key={col.key}
                           className="px-4 py-4 text-sm text-neutral-800"
                           onClick={(event) => {
-                            if (col.key === "zone") event.stopPropagation();
+                            if (col.key === "zone" || col.key === "site_name") event.stopPropagation();
                           }}
                         >
                           {col.render ? col.render(row[col.key], row) : String(row[col.key] ?? "-")}

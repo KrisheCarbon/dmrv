@@ -51,6 +51,7 @@ export interface PyrolysisBatchListItem {
   operator_name: string;
   zone_id?: string | null;
   zone_name: string;
+  site_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -158,6 +159,7 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   operator_name: string;
   zone_id?: string | null;
   zone_name: string;
+  site_name: string;
   protocol: 'csi' | 'rainbow';
   kiln_use: 'hub' | 'mobile' | null;
   kiln_photo_url?: string | null;
@@ -238,9 +240,14 @@ const BATCH_LIST_SELECT = `
     id,
     use_model,
     zone_id,
+    zone_site_id,
     zone:zones (
       id,
       name
+    ),
+    zone_site:zone_sites (
+      id,
+      site_name
     )
   ),
   csi_pyrolysis_batch_status (
@@ -273,9 +280,14 @@ const BATCH_DETAIL_SELECT = `
     use_model,
     module_id,
     zone_id,
+    zone_site_id,
     zone:zones (
       id,
       name
+    ),
+    zone_site:zone_sites (
+      id,
+      site_name
     )
   ),
   csi_pyrolysis_batch_status (
@@ -608,9 +620,14 @@ export class PyrolysisBatchesService {
           id,
           use_model,
           zone_id,
+          zone_site_id,
           zone:zones (
             id,
             name
+          ),
+          zone_site:zone_sites (
+            id,
+            site_name
           )
         ),
         rainbow_pyrolysis_batch_status (
@@ -656,6 +673,7 @@ export class PyrolysisBatchesService {
         zone_id: (kontikki?.zone_id as string) ?? null,
         zone_name:
           (zone?.name as string) ?? (row.zone_name as string) ?? '—',
+        site_name: this.siteName(kontikki),
         yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
         volume_percent: row.volume_percent != null ? Number(row.volume_percent) : null,
         pyrolysis_completed: Boolean(row.production_completed),
@@ -707,9 +725,14 @@ export class PyrolysisBatchesService {
           biochar_bulk_density_kg_m3,
           module_id,
           zone_id,
+          zone_site_id,
           zone:zones (
             id,
             name
+          ),
+          zone_site:zone_sites (
+            id,
+            site_name
           )
         ),
         rainbow_pyrolysis_batch_status (
@@ -764,6 +787,7 @@ export class PyrolysisBatchesService {
       operator_name: (operator?.full_name as string) ?? '—',
       zone_id: (kontikki?.zone_id as string) ?? (data.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? (data.zone_name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       protocol: 'rainbow',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
@@ -852,6 +876,7 @@ export class PyrolysisBatchesService {
       uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
       zone_id: (kontikki?.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       pyrolysis_completed: Boolean(row.pyrolysis_completed),
       review_status: (batchStatus?.status as PyrolysisBatchStatusValue) ?? 'pending',
@@ -922,6 +947,7 @@ export class PyrolysisBatchesService {
       operator_name: (operator?.full_name as string) ?? '—',
       zone_id: (kontikki?.zone_id as string) ?? null,
       zone_name: (zone?.name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       protocol: 'csi',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: null,
@@ -1483,6 +1509,12 @@ export class PyrolysisBatchesService {
     if (value == null || value === '') return null;
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
+  }
+
+  private siteName(kontikki: Record<string, unknown> | null): string {
+    const site = this.unwrap(kontikki?.zone_site);
+    const name = typeof site?.site_name === 'string' ? site.site_name.trim() : '';
+    return name || '—';
   }
 
   private unwrap<T extends Record<string, unknown>>(value: unknown): T | null {

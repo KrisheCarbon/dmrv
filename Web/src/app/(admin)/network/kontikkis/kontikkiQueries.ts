@@ -59,6 +59,13 @@ export function resolveZoneName(row: {
   return biocharName ?? "—";
 }
 
+export function resolveSiteName(row: {
+  zone_site?: { site_name?: string | null } | { site_name?: string | null }[] | null;
+}): string {
+  const site = Array.isArray(row.zone_site) ? row.zone_site[0] : row.zone_site;
+  return site?.site_name?.trim() || "—";
+}
+
 type OperatorAssignment = {
   operator_id?: string;
   users?: { full_name?: string } | { full_name?: string }[] | null;

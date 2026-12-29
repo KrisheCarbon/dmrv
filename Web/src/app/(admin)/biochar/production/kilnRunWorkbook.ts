@@ -91,6 +91,7 @@ export async function buildKilnRunWorkbook(
         value: (row) => (row.kiln_use === "mobile" ? "Mobile" : row.kiln_use === "hub" ? "Hub" : null),
       },
       { label: "Zone", value: (row) => row.zone_name },
+      { label: "Site name", value: (row) => row.site_name },
       { label: "Operator", value: (row) => row.operator_name },
       { label: "Session", value: (row) => row.session_status },
       {

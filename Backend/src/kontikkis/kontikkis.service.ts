@@ -160,10 +160,15 @@ const KONTIKKI_LIST_SELECT = `
   bottom_diameter_cm,
   depth_cm,
   zone_id,
+  zone_site_id,
   use_model,
   zone:zones (
     id,
     name
+  ),
+  zone_site:zone_sites (
+    id,
+    site_name
   ),
   ${KONTIKKI_OPERATORS_SELECT}
 `;

@@ -28,6 +28,7 @@ export interface PyrolysisBatchListItem extends DbRow {
   operator_name: string;
   zone_id?: string | null;
   zone_name: string;
+  site_name?: string | null;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -129,6 +130,7 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   operator_name: string;
   zone_id?: string | null;
   zone_name: string;
+  site_name?: string | null;
   protocol?: "csi" | "rainbow";
   kiln_use?: "hub" | "mobile" | null;
   kiln_photo_url?: string | null;
@@ -174,6 +176,7 @@ export interface PyrolysisBatchTableRow extends DbRow {
   kiln_use: string;
   zone: string;
   zone_id?: string | null;
+  site_name: string;
   operator_name: string;
   session_status: string;
   review_status: string;
@@ -228,6 +231,7 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.kiln_use,
     batch.zone_name,
     batch.zone_id,
+    batch.site_name,
     batch.operator_name,
     batch.session_status,
     batch.review_status,
