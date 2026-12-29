@@ -43,8 +43,18 @@ export class FarmsController {
         location: query.location,
         state: query.state,
       },
+      selected: parseSelectedFilters(query.selected),
       record: query.record,
     });
+  }
+
+  /** Distinct column values for the portal's Excel-style farmer filters. */
+  @Get('filter-values')
+  filterValues(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('record') record?: string,
+  ) {
+    return this.farmsService.filterValues(user, record);
   }
 
   /** Is this mobile number free? Accepts any format, e.g. +91 98765 43210. */
@@ -83,5 +93,21 @@ export class FarmsController {
   @HttpCode(204)
   remove(@AuthUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.farmsService.remove(user, id);
+  }
+}
+
+function parseSelectedFilters(raw: string | undefined) {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const selected: Partial<Record<'name' | 'mobile' | 'location' | 'state', string[]>> = {};
+    for (const key of ['name', 'mobile', 'location', 'state'] as const) {
+      const values = parsed[key];
+      if (!Array.isArray(values)) continue;
+      selected[key] = values.filter((value): value is string => typeof value === 'string');
+    }
+    return selected;
+  } catch {
+    return undefined;
   }
 }

@@ -174,6 +174,7 @@ export class FarmsService {
       sort?: string;
       dir?: string;
       filters: Partial<Record<FarmFilterKey, string>>;
+      selected?: Partial<Record<FarmFilterKey, string[]>>;
       record?: string;
     },
   ): Promise<PagedResult<Farmer>> {
@@ -199,6 +200,7 @@ export class FarmsService {
       sort?: string;
       dir?: string;
       filters: Partial<Record<FarmFilterKey, string>>;
+      selected?: Partial<Record<FarmFilterKey, string[]>>;
       record?: string;
     },
     biomassColumn: boolean,
@@ -206,6 +208,13 @@ export class FarmsService {
     const pageSize = PAGE_SIZES.includes(query.pageSize) ? query.pageSize : 10;
     const page = Math.max(1, Math.floor(query.page) || 1);
     const viewer = isDmrvViewer(user.role);
+    const selected = query.selected ?? {};
+    const hasSelected = (Object.keys(selected) as FarmFilterKey[]).some(
+      (key) => Array.isArray(selected[key]),
+    );
+    if (hasSelected) {
+      return this.readFarmerPageByValues(user, query, biomassColumn, page, pageSize, viewer);
+    }
     // Viewers never see mobile numbers, so they cannot sort or search by them either.
     const sortKey = viewer && query.sort === 'mobile' ? '' : (query.sort ?? '');
     const sortColumn = FARM_SORT_COLUMNS[sortKey] ?? 'created_at';
@@ -260,6 +269,117 @@ export class FarmsService {
     return {
       rows: enriched.map((row) => this.toListRow(row, viewer)),
       total: count ?? 0,
+      page,
+      pageSize,
+    };
+  }
+
+  async filterValues(
+    user: AuthenticatedUser,
+    record?: string,
+  ): Promise<Record<FarmFilterKey, string[]>> {
+    const viewer = isDmrvViewer(user.role);
+    const pendingBiomass = parseFarmerRecordFilter(record).includes('biomass_pending');
+    const collectedFarmIds = pendingBiomass ? await this.collectedFarmIds() : undefined;
+    const clusterIds =
+      !viewer && !seesEveryFarm(user.role)
+        ? await assignedFieldClusterIds(this.db, user)
+        : [];
+    const rows = await fetchAllPages<{
+      farmer_name?: string | null;
+      mobile_number?: string | null;
+      village?: string | null;
+      mandal?: string | null;
+      district?: string | null;
+      address?: string | null;
+      state?: string | null;
+    }>((from, to) => {
+      let request = this.db
+        .from('farmer_list_rows')
+        .select('farmer_name, mobile_number, village, mandal, district, address, state')
+        .order('id', { ascending: true })
+        .range(from, to);
+      if (!viewer && !seesEveryFarm(user.role)) {
+        request = request.or(farmVisibilityFilter(user.id, clusterIds));
+      }
+      request = this.applyRecordFilter(request, record, collectedFarmIds);
+      return request;
+    });
+    const unique = (values: string[]) =>
+      [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    return {
+      name: unique(rows.map((row) => row.farmer_name?.trim() || '—')),
+      mobile: viewer ? [] : unique(rows.map((row) => row.mobile_number?.trim() || '—')),
+      location: unique(rows.map((row) => locationLabel(row))),
+      state: unique(rows.map((row) => row.state?.trim() || '—')),
+    };
+  }
+
+  private async readFarmerPageByValues(
+    user: AuthenticatedUser,
+    query: {
+      page: number;
+      pageSize: number;
+      sort?: string;
+      dir?: string;
+      filters: Partial<Record<FarmFilterKey, string>>;
+      selected?: Partial<Record<FarmFilterKey, string[]>>;
+      record?: string;
+    },
+    biomassColumn: boolean,
+    page: number,
+    pageSize: number,
+    viewer: boolean,
+  ): Promise<PagedResult<Farmer>> {
+    const sortKey = viewer && query.sort === 'mobile' ? '' : (query.sort ?? '');
+    const sortColumn = FARM_SORT_COLUMNS[sortKey] ?? 'created_at';
+    const ascending = query.dir === 'asc';
+    const pendingBiomass = parseFarmerRecordFilter(query.record).includes('biomass_pending');
+    const collectedFarmIds =
+      !biomassColumn && pendingBiomass ? await this.collectedFarmIds() : undefined;
+    const clusterIds =
+      !viewer && !seesEveryFarm(user.role)
+        ? await assignedFieldClusterIds(this.db, user)
+        : [];
+    const data = await fetchAllPages<FarmerListRow>((from, to) => {
+      let request = this.db
+        .from('farmer_list_rows')
+        .select(biomassColumn ? FARM_LIST_SELECT : omitListedColumn(FARM_LIST_SELECT, 'has_biomass'))
+        .order(sortColumn, { ascending, nullsFirst: false })
+        .order('id', { ascending: true })
+        .range(from, to);
+      if (!viewer && !seesEveryFarm(user.role)) {
+        request = request.or(farmVisibilityFilter(user.id, clusterIds));
+      }
+      request = this.applyRecordFilter(request, query.record, collectedFarmIds);
+      for (const [key, raw] of Object.entries(query.filters)) {
+        const term = String(raw ?? '').replace(/[^\p{L}\p{N} .@+-]/gu, '').trim();
+        if (!term) continue;
+        if (viewer && key === 'mobile') continue;
+        if (key === 'location') {
+          request = request.or(
+            ['village', 'mandal', 'district', 'address']
+              .map((column) => `${column}.ilike."*${term}*"`)
+              .join(','),
+          );
+        } else {
+          request = request.ilike(FARM_FILTER_COLUMNS[key as FarmFilterKey], `%${term}%`);
+        }
+      }
+      return request;
+    });
+    const listed = await this.withConsentTones(
+      await this.withBiomassMarks(data, collectedFarmIds),
+    );
+    const enriched = await this.withEntryDetails(listed);
+    const selected = query.selected ?? {};
+    const filtered = enriched
+      .map((row) => this.toListRow(row, viewer))
+      .filter((row) => matchesSelected(row, selected, viewer));
+    const start = (page - 1) * pageSize;
+    return {
+      rows: filtered.slice(start, start + pageSize),
+      total: filtered.length,
       page,
       pageSize,
     };
@@ -790,4 +910,40 @@ export class FarmsService {
       );
     }
   }
+}
+
+function locationLabel(row: {
+  village?: string | null;
+  mandal?: string | null;
+  district?: string | null;
+  address?: string | null;
+}): string {
+  const joined = [row.village, row.mandal, row.district]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(', ');
+  return joined || row.address?.trim() || '—';
+}
+
+function matchesSelected(
+  row: Farmer,
+  selected: Partial<Record<FarmFilterKey, string[]>>,
+  viewer: boolean,
+): boolean {
+  for (const key of ['name', 'mobile', 'location', 'state'] as FarmFilterKey[]) {
+    const values = selected[key];
+    if (!values) continue;
+    const shown =
+      key === 'name'
+        ? row.farmer_name?.trim() || '—'
+        : key === 'mobile'
+          ? viewer
+            ? '—'
+            : row.mobile_number?.trim() || '—'
+          : key === 'location'
+            ? locationLabel(row)
+            : row.state?.trim() || '—';
+    if (!values.includes(shown)) return false;
+  }
+  return true;
 }

@@ -32,6 +32,8 @@ export interface DataTableServer {
   total: number;
   query: DataTableQuery;
   onQueryChange: (next: DataTableQuery) => void;
+  /** Distinct values for Excel-style filters on a server-paged table. */
+  values?: Record<string, string[]>;
 }
 
 interface DataTableProps<T extends DbRow = DbRow> {
@@ -201,20 +203,22 @@ export default function DataTable<T extends DbRow = DbRow>({
     setDraftFilters(query.filters);
   }, [query.filters]);
 
+  const serverExcel = Boolean(server?.values);
+
   useEffect(() => {
-    if (!server) return;
+    if (!server || serverExcel) return;
     const same = JSON.stringify(draftFilters) === JSON.stringify(server.query.filters);
     if (same) return;
     const timer = window.setTimeout(() => {
       server.onQueryChange({ ...server.query, page: 1, filters: draftFilters });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [draftFilters, server]);
+  }, [draftFilters, server, serverExcel]);
 
   function setSearch(key: string, value: string) {
     const next = { ...draftFilters, [key]: value };
     setDraftFilters(next);
-    if (!server) update({ filters: next });
+    if (!server || serverExcel) update({ filters: next });
   }
 
   function setSelected(key: string, values: string[] | null) {
@@ -256,7 +260,13 @@ export default function DataTable<T extends DbRow = DbRow>({
 
   const uniqueValues = useMemo(() => {
     const map = new Map<string, string[]>();
-    if (server) return map;
+    if (server) {
+      for (const col of columns) {
+        if (!columnIsFilterable(col, true)) continue;
+        map.set(col.key, server.values?.[col.key] ?? []);
+      }
+      return map;
+    }
     for (const col of columns) {
       if (!columnIsFilterable(col, false)) continue;
       const others = rows.filter((row) =>
@@ -272,7 +282,7 @@ export default function DataTable<T extends DbRow = DbRow>({
       map.set(col.key, values);
     }
     return map;
-  }, [server, rows, columns, query]);
+  }, [server, server?.values, rows, columns, query]);
 
   const total = server ? server.total : processedRows.length;
   const pageCount = Math.max(1, Math.ceil(total / query.pageSize));
@@ -379,7 +389,7 @@ export default function DataTable<T extends DbRow = DbRow>({
                         filter={
                           filterable
                             ? {
-                                mode: server ? "search" : "excel",
+                                mode: server && !server.values ? "search" : "excel",
                                 search: draftFilters[col.key] ?? "",
                                 selected: query.valueFilters[col.key] ?? null,
                                 values: uniqueValues.get(col.key) ?? col.filterOptions?.map((option) => option.value) ?? [],

@@ -8,7 +8,7 @@ import DataTable, {
   DEFAULT_TABLE_QUERY,
   type DataTableQuery,
 } from "@/components/table/DataTable";
-import { listFarmsPage } from "../farms/actions";
+import { listFarmFilterValues, listFarmsPage } from "../farms/actions";
 import { listFarmFields } from "../fields/actions";
 import { listFarmerConsents } from "./actions";
 import { buildFarmerWorkbook } from "./farmerWorkbook";
@@ -209,7 +209,17 @@ export default function FarmersPage() {
   const [query, setQuery] = useState<DataTableQuery>(DEFAULT_TABLE_QUERY);
   const [record, setRecord] = useState<RecordKey[]>([]);
   const [total, setTotal] = useState(0);
+  const [filterValues, setFilterValues] = useState<Record<string, string[]>>({});
   const requestRef = useRef(0);
+
+  const selectedFilters = (current: DataTableQuery) => {
+    const selected: Record<string, string[] | null> = {};
+    for (const [key, values] of Object.entries(current.valueFilters ?? {})) {
+      const serverKey = SERVER_FILTERS[key];
+      if (serverKey && Array.isArray(values)) selected[serverKey] = values;
+    }
+    return selected;
+  };
 
   const loadData = useCallback(async (current: DataTableQuery, selected: RecordKey[]) => {
     const requestId = ++requestRef.current;
@@ -226,6 +236,7 @@ export default function FarmersPage() {
         sort: current.sortKey,
         dir: current.sortDir,
         filters,
+        selected: selectedFilters(current),
         record: selected.length > 0 ? selected.join(",") : undefined,
       });
       if (requestId !== requestRef.current) return;
@@ -246,6 +257,22 @@ export default function FarmersPage() {
   useEffect(() => {
     loadData(query, record);
   }, [loadData, query, record]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listFarmFilterValues(record.length > 0 ? record.join(",") : undefined).then((result) => {
+      if (cancelled || result.error || !result.data) return;
+      setFilterValues({
+        name: result.data.name,
+        mobile: result.data.mobile,
+        village: result.data.location,
+        state: result.data.state,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [record]);
 
   function toggleRecord(key: RecordKey) {
     setRecord((current) => {
@@ -289,6 +316,7 @@ export default function FarmersPage() {
                   sort: query.sortKey,
                   dir: query.sortDir,
                   filters,
+                  selected: selectedFilters(query),
                   record: record.length > 0 ? record.join(",") : undefined,
                 });
                 if (farmResult.error || farmResult.data == null) {
@@ -372,7 +400,7 @@ export default function FarmersPage() {
 
       <DataTable
         loading={loading}
-        server={{ total, query, onQueryChange: setQuery }}
+        server={{ total, query, onQueryChange: setQuery, values: filterValues }}
         emptyText={record.length > 0 ? "No farmers match this filter." : "No farmers found."}
         columns={[
           {

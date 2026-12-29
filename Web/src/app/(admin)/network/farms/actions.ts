@@ -14,6 +14,7 @@ export async function listFarmsPage(params: {
   sort?: string | null;
   dir?: "asc" | "desc";
   filters?: Record<string, string>;
+  selected?: Record<string, string[] | null>;
   /** farmer, farms, samples, reports. Several of the last three mean all of them. */
   record?: string;
 }): Promise<{ data: PagedResult<FarmDetail> | null; error: string | null }> {
@@ -28,7 +29,21 @@ export async function listFarmsPage(params: {
     const trimmed = value?.trim();
     if (trimmed) search.set(key, trimmed);
   }
+  const selected = Object.fromEntries(
+    Object.entries(params.selected ?? {}).filter(([, values]) => Array.isArray(values)),
+  );
+  if (Object.keys(selected).length > 0) search.set("selected", JSON.stringify(selected));
   return backendQuery<PagedResult<FarmDetail>>(`/farms?${search.toString()}`);
+}
+
+export async function listFarmFilterValues(record?: string) {
+  const search = record ? `?record=${encodeURIComponent(record)}` : "";
+  return backendQuery<{
+    name: string[];
+    mobile: string[];
+    location: string[];
+    state: string[];
+  }>(`/farms/filter-values${search}`);
 }
 
 export async function getFarm(id: string) {
