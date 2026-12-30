@@ -7,5 +7,6 @@ import { SensorReadingsService } from './sensor-readings.service';
   imports: [AuthModule],
   controllers: [SensorReadingsController],
   providers: [SensorReadingsService],
+  exports: [SensorReadingsService],
 })
 export class SensorReadingsModule {}

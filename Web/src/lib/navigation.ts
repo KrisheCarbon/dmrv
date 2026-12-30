@@ -36,6 +36,12 @@ export const MAIN_NAV: NavEntry[] = [
     icon: "/icons/stats.svg",
   },
   {
+    type: "item",
+    href: "/kiln-stats",
+    label: "Kiln stats",
+    icon: "/icons/stats.svg",
+  },
+  {
     type: "group",
     label: "Network",
     icon: "/icons/network.svg",
@@ -121,6 +127,14 @@ export const DASHBOARD_SECTIONS = [
     description: "Farmer totals by cluster, climapreneur, and supervisor, with a map of farm GPS points.",
     href: "/map",
     links: [{ href: "/map", label: "Open stats" }],
+  },
+  {
+    key: "kiln-stats",
+    title: "Kiln stats",
+    description:
+      "Kiln runs by site: climapreneurs, packing, delivery, mixing, application, and Rainbow sensor acceptance.",
+    href: "/kiln-stats",
+    links: [{ href: "/kiln-stats", label: "Open kiln stats" }],
   },
   {
     key: "network",
