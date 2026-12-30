@@ -172,7 +172,7 @@ export default function ProductionBatchesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Production batches"
-        description="A production batch is one zone and one feedstock. Its hub sites, kontikkis, and density runs are entered on the batch."
+        description="Each batch is one zone and one feedstock, with its sites, kontikkis, and density runs."
         action={
           <button type="button" onClick={() => setView("create")} className={primaryButton}>
             New production batch
@@ -202,6 +202,7 @@ export default function ProductionBatchesPage() {
       {error ? <p className="text-sm text-status-error">{error}</p> : null}
 
       <DataTable
+        persistId="batches"
         loading={loading}
         emptyText="No production batch yet. Use New production batch to start one."
         onRowClick={(row) => void open(String(row.id))}
@@ -832,9 +833,10 @@ function BatchDetail({
         <section className={cardClass}>
           <div className="space-y-1">
             <h2 className="text-lg font-medium text-brand-dark">Hub sites</h2>
-            <p className="text-sm text-text-secondary">Each site with its manager, location, and kontikkis.</p>
+            <p className="text-sm text-text-secondary">Each hub site, with its manager, location, and kontikkis.</p>
           </div>
           <DataTable
+            persistId="hub-sites"
             emptyText="No hub site on this batch yet."
             onRowClick={(row) => setPlaceId(String(row.id))}
             selectedRowId={placeId}

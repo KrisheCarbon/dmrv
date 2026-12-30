@@ -52,7 +52,7 @@ export default function SampleRemainderPage({ embedded = false }: { embedded?: b
       <PageHeader
         level={embedded ? "section" : "page"}
         title="Sample remainder"
-        description="Weigh the biochar left after sampling and apply it to a farmer. This is separate from bag mixing. A site pile waits for the lab report. The retention pile also waits two years."
+        description="Weigh the biochar left after sampling, then apply it to a farmer."
         action={
           <DownloadExcelButton
             filename="sample-remainder.xlsx"

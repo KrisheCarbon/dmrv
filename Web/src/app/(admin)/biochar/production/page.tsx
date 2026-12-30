@@ -3,16 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  PYROLYSIS_BATCH_STATUS_VALUES,
-  pyrolysisBatchStatusValueLabel,
-  type PyrolysisBatchStatusValue,
-} from "@krishecarbon/shared";
+import { type PyrolysisBatchStatusValue } from "@krishecarbon/shared";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import DataTable from "@/components/table/DataTable";
 import ListToolbar from "@/components/table/ListToolbar";
-import { parseStoredString, usePersistedState } from "@/hooks/usePersistedState";
 import { useSearchFilterChips } from "@/hooks/useSearchFilterChips";
 import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
 import PyrolysisBatchReviewPanel from "./PyrolysisBatchReviewPanel";
@@ -40,13 +35,6 @@ type ProductionTableRow = PyrolysisBatchTableRow & {
 
 const FILTER_STORAGE_PREFIX = "krishecarbon:kiln-runs:filters";
 
-function parseStoredStatus(value: unknown): string | undefined {
-  return typeof value === "string" &&
-    (PYROLYSIS_BATCH_STATUS_VALUES as readonly string[]).includes(value)
-    ? value
-    : undefined;
-}
-
 export default function ProductionPage() {
   const router = useRouter();
   const [rows, setRows] = useState<ProductionTableRow[]>([]);
@@ -63,16 +51,6 @@ export default function ProductionPage() {
     removeSearchFilter,
     clearSearchFilters,
   } = useSearchFilterChips(`${FILTER_STORAGE_PREFIX}:search`);
-  const [statusFilter, setStatusFilter] = usePersistedState(
-    `${FILTER_STORAGE_PREFIX}:review-status`,
-    "",
-    parseStoredStatus,
-  );
-  const [sessionFilter, setSessionFilter] = usePersistedState(
-    `${FILTER_STORAGE_PREFIX}:session-status`,
-    "",
-    parseStoredString,
-  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,38 +95,15 @@ export default function ProductionPage() {
     load();
   }, [load]);
 
-  const sessionStatusOptions = useMemo(() => {
-    // Keep the saved choice listed while rows load or if no run has it any more.
-    const values = [
-      ...new Set([...rows.map((row) => row.session_status), sessionFilter].filter(Boolean)),
-    ].sort();
-    return [
-      { value: "", label: "All sessions" },
-      ...values.map((value) => ({ value, label: value })),
-    ];
-  }, [rows, sessionFilter]);
-
   const filteredRows = useMemo(
     () =>
-      rows.filter((row) => {
-        const matchesStatus =
-          !statusFilter || row.review_status_raw === statusFilter;
-        const matchesSession =
-          !sessionFilter || row.session_status === sessionFilter;
-        const matchesQuery = matchesAllSearchTerms(
-          searchFilters,
-          row.search_index,
-        );
-        return matchesStatus && matchesSession && matchesQuery;
-      }),
-    [rows, searchFilters, statusFilter, sessionFilter],
+      rows.filter((row) =>
+        matchesAllSearchTerms(searchFilters, row.search_index),
+      ),
+    [rows, searchFilters],
   );
 
-  const filtersActive = hasActiveListFilters(
-    searchFilters,
-    statusFilter,
-    sessionFilter,
-  );
+  const filtersActive = hasActiveListFilters(searchFilters);
 
   function handleBatchSubmitted(batch: PyrolysisBatchDetail) {
     const status = batch.batch_status?.status ?? "pending";
@@ -180,12 +135,12 @@ export default function ProductionPage() {
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Kiln runs
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Each row is one kiln run. The pile is the biochar-level photo on that run. Hub or Mobile is the kiln line.
+            Each row is one kiln run, with its date, kiln, site, operator, and review status.
           </p>
         </div>
         <DownloadExcelButton
@@ -203,47 +158,29 @@ export default function ProductionPage() {
         </div>
       ) : null}
 
-      <ListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        searchFilters={searchFilters}
-        onAddSearchFilter={addSearchFilter}
-        onRemoveSearchFilter={removeSearchFilter}
-        onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search batch, location, comment, feedstock, reviewer notes…"
-        filteredCount={filteredRows.length}
-        totalCount={rows.length}
-        filters={[
-          {
-            id: "review-status",
-            label: "Review status",
-            value: statusFilter,
-            onChange: setStatusFilter,
-            options: [
-              { value: "", label: "All statuses" },
-              ...PYROLYSIS_BATCH_STATUS_VALUES.map((status) => ({
-                value: status,
-                label: pyrolysisBatchStatusValueLabel(status),
-              })),
-            ],
-          },
-          {
-            id: "session-status",
-            label: "Session status",
-            value: sessionFilter,
-            onChange: setSessionFilter,
-            options: sessionStatusOptions,
-          },
-        ]}
-      />
-
       <DataTable
         loading={loading}
         emptyText={
-          filtersActive ? "No batches match your search or filters" : "No data found"
+          filtersActive ? "No batches match your search" : "No data found"
         }
         selectedRowId={selectedId}
         onRowClick={(row) => setSelectedId(String(row.id))}
+        columnLayout
+        lockedColumnKeys={["kiln_run_code"]}
+        toolbar={
+          <ListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            searchFilters={searchFilters}
+            onAddSearchFilter={addSearchFilter}
+            onRemoveSearchFilter={removeSearchFilter}
+            onClearSearchFilters={clearSearchFilters}
+            searchPlaceholder="Search batch, location, comment, feedstock, reviewer notes…"
+            filteredCount={filteredRows.length}
+            totalCount={rows.length}
+            growSearch
+          />
+        }
         columns={[
           { key: "kiln_run_code", label: "Kiln run ID" },
           {

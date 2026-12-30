@@ -76,8 +76,8 @@ export default function ZonesPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Zones
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Manage zones across your network.
+          <p className="mt-1 text-sm text-text-secondary">
+            Zones in the network, with site, contact, class, and status.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">

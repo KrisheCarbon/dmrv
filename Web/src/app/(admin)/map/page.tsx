@@ -8,6 +8,7 @@ import { listFarms } from "../network/farms/actions";
 import { listFarmFields } from "../network/fields/actions";
 import type { FarmDetail } from "@/types";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { outlineButtonClass } from "@/components/outlineButtonClass";
 import type { MapFarmPoint } from "./points";
 import FarmerStats from "./FarmerStats";
 
@@ -190,7 +191,7 @@ export default function MapPage() {
               <button
                 type="button"
                 onClick={() => setView("stats")}
-                className="inline-flex min-h-12 items-center rounded-xl border border-brand-dark bg-white px-4 text-sm font-medium text-brand-dark"
+                className={outlineButtonClass}
               >
                 Farmer stats
               </button>

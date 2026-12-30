@@ -130,7 +130,7 @@ export default function SamplesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Sample"
-        description="Closing at 200 t. Limit 205 t."
+        description="A production batch closes at 200 tonnes and cannot go past 205 tonnes."
       />
       {view.name === "batch" ? (
         <button

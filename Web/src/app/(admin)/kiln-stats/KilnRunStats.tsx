@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { outlineButtonClass } from "@/components/outlineButtonClass";
 import { getKilnRunStats } from "./actions";
 import type { KilnRunMetricSet, KilnRunStats as KilnRunStatsData } from "./stats-types";
 
@@ -136,17 +137,14 @@ export default function KilnRunStats() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl Sbold tracking-tight text-gray-900">Carbon stats</h1>
-          <p className="mt-1 max-w-3xl text-sm text-gray-500">
-            Each site shows how many climapreneurs work there and how many submitted
-            kiln runs are in dMRV. Packed, packed and delivered, mixed, and applied
-            count those kiln runs. Sensor data is the kiln temperature curve for
-            that run. {stats?.sensorRule ?? "A run is 100% acceptable when it reached 350°C and stayed there until quenching."}
+          <p className="mt-1 max-w-3xl text-sm text-text-secondary">
+            Kiln runs at each site, with packing, mixing, application, and whether the temperature rule was met.
           </p>
         </div>
-        <div className="flex shrink-0 items-start gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <DownloadExcelButton
             filename="carbon-stats.xlsx"
             sheets={[
@@ -194,7 +192,7 @@ export default function KilnRunStats() {
           <button
             type="button"
             onClick={() => void load()}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs Smedium text-gray-800 hover:bg-gray-50"
+            className={outlineButtonClass}
           >
             Refresh
           </button>
@@ -240,10 +238,8 @@ export default function KilnRunStats() {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg Sbold text-gray-900">Sites</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                One row is one production site. Climapreneurs are the people
-                assigned to that site&apos;s cluster or kilns, plus anyone who
-                entered a kiln run there.
+              <p className="mt-1 text-sm text-text-secondary">
+                Each production site, with the climapreneurs who work there and the kiln runs entered there.
               </p>
             </div>
             <StatsTable
@@ -283,10 +279,8 @@ export default function KilnRunStats() {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg Sbold text-gray-900">Climapreneurs</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Each row is the kiln runs that climapreneur entered, and how far
-                those runs have gone through packing, mixing, application, and
-                the Rainbow sensor rule.
+              <p className="mt-1 text-sm text-text-secondary">
+                Kiln runs entered by each climapreneur, and how far those runs have gone.
               </p>
             </div>
             <StatsTable

@@ -90,7 +90,7 @@ export default function ProductionBatchSamplePage({
       <PageHeader
         level={embedded ? "section" : "page"}
         title="Final sample"
-        description="One lab sample for each zone batch. It opens when every site sample has a stored QR. Mark it received, then attach the lab report."
+        description="One lab sample for each zone batch, taken after every site sample is recorded."
         action={
           <DownloadExcelButton
             filename="production-batch-samples.xlsx"

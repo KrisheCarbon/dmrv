@@ -17,7 +17,7 @@ export default async function OnlineTrainingsPage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
       <PageHeader
         title="Online trainings"
-        description="A module has a language and a name. Inside it, each video is a heading and a link. Watch them here, then mark each one complete."
+        description="Watch each training video here, then mark it complete."
       />
 
       {canManage ? (

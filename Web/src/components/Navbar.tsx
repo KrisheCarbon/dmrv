@@ -8,9 +8,16 @@ import NotificationMenu from "@/components/NotificationMenu";
 interface NavbarProps {
   initials: string;
   displayName?: string;
+  sidebarOpen?: boolean;
+  onExpandSidebar?: () => void;
 }
 
-export default function Navbar({ initials, displayName }: NavbarProps) {
+export default function Navbar({
+  initials,
+  displayName,
+  sidebarOpen = true,
+  onExpandSidebar,
+}: NavbarProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -36,12 +43,24 @@ export default function Navbar({ initials, displayName }: NavbarProps) {
   }, []);
 
   return (
-    <div className="h-full flex items-center justify-between px-6">
-      <div className="flex items-center">
+    <div className="flex h-full items-center justify-between px-4 lg:px-6">
+      <div className="flex min-w-0 items-center gap-2">
+        {!sidebarOpen && onExpandSidebar ? (
+          <button
+            type="button"
+            onClick={onExpandSidebar}
+            aria-label="Expand sidebar"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-brand-dark hover:bg-brand-dark/5 lg:hidden"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
         <img
           src="/icons/logo-horizontal.png"
           alt="KriSHE Carbon"
-          className="h-11 w-auto"
+          className="h-9 w-auto lg:h-11"
         />
       </div>
 

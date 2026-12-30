@@ -5,7 +5,7 @@ export default function NetworkSupervisorsPage() {
   return (
     <PlaceholderPage
       title="Supervisors"
-      description="Manage supervisor accounts, assignments, and coverage across clusters and villages."
+      description="Supervisor accounts, with the clusters and villages they cover."
       section="Network"
       relatedLinks={getSectionLinks("Network")}
     />

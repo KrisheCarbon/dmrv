@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { downloadExcelButtonClass } from "@/components/outlineButtonClass";
 
 export default function DownloadBiomassCollectionButton() {
   const [pending, setPending] = useState(false);
@@ -35,12 +36,12 @@ export default function DownloadBiomassCollectionButton() {
   }
 
   return (
-    <div className="flex shrink-0 flex-col items-start gap-2">
+    <div className="flex shrink-0 flex-col items-end gap-1">
       <button
         type="button"
         onClick={download}
         disabled={pending}
-        className="inline-flex min-h-12 items-center rounded-xl border border-brand-dark bg-white px-4 text-sm font-medium text-brand-dark transition hover:bg-brand-surface disabled:opacity-50"
+        className={downloadExcelButtonClass}
       >
         {pending ? "Preparing Excel…" : "Download Excel"}
       </button>

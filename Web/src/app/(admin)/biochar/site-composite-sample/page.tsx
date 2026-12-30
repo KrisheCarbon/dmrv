@@ -86,7 +86,7 @@ export default function SiteCompositeSamplePage({
       <PageHeader
         level={embedded ? "section" : "page"}
         title="Site composite sample"
-        description="Photograph the pile. Scan the packet QR. That QR is the sample id."
+        description="Photograph the mixed pile and scan the packet QR to set the sample id."
         action={
           <DownloadExcelButton
             filename="site-composite-samples.xlsx"

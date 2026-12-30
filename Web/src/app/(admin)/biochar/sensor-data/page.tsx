@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { outlineButtonClass } from "@/components/outlineButtonClass";
 import PageHeader from "@/components/PageHeader";
 import DataTable from "@/components/table/DataTable";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
@@ -106,7 +107,7 @@ export default function SensorDataPage() {
     <div className="space-y-8">
       <PageHeader
         title="Sensor data"
-        description="Select a module by IMEI. Module live or off is shown first. Each kiln is listed with its port. A -500 reading means that thermocouple is disconnected or faulty."
+        description="Pick a sensor module by IMEI to see live kiln readings and saved recordings."
         action={
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             <button
@@ -150,7 +151,7 @@ export default function SensorDataPage() {
           <button
             type="button"
             onClick={() => void loadBatches()}
-            className="min-h-12 rounded-xl border border-border px-4 text-sm text-brand-dark"
+            className={outlineButtonClass}
           >
             Refresh
           </button>

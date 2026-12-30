@@ -6,9 +6,17 @@ import { PAGE_SIZE_OPTIONS } from "@krishecarbon/shared";
 import type { DataTableColumn } from "@/types";
 import type { DbRow } from "@/types/entities";
 import CircularLoader from "@/components/CircularLoader";
+import { usePortalUserId } from "@/components/DmrvViewerGate";
 import { usePersistedState } from "@/hooks/usePersistedState";
 import RowsPerPageMenu, { Chevron } from "./RowsPerPageMenu";
 import ColumnHeader, { BLANK_FILTER_LABEL, BLANK_FILTER_VALUE } from "./ColumnHeader";
+import ColumnLayoutMenu from "./ColumnLayoutMenu";
+import {
+  defaultColumnLayout,
+  parseColumnLayout,
+  resolveColumnLayout,
+  visibleColumnKeys,
+} from "./columnLayout";
 
 type SortDir = "asc" | "desc";
 
@@ -50,6 +58,12 @@ interface DataTableProps<T extends DbRow = DbRow> {
   initialPageSize?: number;
   /** Distinguishes more than one table on the same page when filters are saved. */
   persistId?: string;
+  /** Let this person show, hide, and reorder columns. Saved in this browser. */
+  columnLayout?: boolean;
+  /** Columns that stay visible when the layout can be changed. Defaults to the first column. */
+  lockedColumnKeys?: string[];
+  /** Search or other controls shown on the same row as the Modify columns button. */
+  toolbar?: ReactNode;
 }
 
 export const DEFAULT_TABLE_QUERY: DataTableQuery = {
@@ -147,9 +161,43 @@ export default function DataTable<T extends DbRow = DbRow>({
   server,
   initialPageSize = 10,
   persistId = "main",
+  columnLayout = true,
+  lockedColumnKeys,
+  toolbar,
 }: DataTableProps<T>) {
   const pathname = usePathname();
+  const userId = usePortalUserId();
   const persistKey = `krishecarbon:table:${pathname}:${persistId}`;
+  const catalogKey = columns.map((col) => col.key).join("\0");
+  const resolvedLockedKeys =
+    lockedColumnKeys && lockedColumnKeys.length > 0
+      ? lockedColumnKeys
+      : columns[0]
+        ? [columns[0].key]
+        : [];
+  const lockedKey = resolvedLockedKeys.join("\0");
+  const locked = useMemo(() => new Set(resolvedLockedKeys), [lockedKey]);
+  const defaultLayout = useMemo(
+    () => defaultColumnLayout(columns.map((col) => col.key)),
+    [catalogKey],
+  );
+  const [storedLayout, setStoredLayout] = usePersistedState(
+    columnLayout
+      ? `krishecarbon:table-columns:${userId || "anon"}:${pathname}:${persistId}`
+      : undefined,
+    defaultLayout,
+    parseColumnLayout,
+  );
+  const layout = resolveColumnLayout(
+    columns.map((col) => col.key),
+    storedLayout,
+    locked,
+  );
+  const shownColumns = columnLayout
+    ? visibleColumnKeys(layout, locked)
+        .map((key) => columns.find((col) => col.key === key))
+        .filter((col): col is DataTableColumn<T> => Boolean(col))
+    : columns;
   const fallbackQuery = useMemo<DataTableQuery>(
     () => ({ ...DEFAULT_TABLE_QUERY, pageSize: initialPageSize }),
     [initialPageSize],
@@ -234,6 +282,39 @@ export default function DataTable<T extends DbRow = DbRow>({
     update({ filters: nextSearch, valueFilters: nextValues });
   }
 
+  function applyLayout(next: typeof layout) {
+    const resolved = resolveColumnLayout(
+      columns.map((col) => col.key),
+      next,
+      locked,
+    );
+    const visible = new Set(visibleColumnKeys(resolved, locked));
+    setStoredLayout(resolved);
+    const nextSearch = { ...draftFilters };
+    const nextValues = { ...query.valueFilters };
+    let filtersChanged = false;
+    for (const col of columns) {
+      if (visible.has(col.key)) continue;
+      if ((nextSearch[col.key] ?? "") !== "") {
+        nextSearch[col.key] = "";
+        filtersChanged = true;
+      }
+      if (nextValues[col.key] != null) {
+        nextValues[col.key] = null;
+        filtersChanged = true;
+      }
+    }
+    const sortHidden = query.sortKey != null && !visible.has(query.sortKey);
+    if (filtersChanged || sortHidden) {
+      setDraftFilters(nextSearch);
+      update({
+        filters: nextSearch,
+        valueFilters: nextValues,
+        sortKey: sortHidden ? null : query.sortKey,
+      });
+    }
+  }
+
   function toggleSort(key: string) {
     if (query.sortKey === key) {
       update({ sortDir: query.sortDir === "asc" ? "desc" : "asc" });
@@ -245,9 +326,9 @@ export default function DataTable<T extends DbRow = DbRow>({
   const processedRows = useMemo(() => {
     if (server) return rows;
     const filtered = rows.filter((row) =>
-      columns.every((col) => rowMatchesColumn(col, row, query, false)),
+      shownColumns.every((col) => rowMatchesColumn(col, row, query, false)),
     );
-    const col = query.sortKey ? columns.find((item) => item.key === query.sortKey) : null;
+    const col = query.sortKey ? shownColumns.find((item) => item.key === query.sortKey) : null;
     if (!col) return filtered;
     return [...filtered].sort((a, b) => {
       const left = sortKeyValue(col, a);
@@ -256,21 +337,21 @@ export default function DataTable<T extends DbRow = DbRow>({
       if (left > right) return query.sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [server, rows, columns, query]);
+  }, [server, rows, shownColumns, query]);
 
   const uniqueValues = useMemo(() => {
     const map = new Map<string, string[]>();
     if (server) {
-      for (const col of columns) {
+      for (const col of shownColumns) {
         if (!columnIsFilterable(col, true)) continue;
         map.set(col.key, server.values?.[col.key] ?? []);
       }
       return map;
     }
-    for (const col of columns) {
+    for (const col of shownColumns) {
       if (!columnIsFilterable(col, false)) continue;
       const others = rows.filter((row) =>
-        columns.every((other) =>
+        shownColumns.every((other) =>
           other.key === col.key ? true : rowMatchesColumn(other, row, query, false),
         ),
       );
@@ -282,7 +363,7 @@ export default function DataTable<T extends DbRow = DbRow>({
       map.set(col.key, values);
     }
     return map;
-  }, [server, server?.values, rows, columns, query]);
+  }, [server, server?.values, rows, shownColumns, query]);
 
   const total = server ? server.total : processedRows.length;
   const pageCount = Math.max(1, Math.ceil(total / query.pageSize));
@@ -297,8 +378,8 @@ export default function DataTable<T extends DbRow = DbRow>({
     else setLocalQuery({ ...query, page: target });
   }
 
-  const colSpan = columns.length + (actions ? 1 : 0);
-  const activeFilters = columns.flatMap((col) => {
+  const colSpan = shownColumns.length + (actions ? 1 : 0);
+  const activeFilters = shownColumns.flatMap((col) => {
     if (!columnIsFilterable(col, Boolean(server))) return [];
     const selected = query.valueFilters[col.key];
     const search = (draftFilters[col.key] ?? "").trim();
@@ -352,12 +433,28 @@ export default function DataTable<T extends DbRow = DbRow>({
           ) : null}
         </div>
       ) : null}
+      {toolbar || columnLayout ? (
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          {toolbar ? <div className="min-w-0 w-full flex-1">{toolbar}</div> : <div className="flex-1" />}
+          {columnLayout ? (
+            <div className="w-full md:w-auto md:shrink-0">
+              <ColumnLayoutMenu
+                columns={columns.map((col) => ({ key: col.key, label: col.label }))}
+                layout={layout}
+                lockedKeys={locked}
+                onChange={applyLayout}
+                onReset={() => applyLayout(defaultLayout)}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="border-b border-neutral-200 bg-white">
               <tr>
-                {columns.map((col) => {
+                {shownColumns.map((col) => {
                   const filterable = columnIsFilterable(col, Boolean(server));
                   const sortable = col.sortable ?? true;
                   const active = query.sortKey === col.key;
@@ -443,7 +540,7 @@ export default function DataTable<T extends DbRow = DbRow>({
                         .filter(Boolean)
                         .join(" ")}
                     >
-                      {columns.map((col) => (
+                      {shownColumns.map((col) => (
                         <td
                           key={col.key}
                           className="px-4 py-4 text-sm text-neutral-800"

@@ -54,8 +54,8 @@ export default function FarmsPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Farms
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Manage farmer records, crops, and biomass potential.
+          <p className="mt-1 text-sm text-text-secondary">
+            Farms, with the farmer, land size, and potential biomass.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">

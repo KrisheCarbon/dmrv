@@ -4,8 +4,7 @@ import { canAccessWebPortal } from "@krishecarbon/shared";
 import { fetchPortalProfile } from "@/lib/portalRole";
 import { getPortalAccessToken } from "@/lib/portalToken";
 
-import Sidebar from "@/components/Sidebar";
-import Navbar from "@/components/Navbar";
+import AdminShell from "@/components/AdminShell";
 import SessionKeepAlive from "@/components/SessionKeepAlive";
 import DmrvViewerGate from "@/components/DmrvViewerGate";
 
@@ -33,24 +32,17 @@ export default async function AdminLayout({
     "U";
 
   return (
-    <div className="flex h-svh min-h-0 flex-col overflow-hidden bg-gray-50 text-gray-900">
+    <>
       <SessionKeepAlive />
-      <header className="relative z-20 h-16 flex-shrink-0 border-b border-gray-200 bg-white">
-        <Navbar initials={initials.toUpperCase()} displayName={displayName} />
-      </header>
-
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="w-64 flex-shrink-0 overflow-y-auto overscroll-y-contain border-r border-gray-200 bg-white">
-          <Sidebar role={profile.role} />
-        </aside>
-
-        <main
-          id="admin-main-scroll"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-6"
-        >
-          <DmrvViewerGate role={profile.role}>{children}</DmrvViewerGate>
-        </main>
-      </div>
-    </div>
+      <AdminShell
+        role={profile.role}
+        initials={initials.toUpperCase()}
+        displayName={displayName}
+      >
+        <DmrvViewerGate role={profile.role} userId={profile.id}>
+          {children}
+        </DmrvViewerGate>
+      </AdminShell>
+    </>
   );
 }

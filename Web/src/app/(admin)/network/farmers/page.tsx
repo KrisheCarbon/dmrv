@@ -292,10 +292,10 @@ export default function FarmersPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Farmers
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
+          <p className="mt-1 text-sm text-text-secondary">
             {readOnly
-              ? "Farmer names, locations, acreage, and soil sample status. View only."
-              : "Farmer info, farms, soil samples, reports, and biomass collection."}
+              ? "Farmers, with location, land, and soil sample status. View only."
+              : "Farmers, with location, land, soil samples, and collection records."}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">

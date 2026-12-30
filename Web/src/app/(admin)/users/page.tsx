@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { browserData, fetchOwnProfile } from "@/lib/awsDataBrowser";
 import { canEditUser, formatRoleLabel, getUserManagementHint, type UserRole } from "@/lib/roles";
 import DataTable from "@/components/table/DataTable";
-import RoleSelect from "@/components/RoleSelect";
 import AddUserModal from "./AddUserModal";
 import EditUserModal from "./EditUserModal";
 import { resendSignupEmail, sendPasswordReset } from "./actions";
@@ -38,8 +37,6 @@ export default function UsersPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [editUser, setEditUser] = useState<UserProfile | null>(null);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
   const [resendLoading, setResendLoading] = useState<string | null>(null);
   const [resetLoading, setResetLoading] = useState<string | null>(null);
 
@@ -114,22 +111,20 @@ export default function UsersPage() {
 
   const filteredRows = rows.filter((r) => {
     const query = search.toLowerCase();
-    const matchesSearch =
+    return (
       r.name.toLowerCase().includes(query) ||
       r.email.toLowerCase().includes(query) ||
-      r.phone.toLowerCase().includes(query);
-    const matchesStatus = !statusFilter || r.status === statusFilter;
-    const matchesRole = !roleFilter || r.raw.role === roleFilter;
-    return matchesSearch && matchesStatus && matchesRole;
+      r.phone.toLowerCase().includes(query)
+    );
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Users</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage Admin, Manager, Supervisor, and Climapreneur accounts
+          <p className="mt-1 text-sm text-text-secondary">
+            Portal accounts for admins, managers, supervisors, and climapreneurs.
           </p>
         </div>
         {actorRole ? (
@@ -157,28 +152,9 @@ export default function UsersPage() {
       <div className="flex flex-wrap gap-3 items-center">
         <input
           placeholder="Search by name, email, or phone"
-          className="border px-3 py-2 rounded text-sm w-64"
+          className="min-h-12 w-full rounded-xl border px-3 py-2 text-sm sm:w-64"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <select
-          className="border px-3 py-2 rounded text-sm"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="">All statuses</option>
-          <option value="Active">Active</option>
-          <option value="Pending signup">Pending signup</option>
-          <option value="Disabled">Disabled</option>
-        </select>
-
-        <RoleSelect
-          className="border px-3 py-2 rounded text-sm"
-          value={roleFilter}
-          includeAllOption
-          allOptionLabel="All roles"
-          onChange={setRoleFilter}
         />
       </div>
 

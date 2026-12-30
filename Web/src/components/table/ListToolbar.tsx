@@ -28,10 +28,12 @@ interface ListToolbarProps {
   filters?: ListFilterSelect[];
   filteredCount?: number;
   totalCount?: number;
+  /** Let the search field fill the row, for layouts that put another control beside it. */
+  growSearch?: boolean;
 }
 
 const selectClassName =
-  "rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-dark";
+  "min-h-12 rounded-xl border border-border bg-white px-3 py-2 text-sm text-neutral-900 focus:border-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-dark";
 
 function FilterOptions({ options }: { options: ListFilterOption[] }) {
   const ungrouped = options.filter((option) => !option.group);
@@ -74,6 +76,7 @@ export default function ListToolbar({
   filters = [],
   filteredCount,
   totalCount,
+  growSearch = false,
 }: ListToolbarProps) {
   const showCount =
     totalCount != null &&
@@ -98,13 +101,13 @@ export default function ListToolbar({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="w-full min-w-[14rem] max-w-xl space-y-1.5">
-          <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 focus-within:border-brand-dark focus-within:ring-1 focus-within:ring-brand-dark">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className={`min-w-0 space-y-1.5 ${growSearch ? "w-full sm:flex-1" : "w-full max-w-xl"}`}>
+          <div className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-xl border border-border bg-white px-2 py-1.5 focus-within:border-brand-dark focus-within:ring-1 focus-within:ring-brand-dark">
             {searchFilters.map((term) => (
               <span
                 key={term}
-                className="inline-flex max-w-full items-center gap-1 rounded-md bg-brand-dark/10 py-0.5 pl-2 pr-1 text-xs font-medium text-brand-dark"
+                className="inline-flex max-w-full items-center gap-1 rounded-xl bg-brand-dark/10 py-0.5 pl-2 pr-1 text-xs font-medium text-brand-dark"
               >
                 <span className="truncate">{term}</span>
                 <button
@@ -125,7 +128,7 @@ export default function ListToolbar({
                   ? "Add another filter…"
                   : searchPlaceholder
               }
-              className="min-w-[8rem] flex-1 border-0 bg-transparent px-1 py-1 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-0"
+              className="min-w-0 flex-1 border-0 bg-transparent px-1 py-1 text-sm text-neutral-900 placeholder:text-text-secondary focus:outline-none focus:ring-0"
               value={searchDraft}
               onChange={(event) => onSearchDraftChange(event.target.value)}
               onKeyDown={handleSearchKeyDown}
@@ -136,7 +139,7 @@ export default function ListToolbar({
             <button
               type="button"
               onClick={onClearSearchFilters}
-              className="text-xs font-medium text-neutral-500 hover:text-neutral-800"
+              className="text-xs font-medium text-text-secondary hover:text-brand-dark"
             >
               Clear search filters
             </button>
@@ -144,11 +147,11 @@ export default function ListToolbar({
         </div>
 
         {filters.map((filter) => (
-          <label key={filter.id} className="flex items-center gap-2">
+          <label key={filter.id} className="flex w-full items-center gap-2 sm:w-auto">
             <span className="sr-only">{filter.label}</span>
             <select
               aria-label={filter.label}
-              className={selectClassName}
+              className={`${selectClassName} w-full sm:w-auto`}
               value={filter.value}
               onChange={(event) => filter.onChange(event.target.value)}
             >
@@ -159,7 +162,7 @@ export default function ListToolbar({
       </div>
 
       {showCount ? (
-        <p className="text-xs text-neutral-500">
+        <p className="text-xs text-text-secondary">
           Showing {filteredCount} of {totalCount}
         </p>
       ) : null}

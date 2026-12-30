@@ -98,8 +98,8 @@ export default function OperationsTrainingsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Trainings</h1>
-          <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            Sessions held for zones, with the attendance sheet, materials, and photos.
+          <p className="mt-1 max-w-3xl text-sm text-text-secondary">
+            Training sessions, with attendance, materials, and photos.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">

@@ -125,9 +125,7 @@ export default function PaymentsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Payments</h1>
           <p className="mt-1 max-w-3xl text-sm text-text-secondary">
-            Each climapreneur and supervisor under a cluster has their own amount earned, amount
-            paid, and pending amount. Rate cards set what an entry is worth, and a recorded
-            payment needs a proof file.
+            Earned, paid, and pending amounts for each climapreneur and supervisor.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -595,6 +593,7 @@ function StatementPanel({
       ) : null}
 
       <DataTable
+        persistId="people"
         loading={loading}
         emptyText="No climapreneur or supervisor has a farmer, farm, or other record on file yet."
         onRowClick={(row) => onSelect(String(row.id))}
@@ -739,9 +738,10 @@ function PaymentHistory({
       <Stat
         label="Paid in these dates"
         value={paid != null ? formatInr(paid) : "—"}
-        hint="Each row is one payment, with its proof"
+        hint="Each payment, with its proof file"
       />
       <DataTable
+        persistId="ledger"
         loading={loading}
         emptyText="No payments recorded in these dates."
         columns={[

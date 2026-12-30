@@ -116,8 +116,8 @@ export default function RegisterIntentAdminPage() {
             <h1 className="text-2xl Sbold text-gray-900">
               Intents Management
             </h1>
-            <p className="text-sm Snormal text-gray-500">
-              Review, approve, or reject submitted intents
+            <p className="text-sm text-text-secondary">
+              Submitted intents, ready to review, approve, or reject.
             </p>
           </div>
           <DownloadExcelButton

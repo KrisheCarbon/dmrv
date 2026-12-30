@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  APPLICATION_ENTRY_REVIEW_STATUS_VALUES,
-  applicationEntryReviewStatusLabel,
   type ApplicationEntryReviewStatus,
   type ApplicationPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
@@ -116,7 +114,6 @@ export default function ApplicationPage() {
     removeSearchFilter,
     clearSearchFilters,
   } = useSearchFilterChips();
-  const [statusFilter, setStatusFilter] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -160,18 +157,13 @@ export default function ApplicationPage() {
 
   const filteredRows = useMemo(
     () =>
-      rows.filter((row) => {
-        const matchesStatus = !statusFilter || row.status_raw === statusFilter;
-        const matchesQuery = matchesAllSearchTerms(
-          searchFilters,
-          row.search_index,
-        );
-        return matchesStatus && matchesQuery;
-      }),
-    [rows, searchFilters, statusFilter],
+      rows.filter((row) =>
+        matchesAllSearchTerms(searchFilters, row.search_index),
+      ),
+    [rows, searchFilters],
   );
 
-  const filtersActive = hasActiveListFilters(searchFilters, statusFilter);
+  const filtersActive = hasActiveListFilters(searchFilters);
 
   function handleEntrySubmitted(entry: ApplicationEntryDetail) {
     const reviewStatus = resolveReviewStatus(entry);
@@ -222,10 +214,8 @@ export default function ApplicationPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Application
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Biochar applied on an onboarded farm. Farm acres are the mapped plot.
-            Applied acres are the polygon drawn where the biochar went. The photo must be
-            inside the farm and within 100 m of that applied area.
+          <p className="mt-1 text-sm text-text-secondary">
+            Biochar applied on a farmer plot, with the mapped farm and the applied area.
           </p>
         </div>
         <DownloadExcelButton
@@ -242,39 +232,26 @@ export default function ApplicationPage() {
         </div>
       ) : null}
 
-      <ListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        searchFilters={searchFilters}
-        onAddSearchFilter={addSearchFilter}
-        onRemoveSearchFilter={removeSearchFilter}
-        onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search farm, comment, media, operator, batch, reviewer notes…"
-        filteredCount={filteredRows.length}
-        totalCount={rows.length}
-        filters={[
-          {
-            id: "review-status",
-            label: "Review status",
-            value: statusFilter,
-            onChange: setStatusFilter,
-            options: [
-              { value: "", label: "All statuses" },
-              ...APPLICATION_ENTRY_REVIEW_STATUS_VALUES.map((status) => ({
-                value: status,
-                label: applicationEntryReviewStatusLabel(status),
-              })),
-            ],
-          },
-        ]}
-      />
-
       <DataTable
         loading={loading}
         emptyText={
-          filtersActive ? "No entries match your search or filters" : "No data found"
+          filtersActive ? "No entries match your search" : "No data found"
         }
         selectedRowId={selectedId}
+        toolbar={
+          <ListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            searchFilters={searchFilters}
+            onAddSearchFilter={addSearchFilter}
+            onRemoveSearchFilter={removeSearchFilter}
+            onClearSearchFilters={clearSearchFilters}
+            searchPlaceholder="Search farm, comment, media, operator, batch, reviewer notes…"
+            filteredCount={filteredRows.length}
+            totalCount={rows.length}
+            growSearch
+          />
+        }
         onRowClick={(row) => setSelectedId(String(row.id))}
         columns={[
           { key: "time", label: "Time" },

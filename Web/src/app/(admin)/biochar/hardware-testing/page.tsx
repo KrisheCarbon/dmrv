@@ -243,7 +243,7 @@ export default function HardwareTestingPage() {
     <div className="space-y-8">
       <PageHeader
         title="Hardware testing"
-        description="Type an IMEI and test it. A tested IMEI stays in the list until you remove it. Each selected port is plotted on its own graph."
+        description="Enter an IMEI to test a sensor and plot each selected port."
         action={
           <DownloadExcelButton
             filename="hardware-test.xlsx"

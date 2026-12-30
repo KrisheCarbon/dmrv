@@ -81,8 +81,8 @@ export default function ClimapreneursPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Climapreneurs
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Manage climapreneur accounts and bank details for payouts.
+          <p className="mt-1 text-sm text-text-secondary">
+            Climapreneur accounts and the bank details used for payouts.
           </p>
         </div>
       </div>
