@@ -79,14 +79,8 @@ export default function SensorDataPage() {
       const data = await listKilnBatches();
       setBatches(data);
       setRows(data.map((batch) => toTableRow(batch)));
-
-      if (data.length > 0) {
-        setSelectedId(data[0].id);
-        await loadBatchDetail(data[0].id);
-      } else {
-        setSelectedId(null);
-        setSelectedBatch(null);
-      }
+      setSelectedId(null);
+      setSelectedBatch(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load sensor batches");
       setBatches([]);
@@ -95,7 +89,7 @@ export default function SensorDataPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [loadBatchDetail]);
+  }, []);
 
   useEffect(() => {
     void loadBatches();
@@ -112,7 +106,7 @@ export default function SensorDataPage() {
     <div className="space-y-8">
       <PageHeader
         title="Sensor data"
-        description="Pick a sensor and a port, then a date and time. Times are India Standard Time. Batch recordings from the kiln app are below."
+        description="Select a module by IMEI. Green means live, white means off. Kontikki links stay in a fixed order. Readings load for the selected day only."
         action={
           <DownloadExcelButton
             filename="sensor-batches.xlsx"
@@ -138,13 +132,16 @@ export default function SensorDataPage() {
         </div>
       ) : null}
 
-      <section className="space-y-4">
+      <details className="space-y-4 rounded-2xl border border-border bg-white p-4">
+        <summary className="cursor-pointer text-sm font-medium text-brand-dark">
+          Kiln app recordings
+        </summary>
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-sm uppercase tracking-wide text-gray-500">Batch recordings</h2>
+          <h2 className="text-sm uppercase tracking-wide text-text-secondary">Batch recordings</h2>
           <button
             type="button"
             onClick={() => void loadBatches()}
-            className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+            className="min-h-12 rounded-xl border border-border px-4 text-sm text-brand-dark"
           >
             Refresh
           </button>
@@ -158,12 +155,13 @@ export default function SensorDataPage() {
           selectedRowId={selectedId}
           onRowClick={(row) => handleSelectBatch(String(row.id))}
         />
-      </section>
+      </details>
 
+      {selectedBatch || loadingDetail ? (
       <section className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-sm uppercase tracking-wide text-gray-500">
+            <h2 className="text-sm uppercase tracking-wide text-text-secondary">
               Temperature vs time
             </h2>
             {activeSummary ? (
@@ -218,6 +216,7 @@ export default function SensorDataPage() {
           </div>
         )}
       </section>
+      ) : null}
     </div>
   );
 }

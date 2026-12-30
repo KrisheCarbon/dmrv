@@ -335,6 +335,44 @@ export function hardwareImei(hardwareId: string): string | null {
   return embedded ? embedded[embedded.length - 1] : null;
 }
 
+function imeiLuhnOk(imei: string) {
+  if (!/^\d{15}$/.test(imei)) return false;
+  let sum = 0;
+  for (let i = 0; i < 15; i += 1) {
+    let digit = Number(imei[14 - i]);
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * IMEI for a stored sensor id, a kiln name such as `krishe-kiln-01`,
+ * a full module id, or a payload that carries the IMEI.
+ */
+export function resolveHardwareImei(
+  hardwareId: string | null | undefined,
+  payload?: Record<string, unknown> | null,
+): string | null {
+  const trimmed = hardwareId?.trim() ?? "";
+  const mappedModule = trimmed ? MODULE_BY_DEVICE[trimmed.toLowerCase()] : null;
+  const mappedDevice = trimmed ? DEVICE_BY_MODULE[trimmed.toLowerCase()] : null;
+  const mappedFromDevice = mappedDevice ? MODULE_BY_DEVICE[mappedDevice] : null;
+  for (const candidate of [trimmed, mappedModule, mappedFromDevice]) {
+    if (!candidate) continue;
+    const imei = hardwareImei(candidate);
+    if (imei && imeiLuhnOk(imei)) return imei;
+  }
+  if (!payload) return null;
+  for (const imei of JSON.stringify(payload).match(/\d{15}/g) ?? []) {
+    if (imeiLuhnOk(imei)) return imei;
+  }
+  return null;
+}
+
 /**
  * Device ids to ask for, kiln name first.
  * `krishe-kiln-01` holds the readings. The bare IMEI is only a last resort.
