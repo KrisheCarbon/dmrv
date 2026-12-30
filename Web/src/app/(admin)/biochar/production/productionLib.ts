@@ -171,6 +171,9 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
 
 export interface PyrolysisBatchTableRow extends DbRow {
   id: string;
+  kiln_run_code?: string;
+  run_date: string;
+  run_date_iso: string;
   batch_label: string;
   kontikki_code: string;
   kiln_use: string;
@@ -207,6 +210,70 @@ export function batchPhotoUrl(
   return typeof value === "string" ? value : null;
 }
 
+const KILN_RUN_CODE_DATE = /-(\d{2})(\d{2})(\d{2})-\d+$/;
+const IST = "Asia/Kolkata";
+
+function isoDateParts(iso: string): { year: number; month: number; day: number } | null {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function isoFromStamp(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return isoDateParts(value.slice(0, 10)) ? value.slice(0, 10) : null;
+  }
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Calendar day of the kiln run, as YYYY-MM-DD. Prefer the day stored in the kiln run ID. */
+export function kilnRunDateIso(batch: {
+  kiln_run_code?: string | null;
+  entered_at?: string | null;
+  created_at?: string | null;
+}): string | null {
+  const code = batch.kiln_run_code?.trim() ?? "";
+  const match = code.match(KILN_RUN_CODE_DATE);
+  if (match) {
+    const day = match[1];
+    const month = match[2];
+    const year = String(2000 + Number(match[3]));
+    const iso = `${year}-${month}-${day}`;
+    if (isoDateParts(iso)) return iso;
+  }
+  return isoFromStamp(batch.entered_at) ?? isoFromStamp(batch.created_at);
+}
+
+/** Show the kiln run day as 30/12/2026. */
+export function formatKilnRunDate(batch: {
+  kiln_run_code?: string | null;
+  entered_at?: string | null;
+  created_at?: string | null;
+}): string {
+  const iso = kilnRunDateIso(batch);
+  const parts = iso ? isoDateParts(iso) : null;
+  if (!parts) return "—";
+  return `${String(parts.day).padStart(2, "0")}/${String(parts.month).padStart(2, "0")}/${parts.year}`;
+}
+
 export function formatBatchLabel(batch: {
   batch_number?: string | null;
   generated_batch_code?: string | null;
@@ -226,6 +293,8 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.batch_number,
     batch.generated_batch_code,
     batch.kiln_run_code,
+    formatKilnRunDate(batch),
+    kilnRunDateIso(batch),
     batch.kontikki_code,
     batch.kontikki_id,
     batch.kiln_use,

@@ -23,6 +23,7 @@ import {
   batchPhotoUrl,
   formatDateTime,
   formatFlagStatus,
+  formatKilnRunDate,
   formatReviewStatus,
   flagMap,
   flagStatusTone,
@@ -98,9 +99,18 @@ export default function PyrolysisBatchDetailView({
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <dl>
           {data.protocol === "rainbow" ? (
-            <DetailRow label="Kiln run ID">
-              {data.kiln_run_code?.trim() ? data.kiln_run_code : "—"}
-            </DetailRow>
+            <>
+              <DetailRow label="Kiln run ID">
+                {data.kiln_run_code?.trim() ? data.kiln_run_code : "—"}
+              </DetailRow>
+              <DetailRow label="Date">
+                {formatKilnRunDate({
+                  kiln_run_code: data.kiln_run_code,
+                  entered_at: data.info_saved_at ?? data.created_at,
+                  created_at: data.created_at,
+                })}
+              </DetailRow>
+            </>
           ) : null}
           <DetailRow label="Field batch">
             {data.batch_number?.trim() ? data.batch_number : "—"}

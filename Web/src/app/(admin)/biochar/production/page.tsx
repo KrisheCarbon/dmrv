@@ -22,7 +22,9 @@ import DeleteKilnRunDialog from "./DeleteKilnRunDialog";
 import { usePortalRole } from "@/components/DmrvViewerGate";
 import {
   formatBatchLabel,
+  formatKilnRunDate,
   formatReviewStatus,
+  kilnRunDateIso,
   productionBatchSearchIndex,
   reviewStatusTone,
   type PyrolysisBatchDetail,
@@ -82,6 +84,8 @@ export default function ProductionPage() {
         data.map((batch) => ({
           id: batch.id,
           kiln_run_code: batch.kiln_run_code?.trim() || "—",
+          run_date: formatKilnRunDate(batch),
+          run_date_iso: kilnRunDateIso(batch) ?? "",
           batch_label: formatBatchLabel(batch),
           kontikki_code: batch.kontikki_code,
           kiln_use: batch.kiln_use === "mobile" ? "Mobile" : batch.kiln_use === "hub" ? "Hub" : "—",
@@ -242,6 +246,12 @@ export default function ProductionPage() {
         onRowClick={(row) => setSelectedId(String(row.id))}
         columns={[
           { key: "kiln_run_code", label: "Kiln run ID" },
+          {
+            key: "run_date",
+            label: "Date",
+            filterPlaceholder: "Search date",
+            sortValue: (row) => String(row.run_date_iso || ""),
+          },
           { key: "batch_label", label: "Batch" },
           { key: "kontikki_code", label: "Kontikki" },
           {
