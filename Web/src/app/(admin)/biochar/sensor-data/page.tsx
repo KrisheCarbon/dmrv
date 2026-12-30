@@ -106,21 +106,30 @@ export default function SensorDataPage() {
     <div className="space-y-8">
       <PageHeader
         title="Sensor data"
-        description="Select a module by IMEI. Green means live, white means off. Kontikki links stay in a fixed order. Readings load for the selected day only."
+        description="Select a module by IMEI. Module live or off is shown first. Each kiln is listed with its port. A -500 reading means that thermocouple is disconnected or faulty."
         action={
-          <DownloadExcelButton
-            filename="sensor-batches.xlsx"
-            sheet="Sensor batches"
-            columns={[
-              { label: "Batch", key: "batch_name" },
-              { label: "Kontikki", key: "kontikki_code" },
-              { label: "Sensor ID", key: "kiln_id" },
-              { label: "Start (UTC)", key: "start_time" },
-              { label: "Duration", key: "duration" },
-              { label: "Points", key: "data_points" },
-            ]}
-            rows={rows}
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("krishe-open-sensor-names"))}
+              className="min-h-12 rounded-xl bg-brand-dark px-4 text-sm text-white"
+            >
+              Name sensors
+            </button>
+            <DownloadExcelButton
+              filename="sensor-batches.xlsx"
+              sheet="Sensor batches"
+              columns={[
+                { label: "Batch", key: "batch_name" },
+                { label: "Kontikki", key: "kontikki_code" },
+                { label: "Sensor ID", key: "kiln_id" },
+                { label: "Start (UTC)", key: "start_time" },
+                { label: "Duration", key: "duration" },
+                { label: "Points", key: "data_points" },
+              ]}
+              rows={rows}
+            />
+          </div>
         }
       />
 

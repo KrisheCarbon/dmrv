@@ -15,7 +15,7 @@ import {
 import { PYROLYSIS_CREDIT_MIN_TEMPERATURE_C } from "@krishecarbon/shared";
 import { listKontikkis } from "../../network/kontikkis/actions";
 import { HARDWARE_PORTS, readPort, type HardwarePort } from "../hardware-testing/ports";
-import { hardwarePortFromKilnPortId, readingsForKilnPort } from "../production/productionHardware";
+import { hardwarePortFromKilnPortId } from "../production/productionHardware";
 import {
   getReadingsForSensorModule,
   listLiveSensors,
@@ -24,6 +24,14 @@ import {
   type SensorReadingRow,
 } from "./liveActions";
 import { groupSensorModules, type SensorModule } from "./sensorModules";
+import {
+  EMPTY_SENSOR_NAMES,
+  parseSensorNames,
+  SENSOR_NAMES_KEY,
+  sensorDisplayName,
+} from "./sensorNames";
+import { usePersistedState } from "@/hooks/usePersistedState";
+import Modal from "@/components/Modal";
 import type { KontikkiDetail } from "@/types";
 
 const POLL_MS = 15_000;
@@ -189,18 +197,93 @@ function portChoicesFor(module: SensorModule | null): Array<{ portId: string; ki
     .map(([portId, kilnCodes]) => ({ portId, kilnCodes }));
 }
 
-function temperatureCells(reading: SensorReadingRow, portId: string | null) {
-  const ports: HardwarePort[] = portId
-    ? ([hardwarePortFromKilnPortId(portId)].filter(Boolean) as HardwarePort[])
-    : [...HARDWARE_PORTS];
-  return ports.map((port) => {
-    const value = readPort(reading.payload, port, ports.length === 1);
+type ProbeState = "reading" | "disconnected" | "missing";
+
+interface ProbeStatus {
+  port: HardwarePort;
+  state: ProbeState;
+  celsius: number | null;
+  raw: string | null;
+  text: string;
+}
+
+function isDisconnectedRaw(raw: string | null) {
+  if (raw == null || raw.trim() === "") return false;
+  const number = Number(raw);
+  return Number.isFinite(number) && number <= -500;
+}
+
+function probeStatus(payload: Record<string, unknown> | null | undefined, port: HardwarePort): ProbeStatus {
+  const value = readPort(payload, port, false);
+  if (isDisconnectedRaw(value.raw) || (value.outOfRange && value.raw != null && Number(value.raw) <= -40)) {
     return {
       port,
-      text: value.celsius != null ? `${value.celsius.toFixed(1)} °C` : "—",
-      celsius: value.celsius,
+      state: "disconnected",
+      celsius: null,
+      raw: value.raw,
+      text: "Disconnected",
     };
+  }
+  if (value.celsius != null) {
+    return {
+      port,
+      state: "reading",
+      celsius: value.celsius,
+      raw: value.raw,
+      text: `${value.celsius.toFixed(1)} °C`,
+    };
+  }
+  return {
+    port,
+    state: "missing",
+    celsius: null,
+    raw: value.raw,
+    text: "No reading",
+  };
+}
+
+function probesForModule(
+  module: SensorModule | null,
+  payload: Record<string, unknown> | null | undefined,
+): Array<ProbeStatus & { kilnCodes: string[]; portId: string }> {
+  if (!module) return [];
+  const probes = portChoicesFor(module).map((choice) => {
+    const port = hardwarePortFromKilnPortId(choice.portId);
+    const status = port
+      ? probeStatus(payload, port)
+      : {
+          port: "T1" as HardwarePort,
+          state: "missing" as ProbeState,
+          celsius: null,
+          raw: null,
+          text: "No reading",
+        };
+    return { ...status, kilnCodes: choice.kilnCodes, portId: choice.portId };
   });
+  if (probes.every((probe) => probe.kilnCodes.length === 0)) {
+    const active = probes.filter((probe) => probe.state !== "missing");
+    return active.length > 0 ? active : probes.slice(0, 2);
+  }
+  return probes;
+}
+
+function probeLabel(probe: { kilnCodes: string[]; portId: string }) {
+  const port = `Port ${probe.portId}`;
+  if (probe.kilnCodes.length > 0) return `${probe.kilnCodes.join(", ")} · ${port}`;
+  return `${port} · No kiln linked`;
+}
+
+function portColumnLabel(
+  port: HardwarePort,
+  choices: Array<{ portId: string; kilnCodes: string[] }>,
+) {
+  const choice = choices.find((item) => hardwarePortFromKilnPortId(item.portId) === port);
+  if (!choice) return port;
+  return probeLabel(choice);
+}
+
+function temperatureCells(reading: SensorReadingRow, ports: HardwarePort[]) {
+  return ports.map((port) => probeStatus(reading.payload, port));
 }
 
 export default function LiveSensors() {
@@ -219,11 +302,27 @@ export default function LiveSensors() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [namesOpen, setNamesOpen] = useState(false);
+  const [nameImei, setNameImei] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameSaved, setNameSaved] = useState(false);
+  const [sensorNames, setSensorNames] = usePersistedState(
+    SENSOR_NAMES_KEY,
+    EMPTY_SENSOR_NAMES,
+    parseSensorNames,
+  );
   const latestRef = useRef<string | null>(null);
 
   const modules = useMemo(() => groupSensorModules(sensors, kontikkis), [sensors, kontikkis]);
   const selected = modules.find((module) => module.imei === selectedImei) ?? null;
-  const portChoices = useMemo(() => portChoicesFor(selected), [selected]);
+  const portChoices = useMemo(() => {
+    const choices = portChoicesFor(selected);
+    if (!selected || selected.kontikkis.some((kiln) => kiln.portId)) return choices;
+    const activeIds = new Set(
+      probesForModule(selected, selected.latest_payload).map((probe) => probe.portId),
+    );
+    return choices.filter((choice) => activeIds.has(choice.portId));
+  }, [selected]);
   const deviceKey = selected?.deviceIds.join("|") ?? "";
   const deviceIdsRef = useRef<string[]>([]);
   deviceIdsRef.current = selected?.deviceIds ?? [];
@@ -257,6 +356,18 @@ export default function LiveSensors() {
   }, []);
 
   useEffect(() => {
+    function openNames() {
+      const firstImei = selectedImei || modules[0]?.imei || "";
+      setNameImei(firstImei);
+      setNameDraft(firstImei ? sensorDisplayName(firstImei, sensorNames) : "");
+      setNameSaved(false);
+      setNamesOpen(true);
+    }
+    window.addEventListener("krishe-open-sensor-names", openNames);
+    return () => window.removeEventListener("krishe-open-sensor-names", openNames);
+  }, [modules, selectedImei, sensorNames]);
+
+  useEffect(() => {
     let cancelled = false;
     void listKontikkis()
       .then((kilns) => {
@@ -279,7 +390,7 @@ export default function LiveSensors() {
       return;
     }
     const ids = portChoices.map((item) => item.portId);
-    setSelectedPort((current) => (current && ids.includes(current) ? current : ids[0] ?? null));
+    setSelectedPort((current) => (current && ids.includes(current) ? current : null));
   }, [selectedImei, portChoices]);
 
   useEffect(() => {
@@ -378,7 +489,26 @@ export default function LiveSensors() {
     });
   }
 
-  function selectModule(imei: string) {
+  function portsForImei(imei: string) {
+    const sensorModule = modules.find((item) => item.imei === imei) ?? null;
+    if (!sensorModule) return [];
+    const choices = portChoicesFor(sensorModule);
+    if (sensorModule.kontikkis.some((kiln) => kiln.portId)) return choices;
+    const activeIds = new Set(
+      probesForModule(sensorModule, sensorModule.latest_payload).map((probe) => probe.portId),
+    );
+    return choices.filter((choice) => activeIds.has(choice.portId));
+  }
+
+  function selectModule(imei: string, portId: string | null = null) {
+    const choices = portsForImei(imei);
+    const nextPort =
+      portId && choices.some((choice) => choice.portId === portId)
+        ? portId
+        : choices.length === 1
+          ? choices[0].portId
+          : null;
+    setSelectedPort(nextPort);
     loadDay(imei, istYmd(), "today");
   }
 
@@ -399,26 +529,31 @@ export default function LiveSensors() {
 
   const ready = Boolean(detail && loadedKey && applied && loadedKey === applied.key);
   const rawReadings = ready ? detail!.readings : [];
-  const readings =
-    selectedPort && portChoices.length > 0
-      ? readingsForKilnPort(rawReadings, selectedPort)
-      : rawReadings;
+  const readings = rawReadings;
   const chartRows = useMemo(() => sampleReadings(readings, CHART_POINTS), [readings]);
+  const tablePorts = useMemo(() => {
+    const linkedPorts = portChoices.flatMap((choice) => {
+      const port = hardwarePortFromKilnPortId(choice.portId);
+      return port ? [port] : [];
+    });
+    const selected = selectedPort ? hardwarePortFromKilnPortId(selectedPort) : null;
+    if (selected) return [selected];
+    return linkedPorts.length > 0 ? linkedPorts : [...HARDWARE_PORTS];
+  }, [portChoices, selectedPort]);
   const graph = useMemo(() => {
-    const ports: HardwarePort[] = selectedPort
-      ? ([hardwarePortFromKilnPortId(selectedPort)].filter(Boolean) as HardwarePort[])
-      : [...HARDWARE_PORTS];
+    const ports = tablePorts;
     const points = chartRows.map((reading) => {
       const point: Record<string, string | number | null> = {
         label: formatClock(reading.received_at),
       };
       for (const port of ports) {
-        point[port] = readPort(reading.payload, port, ports.length === 1).celsius;
+        const status = probeStatus(reading.payload, port);
+        point[port] = status.state === "reading" ? status.celsius : null;
       }
       return point;
     });
     return { keys: ports, points };
-  }, [chartRows, selectedPort]);
+  }, [chartRows, tablePorts]);
   const showCreditLine = graph.points.some((point) =>
     graph.keys.some((key) => {
       const value = point[key];
@@ -430,11 +565,11 @@ export default function LiveSensors() {
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = newestFirst.slice(safePage * TABLE_PAGE, (safePage + 1) * TABLE_PAGE);
   const selectedPortChoice = portChoices.find((item) => item.portId === selectedPort) ?? null;
-  const tablePorts: HardwarePort[] = selectedPort
-    ? ([hardwarePortFromKilnPortId(selectedPort)].filter(Boolean) as HardwarePort[])
-    : [...HARDWARE_PORTS];
   const latestReading = readings[readings.length - 1] ?? null;
   const latestPayload = latestReading?.payload ?? selected?.latest_payload ?? null;
+  const latestProbes = probesForModule(selected, latestPayload);
+  const disconnectedProbes = latestProbes.filter((probe) => probe.state === "disconnected");
+  const plottedDisconnected = disconnectedProbes.filter((probe) => tablePorts.includes(probe.port));
   const extraColumns = useMemo(() => {
     const keys = new Set<string>();
     for (const reading of readings) {
@@ -456,10 +591,18 @@ export default function LiveSensors() {
     const header = ["received_at", ...tablePorts.map((port) => `${port}_c`), ...extraColumns];
     const lines = readings.map((reading) => {
       const fields = readingFields(reading);
-      const cells = temperatureCells(reading, selectedPort);
+      const cells = temperatureCells(reading, tablePorts);
       return [
         csvCell(reading.received_at),
-        ...cells.map((cell) => csvCell(cell.celsius != null ? String(cell.celsius) : "")),
+        ...cells.map((cell) =>
+          csvCell(
+            cell.state === "disconnected"
+              ? "Disconnected (-500)"
+              : cell.celsius != null
+                ? String(cell.celsius)
+                : "",
+          ),
+        ),
         ...extraColumns.map((column) => csvCell(fields[column] ?? "")),
       ].join(",");
     });
@@ -490,7 +633,9 @@ export default function LiveSensors() {
               <option value="">Select a module</option>
               {modules.map((module) => (
                 <option key={module.imei} value={module.imei}>
-                  {module.imei}
+                  {sensorDisplayName(module.imei, sensorNames)
+                    ? `${sensorDisplayName(module.imei, sensorNames)} · ${module.imei}`
+                    : module.imei}
                   {module.live ? " · Live" : " · Off"}
                 </option>
               ))}
@@ -507,11 +652,14 @@ export default function LiveSensors() {
               }}
               className="min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-foreground disabled:opacity-40"
             >
-              {!selected ? <option value="">Select a module first</option> : null}
+              {!selected ? (
+                <option value="">Select a module first</option>
+              ) : (
+                <option value="">Select a kiln port</option>
+              )}
               {portChoices.map((item) => (
                 <option key={item.portId} value={item.portId}>
-                  {item.kilnCodes.length > 0 ? item.kilnCodes.join(", ") : `Port ${item.portId}`}
-                  {item.kilnCodes.length > 0 ? ` · Port ${item.portId}` : ""}
+                  {probeLabel(item)}
                 </option>
               ))}
             </select>
@@ -546,7 +694,10 @@ export default function LiveSensors() {
           </form>
         ) : null}
         <p className="mt-3 text-xs text-text-secondary">
-          Module order stays fixed by IMEI. Green modules are live. White modules are off. Times are
+          Module order stays fixed by IMEI. A dark Module live bar means the sensor is sending now.
+          Green kiln chips appear only while that module is live. If the module is off, the chips
+          show the last stored temperature. Click a module to see both ports, then click a kiln
+          port to open its graph and readings. Disconnected means the probe sent -500. Times are
           India Standard Time. Only the selected day is loaded.
         </p>
       </div>
@@ -566,30 +717,66 @@ export default function LiveSensors() {
           {error ? "Sensor modules could not be loaded." : "No sensor modules stored yet."}
         </div>
       ) : (
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-stretch gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {modules.map((module) => {
             const active = module.imei === selectedImei;
+            const probes = probesForModule(module, module.latest_payload);
             return (
-              <button
+              <div
                 key={module.imei}
-                type="button"
-                onClick={() => selectModule(module.imei)}
-                className={`min-h-12 rounded-xl border px-4 py-3 text-left ${
-                  module.live
-                    ? "border-brand-dark bg-brand-green text-brand-dark"
-                    : "border-border bg-white text-foreground"
-                } ${active ? "ring-2 ring-brand-dark" : ""}`}
+                className={`flex h-full flex-col overflow-hidden rounded-2xl border bg-white ${
+                  active ? "border-brand-dark ring-2 ring-brand-dark" : "border-border"
+                }`}
               >
-                <div className="flex items-center justify-between gap-2.5">
-                  <span className="truncate text-base font-medium">{module.imei}</span>
-                  <span className="text-xs font-medium">{module.live ? "Live" : "Off"}</span>
+                <button
+                  type="button"
+                  onClick={() => selectModule(module.imei)}
+                  className="min-h-12 w-full text-left"
+                >
+                  <div
+                    className={`flex min-h-12 items-center justify-between gap-2.5 px-4 py-2.5 ${
+                      module.live ? "bg-brand-dark text-white" : "border-b border-border bg-white text-foreground"
+                    }`}
+                  >
+                    <span className="text-sm font-medium">{module.live ? "Module live" : "Module off"}</span>
+                    <span className={`text-xs ${module.live ? "text-white" : "text-text-secondary"}`}>
+                      {module.live ? "Sending now" : `Last packet ${formatWhen(module.last_at)}`}
+                    </span>
+                  </div>
+                  <div className="px-4 pt-3">
+                    <p className="truncate text-base font-medium text-foreground">
+                      {sensorDisplayName(module.imei, sensorNames) || module.imei}
+                    </p>
+                    <p
+                      className={`mt-1 truncate text-xs text-text-secondary ${
+                        sensorDisplayName(module.imei, sensorNames) ? "" : "invisible"
+                      }`}
+                    >
+                      {module.imei}
+                    </p>
+                  </div>
+                </button>
+                <div
+                  className={`grid gap-2.5 px-4 py-3 ${
+                    probes.length <= 1 ? "grid-cols-1" : "grid-cols-2"
+                  }`}
+                >
+                  {probes.length === 0 ? (
+                    <p className="text-sm text-text-secondary">No kontikki attached</p>
+                  ) : (
+                    probes.map((probe) => (
+                      <ProbeChip
+                        key={`${module.imei}-${probe.portId}`}
+                        label={probeLabel(probe)}
+                        probe={probe}
+                        live={module.live}
+                        selected={active && selectedPort === probe.portId}
+                        onClick={() => selectModule(module.imei, probe.portId)}
+                      />
+                    ))
+                  )}
                 </div>
-                <p className={`mt-1 text-sm ${module.live ? "text-brand-dark" : "text-text-secondary"}`}>
-                  {module.kontikkis.length > 0
-                    ? module.kontikkis.map((kiln) => kiln.code).join(", ")
-                    : "No kontikki attached"}
-                </p>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -597,26 +784,26 @@ export default function LiveSensors() {
 
       {!selected ? (
         <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center text-sm text-text-secondary">
-          Select a module to see its readings.
-        </div>
-      ) : !ready ? (
-        <div className="rounded-2xl border border-border bg-white p-8 text-center text-sm text-text-secondary">
-          {loadingDetail ? "Loading readings for this day…" : "Choose a day."}
+          Select a module to see its kiln ports.
         </div>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric
+              label="Sensor"
+              value={sensorDisplayName(selected.imei, sensorNames) || selected.imei}
+            />
             <Metric label="IMEI" value={selected.imei} />
             <Metric
               label="Kontikki"
               value={
                 selectedPortChoice
-                  ? selectedPortChoice.kilnCodes.join(", ") || `Port ${selectedPortChoice.portId}`
-                  : selected.kontikkis.map((kiln) => kiln.code).join(", ") || "—"
+                  ? probeLabel(selectedPortChoice)
+                  : selected.kontikkis.map((kiln) => kiln.code).join(", ") || "Select a kiln port"
               }
             />
-            <Metric label="Status" value={selected.live ? "Live" : "Off"} />
-            <Metric label="Readings today" value={String(readings.length)} />
+            <Metric label="Module" value={selected.live ? "Module live" : "Module off"} />
+            <Metric label="Readings today" value={ready ? String(readings.length) : "—"} />
             <Metric label="GPS" value={gpsLabel(latestPayload)} />
             <Metric
               label="Satellites"
@@ -625,7 +812,57 @@ export default function LiveSensors() {
             <Metric label="Last reading" value={formatWhen(latestReading?.received_at ?? selected.last_at)} />
             <Metric label="Day" value={applied?.day ?? "—"} />
           </div>
-          {Object.keys(latestFields).length > 0 ? (
+          <div
+            className={`rounded-2xl px-4 py-3 ${
+              selected.live ? "bg-brand-dark text-white" : "border border-border bg-white text-foreground"
+            }`}
+          >
+            <p className="text-sm font-medium">{selected.live ? "Module live" : "Module off"}</p>
+            <p className={`mt-1 text-xs ${selected.live ? "text-white" : "text-text-secondary"}`}>
+              {selected.live
+                ? "The sensor is sending now. Green kiln chips mean that thermocouple is reading."
+                : `The sensor is not sending. Last packet ${formatWhen(selected.last_at)}. Kiln chips show the last stored values.`}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-white p-4">
+            <p className="text-sm font-medium text-foreground">Select a kiln port</p>
+            <p className="mt-1 text-xs text-text-secondary">
+              Both ports on this module are listed below. Click one to see that kiln’s graph and
+              raw readings.
+            </p>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {latestProbes.map((probe) => (
+                <ProbeChip
+                  key={`detail-${probe.portId}`}
+                  label={probeLabel(probe)}
+                  probe={probe}
+                  live={selected.live}
+                  selected={selectedPort === probe.portId}
+                  onClick={() => {
+                    setSelectedPort(probe.portId);
+                    setPage(0);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+          {selected.live && disconnectedProbes.length > 0 ? (
+            <p className="rounded-xl bg-status-error-bg px-3 py-2 text-sm font-medium text-status-error">
+              {disconnectedProbes
+                .map((probe) => `${probeLabel(probe)} thermocouple disconnected or faulty (-500)`)
+                .join(" ")}
+            </p>
+          ) : null}
+          {!selectedPort ? (
+            <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center text-sm text-text-secondary">
+              Select a kiln port to see its graph and raw readings.
+            </div>
+          ) : !ready ? (
+            <div className="rounded-2xl border border-border bg-white p-8 text-center text-sm text-text-secondary">
+              {loadingDetail ? "Loading readings for this day…" : "Choose a day."}
+            </div>
+          ) : null}
+          {selectedPort && ready && Object.keys(latestFields).length > 0 ? (
             <div className="rounded-2xl border border-border bg-white p-4">
               <p className="text-xs uppercase tracking-wide text-text-secondary">Latest sensor payload</p>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -638,7 +875,11 @@ export default function LiveSensors() {
               </div>
             </div>
           ) : null}
+          {selectedPort && ready ? (
+          <>
           <p className="text-sm text-text-secondary">
+            {selectedPortChoice ? probeLabel(selectedPortChoice) : `Port ${selectedPort}`}
+            {" · "}
             {formatWhen(applied?.from)} to{" "}
             {formatWhen(applied?.followLive ? latestRef.current ?? applied.to : applied?.to)}
             {applied?.followLive ? " · including new readings" : ""}
@@ -654,6 +895,12 @@ export default function LiveSensors() {
                 <p className="mb-2 text-xs text-text-secondary">
                   Graph plots {chartRows.length.toLocaleString("en-IN")} evenly spaced points from{" "}
                   {readings.length.toLocaleString("en-IN")} readings.
+                </p>
+              ) : null}
+              {plottedDisconnected.length > 0 ? (
+                <p className="mb-2 text-xs text-text-secondary">
+                  Disconnected thermocouples are left off the graph. Only kiln probes with a real
+                  temperature are plotted.
                 </p>
               ) : null}
               <ResponsiveContainer width="100%" height={320}>
@@ -680,10 +927,10 @@ export default function LiveSensors() {
                       key={key}
                       type="monotone"
                       dataKey={key}
-                      name={key}
+                      name={portColumnLabel(key, portChoices)}
                       stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                       isAnimationActive={false}
                       strokeWidth={2}
                     />
@@ -734,7 +981,7 @@ export default function LiveSensors() {
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Time</th>
                   {tablePorts.map((port) => (
                     <th key={port} className="whitespace-nowrap px-3 py-2 font-medium">
-                      {port}
+                      {portColumnLabel(port, portChoices)}
                     </th>
                   ))}
                   {extraColumns.map((column) => (
@@ -762,9 +1009,18 @@ export default function LiveSensors() {
                         <td className="whitespace-nowrap px-3 py-2 text-foreground">
                           {formatWhen(reading.received_at)}
                         </td>
-                        {temperatureCells(reading, selectedPort).map((cell) => (
-                          <td key={cell.port} className="whitespace-nowrap px-3 py-2 text-foreground">
-                            {cell.text}
+                        {temperatureCells(reading, tablePorts).map((cell) => (
+                          <td
+                            key={cell.port}
+                            className={`whitespace-nowrap px-3 py-2 ${
+                              cell.state === "disconnected"
+                                ? "font-medium text-status-error"
+                                : cell.state === "reading"
+                                  ? "font-medium text-status-success"
+                                  : "text-foreground"
+                            }`}
+                          >
+                            {cell.state === "disconnected" ? "Disconnected (-500)" : cell.text}
                           </td>
                         ))}
                         {extraColumns.map((column) => (
@@ -779,9 +1035,149 @@ export default function LiveSensors() {
               </tbody>
             </table>
           </div>
+          </>
+          ) : null}
         </div>
       )}
+
+      <Modal
+        open={namesOpen}
+        onClose={() => setNamesOpen(false)}
+        title="Name sensors"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setNamesOpen(false)}
+              className="min-h-12 rounded-xl border border-border px-4 text-sm text-brand-dark"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!nameImei}
+              onClick={() => {
+                const next = { ...sensorNames };
+                const name = nameDraft.trim();
+                if (name) next[nameImei] = name;
+                else delete next[nameImei];
+                setSensorNames(next);
+                setNameSaved(true);
+              }}
+              className="min-h-12 rounded-xl bg-brand-dark px-4 text-sm text-white disabled:opacity-40"
+            >
+              Save name
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-text-secondary">
+          Pick an IMEI, then give it a readable name such as Krishe sensor 01. The IMEI stays on
+          the card under the name.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-2.5">
+            <span className="text-xs font-medium text-text-secondary">Sensor IMEI</span>
+            <select
+              value={nameImei}
+              onChange={(event) => {
+                const imei = event.target.value;
+                setNameImei(imei);
+                setNameDraft(imei ? sensorDisplayName(imei, sensorNames) : "");
+                setNameSaved(false);
+              }}
+              className="min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-foreground"
+            >
+              <option value="">Select a sensor</option>
+              {modules.map((sensorModule) => (
+                <option key={sensorModule.imei} value={sensorModule.imei}>
+                  {sensorDisplayName(sensorModule.imei, sensorNames)
+                    ? `${sensorDisplayName(sensorModule.imei, sensorNames)} · ${sensorModule.imei}`
+                    : sensorModule.imei}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-2.5">
+            <span className="text-xs font-medium text-text-secondary">Sensor name</span>
+            <input
+              value={nameDraft}
+              disabled={!nameImei}
+              onChange={(event) => {
+                setNameDraft(event.target.value);
+                setNameSaved(false);
+              }}
+              placeholder={
+                nameImei
+                  ? `Krishe sensor ${String(
+                      Math.max(
+                        1,
+                        modules.findIndex((sensorModule) => sensorModule.imei === nameImei) + 1,
+                      ),
+                    ).padStart(2, "0")}`
+                  : "Krishe sensor 01"
+              }
+              className="min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-foreground disabled:opacity-40"
+            />
+          </label>
+        </div>
+        {nameSaved ? (
+          <p className="mt-3 text-sm text-status-success">
+            Saved. Pick another IMEI to name the next sensor.
+          </p>
+        ) : null}
+      </Modal>
     </section>
+  );
+}
+
+function ProbeChip({
+  label,
+  probe,
+  live,
+  selected = false,
+  onClick,
+}: {
+  label: string;
+  probe: ProbeStatus;
+  live: boolean;
+  selected?: boolean;
+  onClick?: () => void;
+}) {
+  const tone = !live
+    ? probe.state === "disconnected"
+      ? "border-status-error/30 bg-white text-status-error"
+      : "border-border bg-white text-foreground"
+    : probe.state === "reading"
+      ? "border-status-success/30 bg-status-success-bg text-status-success"
+      : probe.state === "disconnected"
+        ? "border-status-error/30 bg-status-error-bg text-status-error"
+        : "border-border bg-white text-text-secondary";
+  const value = !live
+    ? probe.state === "reading"
+      ? `Last ${probe.text}`
+      : probe.state === "disconnected"
+        ? "Last: Disconnected (-500)"
+        : "No recent reading"
+    : probe.state === "reading"
+      ? `${probe.text} · Reading`
+      : probe.state === "disconnected"
+        ? "Disconnected (-500)"
+        : "No reading";
+  const className = `min-h-12 w-full rounded-xl border px-3 py-2 text-left ${tone} ${
+    selected ? "ring-2 ring-brand-dark" : ""
+  }`;
+  const body = (
+    <>
+      <p className="text-xs font-medium">{label}</p>
+      <p className="mt-1 text-sm font-medium">{value}</p>
+    </>
+  );
+  if (!onClick) return <div className={className}>{body}</div>;
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {body}
+    </button>
   );
 }
 
