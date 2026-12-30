@@ -192,7 +192,7 @@ export default function MapPage() {
                 onClick={() => setView("stats")}
                 className="inline-flex min-h-12 items-center rounded-xl border border-brand-dark bg-white px-4 text-sm font-medium text-brand-dark"
               >
-                Stats
+                Farmer stats
               </button>
             </div>
           </div>

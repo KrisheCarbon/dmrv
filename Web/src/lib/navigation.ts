@@ -30,16 +30,14 @@ export const MAIN_NAV: NavEntry[] = [
     icon: "/icons/overview.svg",
   },
   {
-    type: "item",
-    href: "/map",
+    type: "group",
     label: "Stats",
     icon: "/icons/stats.svg",
-  },
-  {
-    type: "item",
-    href: "/kiln-stats",
-    label: "Kiln stats",
-    icon: "/icons/stats.svg",
+    prefix: "/stats",
+    children: [
+      { href: "/stats/farmers", label: "Farmer stats" },
+      { href: "/stats/carbon", label: "Carbon stats" },
+    ],
   },
   {
     type: "group",
@@ -124,17 +122,12 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "stats",
     title: "Stats",
-    description: "Farmer totals by cluster, climapreneur, and supervisor, with a map of farm GPS points.",
-    href: "/map",
-    links: [{ href: "/map", label: "Open stats" }],
-  },
-  {
-    key: "kiln-stats",
-    title: "Kiln stats",
     description:
-      "Kiln runs by site: climapreneurs, packing, delivery, mixing, application, and Rainbow sensor acceptance.",
-    href: "/kiln-stats",
-    links: [{ href: "/kiln-stats", label: "Open kiln stats" }],
+      "Farmer totals by cluster, climapreneur, and supervisor, plus kiln-run carbon custody and Rainbow sensor acceptance.",
+    href: "/stats/farmers",
+    links: MAIN_NAV.find(
+      (n): n is NavGroupConfig => n.type === "group" && n.label === "Stats",
+    )!.children,
   },
   {
     key: "network",

@@ -138,7 +138,7 @@ export default function KilnRunStats() {
     <div className="space-y-8">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl Sbold tracking-tight text-gray-900">Kiln stats</h1>
+          <h1 className="text-2xl Sbold tracking-tight text-gray-900">Carbon stats</h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-500">
             Each site shows how many climapreneurs work there and how many submitted
             kiln runs are in dMRV. Packed, packed and delivered, mixed, and applied
@@ -148,7 +148,7 @@ export default function KilnRunStats() {
         </div>
         <div className="flex shrink-0 items-start gap-2.5">
           <DownloadExcelButton
-            filename="kiln-stats.xlsx"
+            filename="carbon-stats.xlsx"
             sheets={[
               {
                 name: "Overall",
@@ -202,7 +202,7 @@ export default function KilnRunStats() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-500">Loading kiln run stats…</p>
+        <p className="text-sm text-gray-500">Loading carbon stats…</p>
       ) : null}
       {error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -228,7 +228,7 @@ export default function KilnRunStats() {
           </section>
 
           <label className="block max-w-md">
-            <span className="sr-only">Search kiln stats</span>
+            <span className="sr-only">Search carbon stats</span>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

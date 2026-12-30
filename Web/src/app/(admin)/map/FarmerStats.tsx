@@ -203,7 +203,7 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
     <div className="space-y-8">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl Sbold tracking-tight text-gray-900">Stats</h1>
+          <h1 className="text-2xl Sbold tracking-tight text-gray-900">Farmer stats</h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-500">
             Farmer land is the max area entered when the farmer was onboarded.
             Mapped acres and polygons are the farm plots drawn after that.

@@ -12,6 +12,21 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: "/stats",
+        destination: "/stats/farmers",
+        permanent: false,
+      },
+      {
+        source: "/map",
+        destination: "/stats/farmers",
+        permanent: false,
+      },
+      {
+        source: "/kiln-stats",
+        destination: "/stats/carbon",
+        permanent: false,
+      },
+      {
         source: "/network/farms",
         destination: "/network/farmers",
         permanent: false,
