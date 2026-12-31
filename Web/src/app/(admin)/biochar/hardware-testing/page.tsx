@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   CartesianGrid,
   Line,
@@ -32,6 +32,7 @@ const CHART_POINTS = 800;
 const RAW_PAGE = 25;
 const SAVED_IMEI_KEY = "krishe-hardware-test-imeis";
 const IST = "Asia/Kolkata";
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const AXIS = { fontSize: 12, fill: "var(--text-secondary)" };
 
 const IST_DATE = new Intl.DateTimeFormat("en-GB", {
@@ -64,6 +65,35 @@ function formatClock(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return IST_CLOCK.format(date);
+}
+
+function istYmd(date = new Date()) {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const year = ist.getUTCFullYear();
+  const month = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(ist.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function mergeReadings(
+  current: HardwareTestLoad,
+  incoming: HardwareTestLoad,
+): HardwareTestLoad {
+  const seen = new Set(current.readings.map((reading) => reading.id));
+  const readings = [...current.readings];
+  for (const reading of incoming.readings) {
+    if (seen.has(reading.id)) continue;
+    seen.add(reading.id);
+    readings.push(reading);
+  }
+  readings.sort(
+    (a, b) => Date.parse(a.received_at) - Date.parse(b.received_at) || a.id.localeCompare(b.id),
+  );
+  return {
+    ...incoming,
+    window_from: current.window_from ?? incoming.window_from,
+    readings,
+  };
 }
 
 function readSavedImeis() {
@@ -105,6 +135,8 @@ export default function HardwareTestingPage() {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [rawPage, setRawPage] = useState(0);
+  const latestRef = useRef<string | null>(null);
+  const loadedDayRef = useRef<string | null>(null);
 
   useEffect(() => {
     setSavedImeis(readSavedImeis());
@@ -129,14 +161,36 @@ export default function HardwareTestingPage() {
     const id = query;
     let cancelled = false;
     let generation = 0;
+    let inFlight = false;
 
     async function load(initial: boolean) {
+      if (!initial && inFlight) return;
       const ticket = ++generation;
-      if (initial) setLoading(true);
-      const next = await loadHardwareTest(id);
-      if (cancelled || ticket !== generation) return;
-      if (initial || !next.error) setResult(next);
-      setLoading(false);
+      const today = istYmd();
+      const replace = initial || loadedDayRef.current !== today;
+      inFlight = true;
+      if (replace) setLoading(true);
+      try {
+        const next = await loadHardwareTest(
+          id,
+          replace ? undefined : { since: latestRef.current },
+        );
+        if (cancelled || ticket !== generation) return;
+        if (replace || !next.error) {
+          setResult((current) =>
+            replace || !current || current.device_id !== next.device_id
+              ? next
+              : mergeReadings(current, next),
+          );
+          latestRef.current = next.readings.at(-1)?.received_at ?? latestRef.current;
+          loadedDayRef.current = today;
+        }
+      } finally {
+        if (ticket === generation) {
+          inFlight = false;
+          if (!cancelled) setLoading(false);
+        }
+      }
     }
 
     void load(true);
@@ -159,6 +213,8 @@ export default function HardwareTestingPage() {
     setResult(null);
     setLoading(true);
     setQuery(trimmed);
+    latestRef.current = null;
+    loadedDayRef.current = null;
     setAttempt((current) => current + 1);
     setSavedImeis((current) => {
       if (current.includes(trimmed)) return current;
@@ -179,6 +235,8 @@ export default function HardwareTestingPage() {
       setResult(null);
       setHardwareId("");
       setLoading(false);
+      latestRef.current = null;
+      loadedDayRef.current = null;
     }
   }
 
@@ -243,7 +301,7 @@ export default function HardwareTestingPage() {
     <div className="space-y-8">
       <PageHeader
         title="Hardware testing"
-        description="Enter an IMEI to test a sensor and plot each selected port."
+        description="Enter an IMEI to test a sensor and plot each selected port. Only today's readings are loaded."
         action={
           <DownloadExcelButton
             filename="hardware-test.xlsx"
@@ -365,7 +423,7 @@ export default function HardwareTestingPage() {
           <div className="grid gap-4 sm:grid-cols-3">
             <Metric label="Sensor" value={result.device_id ?? "—"} />
             <ConnectionStatus online={result.live} lastAt={result.last_at} />
-            <Metric label="Readings in window" value={String(readings.length)} />
+            <Metric label="Readings today" value={String(readings.length)} />
           </div>
           {selectedPorts.length === 0 ? (
             <p className="text-sm text-text-secondary">Select at least one port.</p>
@@ -397,7 +455,7 @@ export default function HardwareTestingPage() {
                 </div>
               ) : readings.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border bg-brand-surface p-8 text-center text-sm text-text-secondary">
-                  No readings stored for this box in the last two hours.
+                  No readings stored for this box today.
                 </div>
               ) : (
                 <div className="grid gap-4 lg:grid-cols-2">
@@ -417,7 +475,7 @@ export default function HardwareTestingPage() {
                   {latest ? JSON.stringify(latest.payload, null, 2) : "No payload"}
                 </pre>
                 <p className="text-xs text-text-secondary">
-                  Every stored packet for this IMEI in the window, newest first. Times are IST.
+                  Every stored packet for this IMEI today, newest first. Times are IST.
                 </p>
                 <div className="max-h-[32rem] overflow-auto rounded-2xl border border-border bg-white">
                   <table className="min-w-full text-left text-sm">
@@ -436,7 +494,7 @@ export default function HardwareTestingPage() {
                       {rawRows.length === 0 ? (
                         <tr>
                           <td className="px-3 py-6 text-text-secondary" colSpan={6}>
-                            No raw entries in this window.
+                            No raw entries today.
                           </td>
                         </tr>
                       ) : (
