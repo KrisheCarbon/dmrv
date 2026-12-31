@@ -1,4 +1,5 @@
 import {
+  hardwareImei,
   hardwarePortFromKilnPortId,
   resolveHardwareImei,
 } from "../production/productionHardware";
@@ -33,7 +34,8 @@ function later(a: string, b: string) {
 function kontikkisForImei(imei: string, kontikkis: KontikkiDetail[]): SensorModuleKontikki[] {
   const attached: SensorModuleKontikki[] = [];
   for (const kiln of kontikkis) {
-    if (resolveHardwareImei(kiln.module_id) !== imei) continue;
+    const kilnImei = resolveHardwareImei(kiln.module_id) ?? hardwareImei(kiln.module_id ?? "");
+    if (kilnImei !== imei) continue;
     const code = kiln.kontikki_code?.trim();
     if (!code) continue;
     const port = hardwarePortFromKilnPortId(kiln.port_id);

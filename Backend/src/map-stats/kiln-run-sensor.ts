@@ -44,11 +44,18 @@ export function hardwareDeviceName(hardwareId: string): string | null {
   return trimmed.toLowerCase();
 }
 
+/** Kiln records were saved with these mistyped module IDs. Live sensors use the corrected IMEI. */
+const IMEI_ALIASES: Record<string, string> = {
+  '862288084349227': '862288084399227',
+  '8622880844399557': '862288084399557',
+};
+
 export function hardwareImei(hardwareId: string): string | null {
   const trimmed = hardwareId.trim();
   if (!trimmed) return null;
   const embedded = trimmed.match(/\d{14,17}/g);
-  return embedded ? embedded[embedded.length - 1] : null;
+  const raw = embedded ? embedded[embedded.length - 1] : null;
+  return raw ? (IMEI_ALIASES[raw] ?? raw) : null;
 }
 
 export function sensorDeviceCandidates(

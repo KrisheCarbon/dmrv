@@ -36,7 +36,7 @@ import type { KontikkiDetail } from "@/types";
 
 const POLL_MS = 15_000;
 const TABLE_PAGE = 50;
-const CHART_POINTS = 800;
+const GRAPH_INTERVAL_MS = 60_000;
 const IST = "Asia/Kolkata";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const SERIES_COLORS = [
@@ -162,18 +162,44 @@ function gpsLabel(payload: Record<string, unknown> | null | undefined) {
   return "No GPS fix";
 }
 
-function sampleReadings(rows: SensorReadingRow[], maxPoints: number) {
-  if (rows.length <= maxPoints) return rows;
-  const last = rows.length - 1;
-  const seen = new Set<number>();
-  const indexes: number[] = [];
-  for (let i = 0; i < maxPoints; i += 1) {
-    const index = Math.round((i * last) / (maxPoints - 1));
-    if (seen.has(index)) continue;
-    seen.add(index);
-    indexes.push(index);
+function averageTemperatureGraph(
+  rows: SensorReadingRow[],
+  ports: HardwarePort[],
+  intervalMs: number,
+) {
+  const buckets = new Map<
+    number,
+    { sums: Record<string, number>; counts: Record<string, number> }
+  >();
+  for (const reading of rows) {
+    const at = Date.parse(reading.received_at);
+    if (!Number.isFinite(at)) continue;
+    const statuses = ports.map((port) => probeStatus(reading.payload, port));
+    if (statuses.every((status) => status.state === "missing")) continue;
+    const bucket = Math.floor(at / intervalMs) * intervalMs;
+    let row = buckets.get(bucket);
+    if (!row) {
+      row = { sums: {}, counts: {} };
+      buckets.set(bucket, row);
+    }
+    for (const status of statuses) {
+      if (status.state !== "reading" || status.celsius == null) continue;
+      row.sums[status.port] = (row.sums[status.port] ?? 0) + status.celsius;
+      row.counts[status.port] = (row.counts[status.port] ?? 0) + 1;
+    }
   }
-  return indexes.map((index) => rows[index]);
+  return [...buckets.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([bucket, row]) => {
+      const point: Record<string, string | number | null> = {
+        label: formatClock(new Date(bucket).toISOString()),
+      };
+      for (const port of ports) {
+        const count = row.counts[port] ?? 0;
+        point[port] = count > 0 ? Math.round((row.sums[port] / count) * 10) / 10 : null;
+      }
+      return point;
+    });
 }
 
 function csvCell(value: string) {
@@ -271,6 +297,14 @@ function probeLabel(probe: { kilnCodes: string[]; portId: string }) {
   const port = `Port ${probe.portId}`;
   if (probe.kilnCodes.length > 0) return `${probe.kilnCodes.join(", ")} · ${port}`;
   return `${port} · No kiln linked`;
+}
+
+function thermocoupleStatusText(state: ProbeState, live: boolean, readingText: string) {
+  if (state === "reading") return live ? `${readingText} · Reading` : `Last ${readingText}`;
+  if (state === "disconnected") {
+    return live ? "Thermocouple not connected" : "Last: Thermocouple not connected";
+  }
+  return live ? "No reading" : "No recent reading";
 }
 
 function portColumnLabel(
@@ -373,8 +407,11 @@ export default function LiveSensors() {
       .then((kilns) => {
         if (!cancelled) setKontikkis(kilns);
       })
-      .catch(() => {
-        if (!cancelled) setKontikkis([]);
+      .catch((err) => {
+        if (!cancelled) {
+          setKontikkis([]);
+          setError(err instanceof Error ? err.message : "Failed to load kilns");
+        }
       })
       .finally(() => {
         if (!cancelled) setKontikkisReady(true);
@@ -530,7 +567,6 @@ export default function LiveSensors() {
   const ready = Boolean(detail && loadedKey && applied && loadedKey === applied.key);
   const rawReadings = ready ? detail!.readings : [];
   const readings = rawReadings;
-  const chartRows = useMemo(() => sampleReadings(readings, CHART_POINTS), [readings]);
   const tablePorts = useMemo(() => {
     const linkedPorts = portChoices.flatMap((choice) => {
       const port = hardwarePortFromKilnPortId(choice.portId);
@@ -542,18 +578,11 @@ export default function LiveSensors() {
   }, [portChoices, selectedPort]);
   const graph = useMemo(() => {
     const ports = tablePorts;
-    const points = chartRows.map((reading) => {
-      const point: Record<string, string | number | null> = {
-        label: formatClock(reading.received_at),
-      };
-      for (const port of ports) {
-        const status = probeStatus(reading.payload, port);
-        point[port] = status.state === "reading" ? status.celsius : null;
-      }
-      return point;
-    });
-    return { keys: ports, points };
-  }, [chartRows, tablePorts]);
+    return {
+      keys: ports,
+      points: averageTemperatureGraph(readings, ports, GRAPH_INTERVAL_MS),
+    };
+  }, [readings, tablePorts]);
   const showCreditLine = graph.points.some((point) =>
     graph.keys.some((key) => {
       const value = point[key];
@@ -597,7 +626,7 @@ export default function LiveSensors() {
         ...cells.map((cell) =>
           csvCell(
             cell.state === "disconnected"
-              ? "Disconnected (-500)"
+              ? "Thermocouple not connected"
               : cell.celsius != null
                 ? String(cell.celsius)
                 : "",
@@ -673,7 +702,7 @@ export default function LiveSensors() {
               className="min-h-12 w-full rounded-xl border border-border bg-white px-3 text-base text-foreground disabled:opacity-40"
             >
               <option value="today">Today</option>
-              <option value="day">Another day</option>
+              <option value="day">Custom date</option>
             </select>
           </label>
         </div>
@@ -697,8 +726,8 @@ export default function LiveSensors() {
           Module order stays fixed by IMEI. A dark Module live bar means the sensor is sending now.
           Green kiln chips appear only while that module is live. If the module is off, the chips
           show the last stored temperature. Click a module to see both ports, then click a kiln
-          port to open its graph and readings. Disconnected means the probe sent -500. Times are
-          India Standard Time. Only the selected day is loaded.
+          port to open its graph and readings. A red chip means that kiln is linked and the
+          thermocouple is not connected. Times are India Standard Time. Only the selected day is loaded.
         </p>
       </div>
 
@@ -758,7 +787,7 @@ export default function LiveSensors() {
                 </button>
                 <div
                   className={`grid gap-2.5 px-4 py-3 ${
-                    probes.length <= 1 ? "grid-cols-1" : "grid-cols-2"
+                    probes.length <= 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"
                   }`}
                 >
                   {probes.length === 0 ? (
@@ -820,7 +849,7 @@ export default function LiveSensors() {
             <p className="text-sm font-medium">{selected.live ? "Module live" : "Module off"}</p>
             <p className={`mt-1 text-xs ${selected.live ? "text-white" : "text-text-secondary"}`}>
               {selected.live
-                ? "The sensor is sending now. Green kiln chips mean that thermocouple is reading."
+                ? "The sensor is sending now. Green kiln chips mean that thermocouple is reading. Red chips mean the kiln is linked and the thermocouple is not connected."
                 : `The sensor is not sending. Last packet ${formatWhen(selected.last_at)}. Kiln chips show the last stored values.`}
             </p>
           </div>
@@ -849,7 +878,7 @@ export default function LiveSensors() {
           {selected.live && disconnectedProbes.length > 0 ? (
             <p className="rounded-xl bg-status-error-bg px-3 py-2 text-sm font-medium text-status-error">
               {disconnectedProbes
-                .map((probe) => `${probeLabel(probe)} thermocouple disconnected or faulty (-500)`)
+                .map((probe) => `${probeLabel(probe)}: Thermocouple not connected`)
                 .join(" ")}
             </p>
           ) : null}
@@ -889,17 +918,19 @@ export default function LiveSensors() {
             <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center text-sm text-text-secondary">
               No readings for this day.
             </div>
+          ) : graph.points.every((point) => graph.keys.every((key) => point[key] == null)) ? (
+            <div className="rounded-2xl border border-dashed border-border bg-white p-8 text-center text-sm text-text-secondary">
+              No thermocouple temperatures for this day.
+            </div>
           ) : (
             <div className="rounded-2xl border border-border bg-white p-4">
-              {chartRows.length < readings.length ? (
-                <p className="mb-2 text-xs text-text-secondary">
-                  Graph plots {chartRows.length.toLocaleString("en-IN")} evenly spaced points from{" "}
-                  {readings.length.toLocaleString("en-IN")} readings.
-                </p>
-              ) : null}
+              <p className="mb-2 text-xs text-text-secondary">
+                Graph shows the average temperature for each minute. GPS and cache packets are left
+                off so the curve stays continuous.
+              </p>
               {plottedDisconnected.length > 0 ? (
                 <p className="mb-2 text-xs text-text-secondary">
-                  Disconnected thermocouples are left off the graph. Only kiln probes with a real
+                  Thermocouples that are not connected are left off the graph. Only kiln probes with a real
                   temperature are plotted.
                 </p>
               ) : null}
@@ -907,7 +938,16 @@ export default function LiveSensors() {
                 <LineChart data={graph.points} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="label" tick={AXIS} minTickGap={24} />
-                  <YAxis tick={AXIS} width={56} />
+                  <YAxis
+                    tick={AXIS}
+                    width={64}
+                    label={{
+                      value: "Temperature (°C)",
+                      angle: -90,
+                      position: "insideLeft",
+                      style: { fill: "var(--text-secondary)", fontSize: 12 },
+                    }}
+                  />
                   {showCreditLine ? (
                     <ReferenceLine
                       y={PYROLYSIS_CREDIT_MIN_TEMPERATURE_C}
@@ -1020,7 +1060,7 @@ export default function LiveSensors() {
                                   : "text-foreground"
                             }`}
                           >
-                            {cell.state === "disconnected" ? "Disconnected (-500)" : cell.text}
+                            {cell.state === "disconnected" ? "Thermocouple not connected" : cell.text}
                           </td>
                         ))}
                         {extraColumns.map((column) => (
@@ -1153,24 +1193,14 @@ function ProbeChip({
       : probe.state === "disconnected"
         ? "border-status-error/30 bg-status-error-bg text-status-error"
         : "border-border bg-white text-text-secondary";
-  const value = !live
-    ? probe.state === "reading"
-      ? `Last ${probe.text}`
-      : probe.state === "disconnected"
-        ? "Last: Disconnected (-500)"
-        : "No recent reading"
-    : probe.state === "reading"
-      ? `${probe.text} · Reading`
-      : probe.state === "disconnected"
-        ? "Disconnected (-500)"
-        : "No reading";
-  const className = `min-h-12 w-full rounded-xl border px-3 py-2 text-left ${tone} ${
+  const value = thermocoupleStatusText(probe.state, live, probe.text);
+  const className = `min-h-12 w-full min-w-0 overflow-hidden rounded-xl border px-3 py-2 text-left ${tone} ${
     selected ? "ring-2 ring-brand-dark" : ""
   }`;
   const body = (
     <>
-      <p className="text-xs font-medium">{label}</p>
-      <p className="mt-1 text-sm font-medium">{value}</p>
+      <p className="break-words text-xs font-medium">{label}</p>
+      <p className="mt-1 break-words text-sm font-medium">{value}</p>
     </>
   );
   if (!onClick) return <div className={className}>{body}</div>;

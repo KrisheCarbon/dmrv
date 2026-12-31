@@ -107,7 +107,7 @@ export default function SensorDataPage() {
     <div className="space-y-8">
       <PageHeader
         title="Sensor data"
-        description="Pick a sensor module by IMEI to see live kiln readings and saved recordings."
+        description="Select a module by IMEI. Module live or off is shown first. Each kiln is listed with its port. A red chip means that kiln is linked and the thermocouple is not connected."
         action={
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             <button
