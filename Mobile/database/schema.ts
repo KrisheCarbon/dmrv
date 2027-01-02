@@ -1,4 +1,4 @@
-// Plain SQLite DDL replacing the WatermelonDB schema/migrations. Fresh start:
+// Plain SQLite DDL. Fresh start:
 // this creates the final (v11-equivalent) shape directly, no historical replay.
 export const SCHEMA_VERSION = 11;
 
@@ -48,7 +48,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     mandal TEXT,
     district TEXT,
     state TEXT,
-    zone_registry TEXT,
+    cluster_registry TEXT,
     updated_at INTEGER NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_cluster_villages_cluster_id ON cluster_villages(cluster_id);`,
@@ -227,6 +227,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   );`,
   `CREATE INDEX IF NOT EXISTS idx_sync_queue_entity_local_id ON sync_queue(entity_local_id);`,
   `CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_queue_open_entity ON sync_queue(entity_type, entity_local_id) WHERE status IN ('pending', 'processing');`,
 
   `CREATE TABLE IF NOT EXISTS pyrolysis_sessions (
     id TEXT PRIMARY KEY NOT NULL,
@@ -246,7 +247,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     server_id TEXT,
     kontikki_id TEXT NOT NULL,
     kontikki_code TEXT NOT NULL,
-    zone_name TEXT,
+    cluster_name TEXT,
     batch_number TEXT,
     generated_batch_code TEXT,
     feedstock_quantity REAL,
@@ -390,7 +391,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     pyrolysis_batch_local_id TEXT,
     kontikki_code TEXT,
     batch_number TEXT,
-    zone_name TEXT,
+    cluster_name TEXT,
     protocol TEXT,
     production_batch_id TEXT
   );`,
@@ -434,7 +435,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     pyrolysis_batch_local_id TEXT,
     kontikki_code TEXT,
     batch_number TEXT,
-    zone_name TEXT
+    cluster_name TEXT
   );`,
   `CREATE INDEX IF NOT EXISTS idx_application_links_entry_id ON application_pyrolysis_links(application_entry_id);`,
   `CREATE INDEX IF NOT EXISTS idx_application_links_batch_server_id ON application_pyrolysis_links(pyrolysis_batch_server_id);`,
@@ -448,9 +449,9 @@ export const SCHEMA_STATEMENTS: string[] = [
     farm_name TEXT,
     farm_field_id TEXT,
     field_code TEXT,
-    zone_id TEXT,
-    zone_site_id TEXT,
-    zone_name TEXT,
+    cluster_id TEXT,
+    cluster_site_id TEXT,
+    cluster_name TEXT,
     tractor_number TEXT,
     loaded_photo_local_uri TEXT,
     loaded_photo_url TEXT,
@@ -503,10 +504,11 @@ export const SCHEMA_STATEMENTS: string[] = [
     server_id TEXT,
     kontikki_id TEXT NOT NULL,
     kontikki_code TEXT NOT NULL,
-    zone_id TEXT,
-    zone_name TEXT,
+    cluster_id TEXT,
+    cluster_name TEXT,
     batch_number TEXT,
     generated_batch_code TEXT,
+    kiln_run_code TEXT,
     feedstock_quantity REAL,
     avg_feedstock_size_cm REAL,
     feedstock_id TEXT,
@@ -575,6 +577,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     volume_level_photo_url TEXT,
     volume_level_photo_metadata_json TEXT,
     volume_percent REAL,
+    biochar_volume_liters REAL,
+    biochar_mass_kg REAL,
     quench_start_photo_local_uri TEXT,
     quench_start_photo_url TEXT,
     quench_start_photo_metadata_json TEXT,
@@ -629,6 +633,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     server_id TEXT,
     operator_id TEXT NOT NULL,
     qr_code TEXT,
+    extra_qr_codes_json TEXT,
     weight_kg REAL,
     production_batch_label TEXT,
     pyrolysis_batch_local_id TEXT,

@@ -65,7 +65,7 @@ export default function EditUserModal({
   const [impact, setImpact] = useState<RoleChangeImpact | null>(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [keepOperators, setKeepOperators] = useState(true);
-  const [zoneIds, setZoneIds] = useState<string[]>([]);
+  const [clusterIds, setClusterIds] = useState<string[]>([]);
   const [reassignTo, setReassignTo] = useState("");
 
   const [form, setForm] = useState<UserFormData>({
@@ -103,13 +103,13 @@ export default function EditUserModal({
         setReassignTo("");
         const inferred = [
           ...new Set([
-            ...result.supervisedZones.map((row) => row.id),
+            ...result.supervisedClusters.map((row) => row.id),
             ...result.operatorKontikkis
-              .map((row) => row.zoneId)
+              .map((row) => row.clusterId)
               .filter((id): id is string => Boolean(id)),
           ]),
         ];
-        setZoneIds(inferred);
+        setClusterIds(inferred);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -133,16 +133,16 @@ export default function EditUserModal({
     if (!impact?.operatorKontikkis.length) return "None";
     return impact.operatorKontikkis
       .map((row) =>
-        row.zoneName ? `${row.code} (${row.zoneName})` : row.code,
+        row.clusterName ? `${row.code} (${row.clusterName})` : row.code,
       )
       .join(", ");
   }, [impact]);
 
-  function toggleZone(zoneId: string) {
-    setZoneIds((current) =>
-      current.includes(zoneId)
-        ? current.filter((id) => id !== zoneId)
-        : [...current, zoneId],
+  function toggleCluster(clusterId: string) {
+    setClusterIds((current) =>
+      current.includes(clusterId)
+        ? current.filter((id) => id !== clusterId)
+        : [...current, clusterId],
     );
   }
 
@@ -168,8 +168,8 @@ export default function EditUserModal({
       return;
     }
 
-    if (promoting && zoneIds.length === 0) {
-      setError("Assign at least one zone. Supervisors belong to a zone site.");
+    if (promoting && clusterIds.length === 0) {
+      setError("Assign at least one cluster. Supervisors belong to a cluster site.");
       return;
     }
 
@@ -192,7 +192,7 @@ export default function EditUserModal({
         roleSwap
           ? {
               keepOperatorAssignments: keepOperators,
-              zoneIds,
+              clusterIds,
               reassignSoilSamplesTo: reassignTo || null,
             }
           : undefined,
@@ -314,8 +314,8 @@ export default function EditUserModal({
                   </p>
                   <p className="mt-1 text-sm text-amber-900">
                     {promoting
-                      ? "Supervisors belong to a zone site and can use the web portal. They review work and do not start kiln runs. A label-only change is not enough."
-                      : "Climapreneurs use the mobile app and operate every kontikki in the zone of their cluster. They cannot stay as a site supervisor."}
+                      ? "Supervisors belong to a cluster site and can use the web portal. They review work and do not start kiln runs. A label-only change is not enough."
+                      : "Climapreneurs use the mobile app and operate every kontikki in the cluster of their cluster. They cannot stay as a site supervisor."}
                   </p>
                 </div>
 
@@ -329,10 +329,10 @@ export default function EditUserModal({
                       Currently operates: {operatorSummary}
                     </p>
 
-                    {impact.supervisedZones.length > 0 ? (
+                    {impact.supervisedClusters.length > 0 ? (
                       <p className="text-sm text-neutral-800">
                         Currently supervises:{" "}
-                        {impact.supervisedZones
+                        {impact.supervisedClusters
                           .map((row) => row.name)
                           .join(", ")}
                       </p>
@@ -348,8 +348,8 @@ export default function EditUserModal({
                       <span>
                         Keep leftover per-kiln operator links
                         {promoting
-                          ? ". Supervisors review the zone and do not start kiln runs."
-                          : ". Cluster assignment already lets them run every kontikki in the zone."}
+                          ? ". Supervisors review the cluster and do not start kiln runs."
+                          : ". Cluster assignment already lets them run every kontikki in the cluster."}
                       </span>
                     </label>
 
@@ -358,24 +358,24 @@ export default function EditUserModal({
                         <p className="text-sm font-medium text-neutral-900">
                           Assign as supervisor of *
                         </p>
-                        {impact.zones.length === 0 ? (
+                        {impact.clusters.length === 0 ? (
                           <p className="text-sm text-red-700">
-                            No zones found. Create a zone before promoting
+                            No clusters found. Create a cluster before promoting
                             this person.
                           </p>
                         ) : (
                           <div className="max-h-40 overflow-y-auto rounded border border-amber-200 bg-white p-2 space-y-1">
-                            {impact.zones.map((zone) => (
+                            {impact.clusters.map((cluster) => (
                               <label
-                                key={zone.id}
+                                key={cluster.id}
                                 className="flex items-center gap-2 text-sm"
                               >
                                 <input
                                   type="checkbox"
-                                  checked={zoneIds.includes(zone.id)}
-                                  onChange={() => toggleZone(zone.id)}
+                                  checked={clusterIds.includes(cluster.id)}
+                                  onChange={() => toggleCluster(cluster.id)}
                                 />
-                                {zone.name}
+                                {cluster.name}
                               </label>
                             ))}
                           </div>
@@ -391,7 +391,7 @@ export default function EditUserModal({
                       <div className="space-y-2">
                         <p className="text-sm text-neutral-800">
                           They will be removed as supervisor of their current
-                          zone site{impact.supervisedZones.length === 1 ? "" : "s"}{" "}
+                          cluster site{impact.supervisedClusters.length === 1 ? "" : "s"}{" "}
                           and lose web portal access.
                         </p>
                         {impact.pendingSoilSamples > 0 ? (

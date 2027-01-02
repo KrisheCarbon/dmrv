@@ -18,7 +18,7 @@ import {
   type SoilSampleTone,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
-import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
+import { buildInsert, generateId } from "../database/sqlHelpers";
 import {
   farmCropToRow,
   farmFieldToRow,
@@ -30,7 +30,6 @@ import {
   rowToSoilTest,
   soilReportToRow,
   soilTestToRow,
-  syncQueueItemToRow,
   type FarmCropRecord,
   type FarmerConsent,
   type FarmField,
@@ -39,6 +38,7 @@ import {
   type SoilReport,
   type SoilTest,
 } from "../database/types";
+import { enqueueSyncItem, SUBMITTED_RECORD_LOCKED } from "./syncQueueEnqueue";
 
 function shortCode(prefix: string): string {
   const id = generateId().replace(/-/g, "").slice(0, 8).toUpperCase();
@@ -77,29 +77,7 @@ async function enqueueNetworkSync(
   entityLocalId: string,
   operation: "create" | "update",
 ) {
-  const db = await getDb();
-  const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM sync_queue WHERE entity_local_id = ? AND status = ?",
-    [entityLocalId, "pending"],
-  );
-  if (existing) {
-    await db.runAsync("UPDATE sync_queue SET operation = ? WHERE id = ?", [
-      operation,
-      existing.id,
-    ]);
-    return;
-  }
-  const row = syncQueueItemToRow({
-    entityType,
-    entityLocalId,
-    operation,
-    status: "pending",
-    retries: 0,
-    errorMessage: null,
-    createdAt: Date.now(),
-  });
-  const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-  await db.runAsync(sql, args);
+  await enqueueSyncItem(entityType, entityLocalId, operation);
 }
 
 // ---------------------------------------------------------------------------
@@ -222,33 +200,7 @@ export async function saveFieldLocal(
   }
 
   if (existingId) {
-    const patch = {
-      ownership_type: form.ownershipType,
-      land_reference: form.landReference?.trim() || null,
-      lease_start: form.leaseStart || null,
-      lease_end: form.leaseEnd || null,
-      status: form.status || "active",
-      latitude: form.latitude ?? null,
-      longitude: form.longitude ?? null,
-      boundary_geojson: form.boundaryGeojson ?? null,
-      calculated_area: area,
-      water_source: form.waterSource?.trim() || null,
-      photos_json: JSON.stringify(form.photos ?? []),
-      notes: form.notes?.trim() || null,
-      crop_name: form.cropName?.trim() || null,
-      season: form.season?.trim() || null,
-      sowing_date: form.sowingDate || null,
-      harvest_date: form.harvestDate || null,
-      crop_photos_json: JSON.stringify(form.cropPhotos ?? []),
-      sync_status: "pending",
-      sync_error: null,
-      updated_at: now,
-    };
-    const { sql, args } = buildUpdate("farm_fields", patch, "id = ?", [existingId]);
-    await db.runAsync(sql, args);
-    await refreshFarmerLandAndCrops(farmerId);
-    await enqueueNetworkSync("field", existingId, "update");
-    return existingId;
+    throw new Error(SUBMITTED_RECORD_LOCKED);
   }
 
   const id = generateId();
@@ -346,21 +298,7 @@ export async function saveCropLocal(
   }
 
   if (existingId) {
-    const patch = {
-      crop_name: form.cropName.trim(),
-      cultivated_area: Number(form.cultivatedArea),
-      season: form.season?.trim() || null,
-      ownership_type: form.ownershipType || null,
-      photos_json: JSON.stringify(photos),
-      sowing_date: form.sowingDate || null,
-      harvest_date: form.harvestDate || null,
-      biomass_rate: form.biomassRate ?? null,
-      updated_at: now,
-    };
-    const { sql, args } = buildUpdate("farm_crops", patch, "id = ?", [existingId]);
-    await db.runAsync(sql, args);
-    await refreshFarmerLandAndCrops(farmerId);
-    return existingId;
+    throw new Error(SUBMITTED_RECORD_LOCKED);
   }
 
   const id = generateId();
@@ -453,29 +391,7 @@ async function enqueueFarmerSync(farmerId: string): Promise<void> {
   if (!farmer) return;
 
   const operation = farmer.server_id ? "update" : "create";
-  const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM sync_queue WHERE entity_local_id = ? AND entity_type = ? AND status = ?",
-    [farmerId, "farmer", "pending"],
-  );
-  if (existing) {
-    await db.runAsync("UPDATE sync_queue SET operation = ? WHERE id = ?", [
-      operation,
-      existing.id,
-    ]);
-    return;
-  }
-
-  const row = syncQueueItemToRow({
-    entityType: "farmer",
-    entityLocalId: farmerId,
-    operation,
-    status: "pending",
-    retries: 0,
-    errorMessage: null,
-    createdAt: Date.now(),
-  });
-  const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-  await db.runAsync(sql, args);
+  await enqueueSyncItem("farmer", farmerId, operation);
 }
 
 // ---------------------------------------------------------------------------

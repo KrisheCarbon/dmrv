@@ -1,6 +1,5 @@
 import * as Crypto from "expo-crypto";
 
-/** Replaces WatermelonDB's internal id generator. */
 export function generateId(): string {
   return Crypto.randomUUID();
 }

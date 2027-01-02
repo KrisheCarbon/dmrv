@@ -155,7 +155,10 @@ export function productionPhotoMarks(batch: PyrolysisBatchDetail): ProductionPho
 
   const sharedKeys =
     batch.protocol === "rainbow"
-      ? (["feedstock_photo", "feedstock_size_photo"] as const)
+      ? ([
+          "feedstock_photo",
+          ...(batch.feedstock_size_photo_url ? (["feedstock_size_photo"] as const) : []),
+        ] as const)
       : PYROLYSIS_BATCH_STATUS_PHOTO_KEYS;
 
   for (const key of sharedKeys) {
@@ -327,12 +330,65 @@ export function hardwareModuleLabel(deviceId: string): string | null {
   return MODULE_BY_DEVICE[deviceId.trim().toLowerCase()] ?? null;
 }
 
+/**
+ * Kiln records were saved with these mistyped module IDs.
+ * The live sensors transmit the corrected IMEI.
+ */
+const IMEI_ALIASES: Record<string, string> = {
+  "862288084349227": "862288084399227",
+  "8622880844399557": "862288084399557",
+};
+
+export function canonicalHardwareImei(imei: string): string {
+  return IMEI_ALIASES[imei] ?? imei;
+}
+
 /** The IMEI is the long number inside a hardware module id. It is not the stored device id. */
 export function hardwareImei(hardwareId: string): string | null {
   const trimmed = hardwareId.trim();
   if (!trimmed) return null;
   const embedded = trimmed.match(/\d{14,17}/g);
-  return embedded ? embedded[embedded.length - 1] : null;
+  const raw = embedded ? embedded[embedded.length - 1] : null;
+  return raw ? canonicalHardwareImei(raw) : null;
+}
+
+function imeiLuhnOk(imei: string) {
+  if (!/^\d{15}$/.test(imei)) return false;
+  let sum = 0;
+  for (let i = 0; i < 15; i += 1) {
+    let digit = Number(imei[14 - i]);
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * IMEI for a stored sensor id, a kiln name such as `krishe-kiln-01`,
+ * a full module id, or a payload that carries the IMEI.
+ */
+export function resolveHardwareImei(
+  hardwareId: string | null | undefined,
+  payload?: Record<string, unknown> | null,
+): string | null {
+  const trimmed = hardwareId?.trim() ?? "";
+  const mappedModule = trimmed ? MODULE_BY_DEVICE[trimmed.toLowerCase()] : null;
+  const mappedDevice = trimmed ? DEVICE_BY_MODULE[trimmed.toLowerCase()] : null;
+  const mappedFromDevice = mappedDevice ? MODULE_BY_DEVICE[mappedDevice] : null;
+  for (const candidate of [trimmed, mappedModule, mappedFromDevice]) {
+    if (!candidate) continue;
+    const imei = hardwareImei(candidate);
+    if (imei && imeiLuhnOk(imei)) return imei;
+  }
+  if (!payload) return null;
+  for (const raw of JSON.stringify(payload).match(/\d{14,17}/g) ?? []) {
+    const imei = canonicalHardwareImei(raw);
+    if (imeiLuhnOk(imei)) return imei;
+  }
+  return null;
 }
 
 /**

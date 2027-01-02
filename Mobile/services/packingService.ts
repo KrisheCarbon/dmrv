@@ -1,6 +1,8 @@
 import {
   isPackedBagComplete,
   normalizeBagQrCode,
+  packedBagExtraQrCodes,
+  sampleQrCodesMatch,
   toPostgresJson,
   type CreatePackedBagPayload,
   type FieldPhotoMetadata,
@@ -10,12 +12,12 @@ import { getDb } from "../database/db";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
   rowToPackedBiocharBag,
-  syncQueueItemToRow,
   type PackedBiocharBag,
 } from "../database/types";
 import { backendFetch } from "./backendApi";
 import { getCurrentIST } from "./trustedtime";
 import { uploadPackedBagPhotos } from "../utils/packingPhotoUpload";
+import { assertDraftEditable, enqueueSyncItem } from "./syncQueueEnqueue";
 
 export type PackableRun = {
   localId: string;
@@ -28,6 +30,7 @@ export type PackableRun = {
 
 export type PackedBagUpdate = Partial<{
   qrCode: string | null;
+  extraQrCodes: string[];
   weightKg: number | null;
   productionBatchLabel: string | null;
   pyrolysisBatchLocalId: string | null;
@@ -111,8 +114,69 @@ export async function findPackedBagByQr(code: string): Promise<PackedBiocharBag 
   const rows = await db.getAllAsync<any>("SELECT * FROM packed_biochar_bags WHERE qr_code IS NOT NULL");
   const match = rows
     .map(rowToPackedBiocharBag)
-    .find((bag) => normalizeBagQrCode(bag.qrCode) === normalized);
+    .find(
+      (bag) =>
+        sampleQrCodesMatch(bag.qrCode, normalized) ||
+        bag.extraQrCodes.some((code) => sampleQrCodesMatch(code, normalized)),
+    );
   return match ?? null;
+}
+
+function packedBagFromServer(row: PackedBagRecord): PackedBiocharBag {
+  return {
+    id: row.id,
+    serverId: row.id,
+    operatorId: row.operator_id,
+    qrCode: row.qr_code,
+    extraQrCodes: packedBagExtraQrCodes(row.extra_qr_codes),
+    weightKg: row.weight_kg,
+    productionBatchLabel: row.production_batch_label ?? null,
+    pyrolysisBatchLocalId: null,
+    pyrolysisBatchServerId: row.pyrolysis_batch_id ?? null,
+    protocol: row.protocol ?? null,
+    kontikkiCode: row.kontikki_code ?? null,
+    batchNumber: row.batch_number ?? null,
+    qrPhotoLocalUri: null,
+    qrPhotoUrl: row.qr_photo_url ?? null,
+    qrPhotoMetadataJson: row.qr_photo_metadata ? JSON.stringify(row.qr_photo_metadata) : null,
+    packPhotoLocalUri: null,
+    packPhotoUrl: row.pack_photo_url ?? null,
+    packPhotoMetadataJson: row.pack_photo_metadata ? JSON.stringify(row.pack_photo_metadata) : null,
+    weighPhotoLocalUri: null,
+    weighPhotoUrl: row.weigh_photo_url ?? null,
+    weighPhotoMetadataJson: row.weigh_photo_metadata ? JSON.stringify(row.weigh_photo_metadata) : null,
+    status: "submitted",
+    uploadStatus: "synced",
+    syncError: null,
+    packedAt: row.packed_at,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+}
+
+/** A delivery scan is valid only when this QR already belongs to a packed bag. */
+export async function lookupPackedBagForDelivery(code: string): Promise<PackedBiocharBag> {
+  const local = await findPackedBagByQr(code);
+  if (local) {
+    if (local.status !== "submitted") {
+      throw new Error("This bag is not packed yet. Pack it, weigh it, and save it first.");
+    }
+    if (!local.qrCode) {
+      throw new Error("This packed bag has no packed-bag QR yet.");
+    }
+    return local;
+  }
+
+  try {
+    const remote = await backendFetch<PackedBagRecord | null>(
+      `/packed-bags?qr=${encodeURIComponent(code)}`,
+    );
+    if (remote?.qr_code) return packedBagFromServer(remote);
+  } catch {
+    // Stay with the local miss when the phone is offline.
+  }
+
+  throw new Error("This QR is not on a packed bag. Pack the bag first, then scan it for delivery.");
 }
 
 export async function createPackedBagLocal(operatorId: string): Promise<string> {
@@ -124,6 +188,7 @@ export async function createPackedBagLocal(operatorId: string): Promise<string> 
     server_id: null,
     operator_id: operatorId,
     qr_code: null,
+    extra_qr_codes_json: "[]",
     weight_kg: null,
     production_batch_label: null,
     pyrolysis_batch_local_id: null,
@@ -152,8 +217,14 @@ export async function createPackedBagLocal(operatorId: string): Promise<string> 
 }
 
 export async function updatePackedBagLocal(id: string, patch: PackedBagUpdate) {
+  const bag = await getPackedBag(id);
+  if (!bag) throw new Error("This bag is not on the phone.");
+  assertDraftEditable(bag.status, bag.uploadStatus);
   const columns: Record<string, unknown> = { updated_at: Date.now() };
   if (patch.qrCode !== undefined) columns.qr_code = patch.qrCode;
+  if (patch.extraQrCodes !== undefined) {
+    columns.extra_qr_codes_json = JSON.stringify(packedBagExtraQrCodes(patch.extraQrCodes));
+  }
   if (patch.weightKg !== undefined) columns.weight_kg = patch.weightKg;
   if (patch.productionBatchLabel !== undefined) columns.production_batch_label = patch.productionBatchLabel;
   if (patch.pyrolysisBatchLocalId !== undefined) columns.pyrolysis_batch_local_id = patch.pyrolysisBatchLocalId;
@@ -185,6 +256,7 @@ export async function updatePackedBagLocal(id: string, patch: PackedBagUpdate) {
 export function packedBagHasContent(bag: PackedBiocharBag): boolean {
   return Boolean(
     bag.qrCode?.trim() ||
+      bag.extraQrCodes.length > 0 ||
       bag.weightKg != null ||
       bag.productionBatchLabel?.trim() ||
       bag.pyrolysisBatchLocalId ||
@@ -204,9 +276,6 @@ export function packedBagReady(bag: PackedBiocharBag): boolean {
   return isPackedBagComplete({
     qr_code: bag.qrCode,
     weight_kg: bag.weightKg,
-    production_batch_label: bag.productionBatchLabel,
-    qr_photo_local_uri: bag.qrPhotoLocalUri,
-    qr_photo_url: bag.qrPhotoUrl,
     pack_photo_local_uri: bag.packPhotoLocalUri,
     pack_photo_url: bag.packPhotoUrl,
     weigh_photo_local_uri: bag.weighPhotoLocalUri,
@@ -218,7 +287,7 @@ export async function submitPackedBag(id: string) {
   const bag = await getPackedBag(id);
   if (!bag) throw new Error("This bag is not on the phone.");
   if (!packedBagReady(bag)) {
-    throw new Error("Scan the QR, take both photos, choose the kiln run, and enter the weight.");
+    throw new Error("Scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.");
   }
   const duplicate = await findPackedBagByQr(bag.qrCode ?? "");
   if (duplicate && duplicate.id !== bag.id) {
@@ -229,23 +298,7 @@ export async function submitPackedBag(id: string) {
     "UPDATE packed_biochar_bags SET status = ?, sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
     ["submitted", "pending", Date.now(), id],
   );
-  const existing = await db.getAllAsync<any>(
-    "SELECT * FROM sync_queue WHERE entity_type = ? AND entity_local_id = ?",
-    ["packed_bag", id],
-  );
-  if (existing.length === 0) {
-    const row = syncQueueItemToRow({
-      entityType: "packed_bag",
-      entityLocalId: id,
-      operation: "create",
-      status: "pending",
-      retries: 0,
-      errorMessage: null,
-      createdAt: Date.now(),
-    });
-    const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-    await db.runAsync(sql, args);
-  }
+  await enqueueSyncItem("packed_bag", id, "create");
   const { processSyncQueue } = await import("./syncService");
   void processSyncQueue();
 }
@@ -258,25 +311,46 @@ export async function deletePackedDraft(id: string) {
   );
 }
 
+const packedBagSyncs = new Map<string, Promise<void>>();
+
 export async function syncPackedBag(bag: PackedBiocharBag) {
-  if (bag.serverId) return;
-  const photos = await uploadPackedBagPhotos(bag);
+  const inflight = packedBagSyncs.get(bag.id);
+  if (inflight) return inflight;
+  const task = syncPackedBagNow(bag).finally(() => {
+    packedBagSyncs.delete(bag.id);
+  });
+  packedBagSyncs.set(bag.id, task);
+  return task;
+}
+
+async function syncPackedBagNow(bag: PackedBiocharBag) {
+  const latest = (await getPackedBag(bag.id)) ?? bag;
+  if (latest.serverId) return;
+  const photos = await uploadPackedBagPhotos(latest);
+  const dbAfterPhotos = await getDb();
+  await dbAfterPhotos.runAsync(
+    `UPDATE packed_biochar_bags
+     SET qr_photo_url = ?, pack_photo_url = ?, weigh_photo_url = ?, updated_at = ?
+     WHERE id = ?`,
+    [photos.qrPhotoUrl, photos.packPhotoUrl, photos.weighPhotoUrl, Date.now(), latest.id],
+  );
   const metadata = (json: string | null) => parseBagMetadata(json);
   const payload: CreatePackedBagPayload = {
-    qr_code: bag.qrCode ?? "",
-    weight_kg: bag.weightKg ?? 0,
-    production_batch_label: bag.productionBatchLabel,
-    pyrolysis_batch_id: bag.pyrolysisBatchServerId,
-    protocol: bag.protocol,
-    kontikki_code: bag.kontikkiCode,
-    batch_number: bag.batchNumber,
+    qr_code: latest.qrCode ?? "",
+    extra_qr_codes: latest.extraQrCodes,
+    weight_kg: latest.weightKg ?? 0,
+    production_batch_label: latest.productionBatchLabel,
+    pyrolysis_batch_id: latest.pyrolysisBatchServerId,
+    protocol: latest.protocol,
+    kontikki_code: latest.kontikkiCode,
+    batch_number: latest.batchNumber,
     qr_photo_url: photos.qrPhotoUrl,
-    qr_photo_metadata: metadata(bag.qrPhotoMetadataJson),
+    qr_photo_metadata: metadata(latest.qrPhotoMetadataJson),
     pack_photo_url: photos.packPhotoUrl,
-    pack_photo_metadata: metadata(bag.packPhotoMetadataJson),
+    pack_photo_metadata: metadata(latest.packPhotoMetadataJson),
     weigh_photo_url: photos.weighPhotoUrl,
-    weigh_photo_metadata: metadata(bag.weighPhotoMetadataJson),
-    packed_at: bag.packedAt ?? getCurrentIST(),
+    weigh_photo_metadata: metadata(latest.weighPhotoMetadataJson),
+    packed_at: latest.packedAt ?? getCurrentIST(),
   };
   const created = await backendFetch<PackedBagRecord>("/packed-bags", {
     method: "POST",
@@ -295,9 +369,9 @@ export async function syncPackedBag(bag: PackedBiocharBag) {
       photos.qrPhotoUrl,
       photos.packPhotoUrl,
       photos.weighPhotoUrl,
-      created.production_batch_label ?? bag.productionBatchLabel,
+      created.production_batch_label ?? latest.productionBatchLabel,
       Date.now(),
-      bag.id,
+      latest.id,
     ],
   );
 }

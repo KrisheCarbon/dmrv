@@ -19,6 +19,7 @@ import {
 } from "@krishecarbon/shared";
 import { ScreenShell } from "../components/ScreenHeader";
 import DraftEntryCard from "../components/DraftEntryCard";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
 import {
@@ -49,13 +50,6 @@ function stageLabel(item: BiomassCollectionView) {
   return "Unloaded";
 }
 
-function syncLabel(item: BiomassCollectionView, syncing: boolean) {
-  if (item.status === "draft" || item.status === "loaded") return "Saved on this phone";
-  if (syncing || item.uploadStatus === "syncing") return "Syncing…";
-  if (item.uploadStatus === "error") return "Sync failed";
-  if (item.uploadStatus === "synced") return "✓ Synced";
-  return "Waiting to sync";
-}
 
 function ringsFor(item: BiomassCollectionView, farmers: ApplicationFarmerOption[]) {
   const rings = item.sources
@@ -142,7 +136,7 @@ function CollectionCard({
         <Text style={styles.cardStage}>{stageLabel(item)}</Text>
       </View>
       <Text style={styles.cardMeta}>
-        To {item.zoneName || "production site not set"}
+        To {item.clusterName || "production site not set"}
         {item.tractorNumber ? ` · ${item.tractorNumber}` : ""}
       </Text>
       {plotLabel ? <Text style={styles.cardDistanceUnknown}>{plotLabel}</Text> : null}
@@ -162,18 +156,13 @@ function CollectionCard({
         </Text>
       ) : null}
       <View style={styles.syncRow}>
-        {syncing || item.uploadStatus === "syncing" ? (
-          <ActivityIndicator size="small" color={colors.brunswick} />
-        ) : null}
-        <Text
-          style={[
-            styles.cardSync,
-            item.uploadStatus === "error" && styles.cardSyncError,
-            item.uploadStatus === "synced" && styles.cardSyncDone,
-          ]}
-        >
-          {syncLabel(item, syncing)}
-        </Text>
+        <SyncStatusBadge
+          state={syncBadgeState({
+            submitted: item.status === "submitted" || item.status === "synced",
+            uploadStatus: item.uploadStatus,
+            syncing,
+          })}
+        />
       </View>
       {item.uploadStatus === "error" ? (
         <>
@@ -317,17 +306,13 @@ export default function BiomassCollectionDashboardScreen({ navigation }) {
             clusterRows.length > 0 ? null : (
               <View style={styles.empty}>
                 <Text style={styles.emptyTitle}>No biomass trips yet</Text>
-                <Text style={styles.emptyText}>
-                  Tap + when a tractor is loaded. Add each farm, the acres collected, and a
-                  loading photo for that farm, then photograph the unloading at the production site.
-                </Text>
+                <Text style={styles.emptyText}>Tap + when a tractor is loaded.</Text>
               </View>
             )
           }
           ListFooterComponent={
             <ClusterRecordList
               title="Other trips at your production sites"
-              note="Includes every site on the zones assigned to you. Submitted entries cannot be edited."
               rows={clusterRows}
             />
           }

@@ -779,13 +779,13 @@ export class FarmersNetworkService {
       }));
     }
 
-    const zoneIds = await this.zoneIdsForClimapreneur(user.id);
-    if (zoneIds.length === 0) return [];
+    const clusterIds = await this.clusterIdsForClimapreneur(user.id);
+    if (clusterIds.length === 0) return [];
 
     const { data: supervisorLinks, error: sError } = await this.db
-      .from('zone_supervisors')
+      .from('cluster_supervisors')
       .select('supervisor_id')
-      .in('zone_id', zoneIds);
+      .in('cluster_id', clusterIds);
     if (sError) throw new BadRequestException(sError.message);
 
     const supervisorIds = [
@@ -931,32 +931,18 @@ export class FarmersNetworkService {
     return isDmrvViewer(user.role) ? this.withoutDigSites(test) : test;
   }
 
-  /** Zones a climapreneur reaches through a cluster, plus leftover kiln links. */
-  private async zoneIdsForClimapreneur(climapreneurId: string): Promise<string[]> {
+  /** Clusters a climapreneur is assigned to, plus leftover kiln links. */
+  private async clusterIdsForClimapreneur(climapreneurId: string): Promise<string[]> {
     const { data: clusterLinks, error: clusterError } = await this.db
       .from('cluster_climapreneurs')
       .select('cluster_id')
       .eq('climapreneur_id', climapreneurId);
     if (clusterError) throw new BadRequestException(clusterError.message);
-    const clusterIds = [
-      ...new Set(
-        (clusterLinks ?? [])
-          .map((row) => row.cluster_id as string | null)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
-
-    const zoneIds = new Set<string>();
-    if (clusterIds.length > 0) {
-      const { data: zoneLinks, error: zoneError } = await this.db
-        .from('zone_clusters')
-        .select('zone_id')
-        .in('cluster_id', clusterIds);
-      if (zoneError) throw new BadRequestException(zoneError.message);
-      for (const row of zoneLinks ?? []) {
-        if (row.zone_id) zoneIds.add(row.zone_id as string);
-      }
-    }
+    const clusterIds = new Set(
+      (clusterLinks ?? [])
+        .map((row) => row.cluster_id as string | null)
+        .filter((id): id is string => Boolean(id)),
+    );
 
     const { data: kontikkiLinks, error: kontikkiError } = await this.db
       .from('kontikki_operators')
@@ -967,43 +953,31 @@ export class FarmersNetworkService {
     if (kontikkiIds.length > 0) {
       const { data: kontikkis, error: kError } = await this.db
         .from('kontikkis')
-        .select('zone_id')
+        .select('cluster_id')
         .in('id', kontikkiIds);
       if (kError) throw new BadRequestException(kError.message);
       for (const row of kontikkis ?? []) {
-        if (row.zone_id) zoneIds.add(row.zone_id as string);
+        if (row.cluster_id) clusterIds.add(row.cluster_id as string);
       }
     }
 
-    return [...zoneIds];
+    return [...clusterIds];
   }
 
-  /** Climapreneurs on clusters in zones this supervisor oversees. */
+  /** Climapreneurs on clusters this supervisor oversees. */
   private async supervisedCollectorIds(supervisorId: string): Promise<string[]> {
-    const { data: zoneLinks, error: pError } = await this.db
-      .from('zone_supervisors')
-      .select('zone_id')
+    const { data: clusterLinks, error: pError } = await this.db
+      .from('cluster_supervisors')
+      .select('cluster_id')
       .eq('supervisor_id', supervisorId);
     if (pError) throw new BadRequestException(pError.message);
-    const zoneIds = (zoneLinks ?? []).map(
-      (row) => row.zone_id as string,
+    const clusterIds = (clusterLinks ?? []).map(
+      (row) => row.cluster_id as string,
     );
-    if (zoneIds.length === 0) return [];
+    if (clusterIds.length === 0) return [];
 
     const collectorIds = new Set<string>();
 
-    const { data: clusterLinks, error: clusterError } = await this.db
-      .from('zone_clusters')
-      .select('cluster_id')
-      .in('zone_id', zoneIds);
-    if (clusterError) throw new BadRequestException(clusterError.message);
-    const clusterIds = [
-      ...new Set(
-        (clusterLinks ?? [])
-          .map((row) => row.cluster_id as string | null)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
     if (clusterIds.length > 0) {
       const { data: climapreneurs, error: climapreneurError } = await this.db
         .from('cluster_climapreneurs')
@@ -1019,7 +993,7 @@ export class FarmersNetworkService {
     const { data: kontikkis, error: kError } = await this.db
       .from('kontikkis')
       .select('id')
-      .in('zone_id', zoneIds);
+      .in('cluster_id', clusterIds);
     if (kError) throw new BadRequestException(kError.message);
     const kontikkiIds = (kontikkis ?? []).map((row) => row.id as string);
     if (kontikkiIds.length > 0) {

@@ -10,6 +10,7 @@ async function uploadOne(
 ): Promise<string | null> {
   if (!localUri) return existingUrl;
   if (localUri.startsWith("http://") || localUri.startsWith("https://")) return localUri;
+  if (existingUrl) return existingUrl;
   const net = await NetInfo.fetch();
   if (net.isConnected !== true || net.isInternetReachable === false) {
     throw new Error("Internet required to upload packing photos.");

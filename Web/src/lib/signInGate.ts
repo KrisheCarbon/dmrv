@@ -1,5 +1,16 @@
 import { getBackendUrl } from "@/lib/env";
 
+export type ActivePortalProfile = {
+  id?: string;
+  status?: string;
+  role?: string;
+  full_name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+};
+
 /**
  * True when this email may start sign-in.
  * A 404 means the API has not picked up the pre-check yet; the token is
@@ -23,16 +34,24 @@ export async function accountCanSignIn(email: string): Promise<boolean> {
 }
 
 /** The issued Cognito token belongs to a registered, active user. */
-export async function sessionIsActive(idToken: string): Promise<boolean> {
+export async function loadActivePortalProfile(
+  idToken: string,
+): Promise<ActivePortalProfile | null> {
   try {
     const response = await fetch(`${getBackendUrl()}/auth/me`, {
       headers: { Authorization: `Bearer ${idToken}` },
       cache: "no-store",
     });
-    if (!response.ok) return false;
-    const body = (await response.json().catch(() => null)) as { status?: string } | null;
-    return body?.status === "active";
+    if (!response.ok) return null;
+    const body = (await response.json().catch(() => null)) as ActivePortalProfile | null;
+    if (body?.status !== "active") return null;
+    return body;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** The issued Cognito token belongs to a registered, active user. */
+export async function sessionIsActive(idToken: string): Promise<boolean> {
+  return (await loadActivePortalProfile(idToken)) != null;
 }

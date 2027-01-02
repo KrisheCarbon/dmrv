@@ -26,9 +26,10 @@ export default function EntryStatusPill({ label, tone }: { label: string; tone: 
 
 /** Upload state of a record saved on the phone. */
 export function syncPill(status: string | null | undefined): { label: string; tone: EntryTone } {
-  if (status === "synced") return { label: "Uploaded", tone: "done" };
-  if (status === "failed" || status === "error") return { label: "Upload failed", tone: "error" };
-  return { label: "Waiting to upload", tone: "pending" };
+  if (status === "synced") return { label: "Synced", tone: "done" };
+  if (status === "failed" || status === "error") return { label: "Failed", tone: "error" };
+  if (status === "syncing") return { label: "Syncing", tone: "pending" };
+  return { label: "Waiting to sync", tone: "pending" };
 }
 
 const styles = StyleSheet.create({

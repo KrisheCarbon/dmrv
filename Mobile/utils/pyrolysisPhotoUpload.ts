@@ -1,10 +1,24 @@
 import NetInfo from "@react-native-community/netinfo";
+import * as FileSystem from "expo-file-system/legacy";
 import type { PyrolysisKontikkiData } from "@krishecarbon/shared";
 import { PYROLYSIS_STAGE_KEYS } from "@krishecarbon/shared";
 import { publicObjectUrl, uploadStorageObject } from "../services/objectStorage";
 import { canUploadToCloud } from "../services/syncService";
 import { applyBatchPayload, assembleBatchPayload } from "../services/batchData";
-import { PYROLYSIS_BUCKET, buildPyrolysisPhotoPath } from "./pyrolysisStorage";
+import {
+  PYROLYSIS_BUCKET,
+  buildPyrolysisPhotoPath,
+  pyrolysisPhotoFolder,
+} from "./pyrolysisStorage";
+
+async function localPhotoMissing(localUri: string): Promise<boolean> {
+  try {
+    const info = await FileSystem.getInfoAsync(localUri);
+    return !info.exists;
+  } catch {
+    return true;
+  }
+}
 
 async function uploadLocalPhoto(
   localUri: string | null | undefined,
@@ -14,6 +28,16 @@ async function uploadLocalPhoto(
   if (!localUri) return existingUrl ?? null;
   if (localUri.startsWith("http://") || localUri.startsWith("https://")) {
     return localUri;
+  }
+
+  // Submitted kiln runs are locked. A retry must reuse the stored photo
+  // instead of rewriting the same file on every failed save.
+  if (existingUrl) {
+    return existingUrl;
+  }
+
+  if (await localPhotoMissing(localUri)) {
+    throw new Error("A captured photo is missing on this phone. Open the kiln run and take it again.");
   }
 
   const net = await NetInfo.fetch();
@@ -34,6 +58,7 @@ async function uploadLocalPhoto(
   try {
     await uploadStorageObject(PYROLYSIS_BUCKET, storagePath, localUri, contentType);
   } catch (error) {
+    if (existingUrl) return existingUrl;
     const message = error instanceof Error ? error.message : "Photo upload failed.";
     const hint = /not found/i.test(message)
       ? " Pyrolysis photo storage is not configured on the server."
@@ -55,128 +80,170 @@ export async function uploadPyrolysisBatchPhotos(
   data: PyrolysisKontikkiData,
 ): Promise<PyrolysisKontikkiData> {
   const next: PyrolysisKontikkiData = { ...data };
+  const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
+  const uploads: Array<Promise<void>> = [];
 
   if (data.kiln_photo_local_uri) {
-    next.kiln_photo_url = await uploadLocalPhoto(
-      data.kiln_photo_local_uri,
-      data.kiln_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "kiln", {
-        ext: photoExt(data.kiln_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.kiln_photo_local_uri,
+        data.kiln_photo_url,
+        buildPyrolysisPhotoPath(folder, "kiln", {
+          ext: photoExt(data.kiln_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.kiln_photo_url = url;
       }),
     );
   }
 
   if (data.ground_pour_photo_local_uri) {
-    next.ground_pour_photo_url = await uploadLocalPhoto(
-      data.ground_pour_photo_local_uri,
-      data.ground_pour_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "ground_pour", {
-        ext: photoExt(data.ground_pour_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.ground_pour_photo_local_uri,
+        data.ground_pour_photo_url,
+        buildPyrolysisPhotoPath(folder, "ground_pour", {
+          ext: photoExt(data.ground_pour_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.ground_pour_photo_url = url;
       }),
     );
   }
 
   if (data.feedstock_photo_local_uri) {
-    next.feedstock_photo_url = await uploadLocalPhoto(
-      data.feedstock_photo_local_uri,
-      data.feedstock_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "feedstock", {
-        ext: photoExt(data.feedstock_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.feedstock_photo_local_uri,
+        data.feedstock_photo_url,
+        buildPyrolysisPhotoPath(folder, "feedstock", {
+          ext: photoExt(data.feedstock_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.feedstock_photo_url = url;
       }),
     );
   }
 
   if (data.feedstock_size_photo_local_uri) {
-    next.feedstock_size_photo_url = await uploadLocalPhoto(
-      data.feedstock_size_photo_local_uri,
-      data.feedstock_size_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "feedstock_size", {
-        ext: photoExt(data.feedstock_size_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.feedstock_size_photo_local_uri,
+        data.feedstock_size_photo_url,
+        buildPyrolysisPhotoPath(folder, "feedstock_size", {
+          ext: photoExt(data.feedstock_size_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.feedstock_size_photo_url = url;
       }),
     );
   }
 
   if (data.moisture_readings?.length) {
-    next.moisture_readings = await Promise.all(
-      data.moisture_readings.map(async (reading, index) => {
-        if (!reading.photo_local_uri) return reading;
+    uploads.push(
+      Promise.all(
+        data.moisture_readings.map(async (reading, index) => {
+          if (!reading.photo_local_uri) return reading;
 
-        const photoUrl = await uploadLocalPhoto(
-          reading.photo_local_uri,
-          reading.photo_url,
-          buildPyrolysisPhotoPath(serverBatchId, "moisture", {
-            index: index + 1,
-            ext: photoExt(reading.photo_local_uri),
-          }),
-        );
+          const photoUrl = await uploadLocalPhoto(
+            reading.photo_local_uri,
+            reading.photo_url,
+            buildPyrolysisPhotoPath(folder, "moisture", {
+              index: index + 1,
+              ext: photoExt(reading.photo_local_uri),
+            }),
+          );
 
-        return { ...reading, photo_url: photoUrl };
+          return { ...reading, photo_url: photoUrl };
+        }),
+      ).then((readings) => {
+        next.moisture_readings = readings;
       }),
     );
   }
 
   if (data.stage_photos) {
     const stagePhotos = { ...data.stage_photos };
-
-    for (const stage of PYROLYSIS_STAGE_KEYS) {
-      const photo = stagePhotos[stage];
-      if (!photo?.local_uri) continue;
-
-      stagePhotos[stage] = {
-        ...photo,
-        url: await uploadLocalPhoto(
-          photo.local_uri,
-          photo.url,
-          buildPyrolysisPhotoPath(serverBatchId, "stage", {
-            stage,
-            ext: photoExt(photo.local_uri),
-          }),
-        ),
-      };
-    }
-
-    next.stage_photos = stagePhotos;
+    uploads.push(
+      Promise.all(
+        PYROLYSIS_STAGE_KEYS.map(async (stage) => {
+          const photo = stagePhotos[stage];
+          if (!photo?.local_uri) return;
+          stagePhotos[stage] = {
+            ...photo,
+            url: await uploadLocalPhoto(
+              photo.local_uri,
+              photo.url,
+              buildPyrolysisPhotoPath(folder, "stage", {
+                stage,
+                ext: photoExt(photo.local_uri),
+              }),
+            ),
+          };
+        }),
+      ).then(() => {
+        next.stage_photos = stagePhotos;
+      }),
+    );
   }
 
   if (data.sample_photo_local_uri) {
-    next.sample_photo_url = await uploadLocalPhoto(
-      data.sample_photo_local_uri,
-      data.sample_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "sample", {
-        ext: photoExt(data.sample_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.sample_photo_local_uri,
+        data.sample_photo_url,
+        buildPyrolysisPhotoPath(folder, "sample", {
+          ext: photoExt(data.sample_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.sample_photo_url = url;
       }),
     );
   }
 
   if (data.sample_qr_photo_local_uri) {
-    next.sample_qr_photo_url = await uploadLocalPhoto(
-      data.sample_qr_photo_local_uri,
-      data.sample_qr_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "sample_qr", {
-        ext: photoExt(data.sample_qr_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.sample_qr_photo_local_uri,
+        data.sample_qr_photo_url,
+        buildPyrolysisPhotoPath(folder, "sample_qr", {
+          ext: photoExt(data.sample_qr_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.sample_qr_photo_url = url;
       }),
     );
   }
 
   if (data.sample_packet_photo_local_uri) {
-    next.sample_packet_photo_url = await uploadLocalPhoto(
-      data.sample_packet_photo_local_uri,
-      data.sample_packet_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "sample_packet", {
-        ext: photoExt(data.sample_packet_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.sample_packet_photo_local_uri,
+        data.sample_packet_photo_url,
+        buildPyrolysisPhotoPath(folder, "sample_packet", {
+          ext: photoExt(data.sample_packet_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.sample_packet_photo_url = url;
       }),
     );
   }
 
   if (data.sample_drum_photo_local_uri) {
-    next.sample_drum_photo_url = await uploadLocalPhoto(
-      data.sample_drum_photo_local_uri,
-      data.sample_drum_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "sample_drum", {
-        ext: photoExt(data.sample_drum_photo_local_uri),
+    uploads.push(
+      uploadLocalPhoto(
+        data.sample_drum_photo_local_uri,
+        data.sample_drum_photo_url,
+        buildPyrolysisPhotoPath(folder, "sample_drum", {
+          ext: photoExt(data.sample_drum_photo_local_uri),
+        }),
+      ).then((url) => {
+        next.sample_drum_photo_url = url;
       }),
     );
   }
+
+  await Promise.all(uploads);
 
   if (localBatchId) {
     await applyBatchPayload(localBatchId, next);
@@ -186,6 +253,7 @@ export async function uploadPyrolysisBatchPhotos(
 
 export async function uploadRainbowPhotos(
   serverBatchId: string,
+  localBatchId: string,
   data: PyrolysisKontikkiData,
   loads: Array<{
     id: string;
@@ -200,77 +268,82 @@ export async function uploadRainbowPhotos(
   data: PyrolysisKontikkiData;
   loads: typeof loads;
 }> {
-  const next = await uploadPyrolysisBatchPhotos(serverBatchId, "", data);
-  const nextLoads = await Promise.all(
-    loads.map(async (load, index) => {
-      if (!load.photo_local_uri) return load;
-      const photoUrl = await uploadLocalPhoto(
-        load.photo_local_uri,
-        load.photo_url,
-        buildPyrolysisPhotoPath(serverBatchId, "biomass_load", {
-          index: load.sequence || index + 1,
-          ext: photoExt(load.photo_local_uri),
-        }),
-      );
-      return { ...load, photo_url: photoUrl };
-    }),
-  );
-  if (next.flame_curtain_photo_local_uri) {
-    next.flame_curtain_photo_url = await uploadLocalPhoto(
-      next.flame_curtain_photo_local_uri,
-      next.flame_curtain_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "stage", {
-        stage: "flame_curtain",
-        ext: photoExt(next.flame_curtain_photo_local_uri),
+  const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
+  const next = await uploadPyrolysisBatchPhotos(serverBatchId, localBatchId, data);
+  const [nextLoads, flameUrl, volumeUrl, withQuench, spots, pileUrl, bagUrl] = await Promise.all([
+    Promise.all(
+      loads.map(async (load, index) => {
+        if (!load.photo_local_uri) return load;
+        const photoUrl = await uploadLocalPhoto(
+          load.photo_local_uri,
+          load.photo_url,
+          buildPyrolysisPhotoPath(folder, "biomass_load", {
+            index: load.sequence || index + 1,
+            ext: photoExt(load.photo_local_uri),
+          }),
+        );
+        return { ...load, photo_url: photoUrl };
       }),
-    );
-  }
-  if (next.volume_level_photo_local_uri) {
-    next.volume_level_photo_url = await uploadLocalPhoto(
-      next.volume_level_photo_local_uri,
-      next.volume_level_photo_url,
-      buildPyrolysisPhotoPath(serverBatchId, "stage", {
-        stage: "volume_level",
-        ext: photoExt(next.volume_level_photo_local_uri),
+    ),
+    next.flame_curtain_photo_local_uri
+      ? uploadLocalPhoto(
+          next.flame_curtain_photo_local_uri,
+          next.flame_curtain_photo_url,
+          buildPyrolysisPhotoPath(folder, "stage", {
+            stage: "flame_curtain",
+            ext: photoExt(next.flame_curtain_photo_local_uri),
+          }),
+        )
+      : Promise.resolve(next.flame_curtain_photo_url ?? null),
+    next.volume_level_photo_local_uri
+      ? uploadLocalPhoto(
+          next.volume_level_photo_local_uri,
+          next.volume_level_photo_url,
+          buildPyrolysisPhotoPath(folder, "stage", {
+            stage: "volume_level",
+            ext: photoExt(next.volume_level_photo_local_uri),
+          }),
+        )
+      : Promise.resolve(next.volume_level_photo_url ?? null),
+    uploadRainbowQuenchMedia(serverBatchId, localBatchId, next),
+    Promise.all(
+      (next.sample_spots ?? []).map(async (spot) => {
+        if (!spot.photo_local_uri) return spot;
+        const photoUrl = await uploadLocalPhoto(
+          spot.photo_local_uri,
+          spot.photo_url,
+          buildPyrolysisPhotoPath(folder, "sample_spot", {
+            index: spot.spot,
+            ext: photoExt(spot.photo_local_uri),
+          }),
+        );
+        return { ...spot, photo_url: photoUrl };
       }),
-    );
-  }
-  const withQuench = await uploadRainbowQuenchMedia(serverBatchId, next);
-  const spots = await Promise.all(
-    (withQuench.sample_spots ?? []).map(async (spot) => {
-      if (!spot.photo_local_uri) return spot;
-      const photoUrl = await uploadLocalPhoto(
-        spot.photo_local_uri,
-        spot.photo_url,
-        buildPyrolysisPhotoPath(serverBatchId, "sample_spot", {
-          index: spot.spot,
-          ext: photoExt(spot.photo_local_uri),
-        }),
-      );
-      return { ...spot, photo_url: photoUrl };
-    }),
-  );
-  const pileUrl = withQuench.sample_pile_photo_local_uri
-    ? await uploadLocalPhoto(
-        withQuench.sample_pile_photo_local_uri,
-        withQuench.sample_pile_photo_url,
-        buildPyrolysisPhotoPath(serverBatchId, "sample_pile", {
-          ext: photoExt(withQuench.sample_pile_photo_local_uri),
-        }),
-      )
-    : withQuench.sample_pile_photo_url ?? null;
-  const bagUrl = withQuench.sample_bag_photo_local_uri
-    ? await uploadLocalPhoto(
-        withQuench.sample_bag_photo_local_uri,
-        withQuench.sample_bag_photo_url,
-        buildPyrolysisPhotoPath(serverBatchId, "sample_bag", {
-          ext: photoExt(withQuench.sample_bag_photo_local_uri),
-        }),
-      )
-    : withQuench.sample_bag_photo_url ?? null;
+    ),
+    next.sample_pile_photo_local_uri
+      ? uploadLocalPhoto(
+          next.sample_pile_photo_local_uri,
+          next.sample_pile_photo_url,
+          buildPyrolysisPhotoPath(folder, "sample_pile", {
+            ext: photoExt(next.sample_pile_photo_local_uri),
+          }),
+        )
+      : Promise.resolve(next.sample_pile_photo_url ?? null),
+    next.sample_bag_photo_local_uri
+      ? uploadLocalPhoto(
+          next.sample_bag_photo_local_uri,
+          next.sample_bag_photo_url,
+          buildPyrolysisPhotoPath(folder, "sample_bag", {
+            ext: photoExt(next.sample_bag_photo_local_uri),
+          }),
+        )
+      : Promise.resolve(next.sample_bag_photo_url ?? null),
+  ]);
   return {
     data: {
       ...withQuench,
+      flame_curtain_photo_url: flameUrl,
+      volume_level_photo_url: volumeUrl,
       sample_spots: spots,
       sample_pile_photo_url: pileUrl,
       sample_bag_photo_url: bagUrl,
@@ -281,15 +354,17 @@ export async function uploadRainbowPhotos(
 
 export async function uploadRainbowQuenchMedia(
   serverBatchId: string,
+  localBatchId: string,
   data: PyrolysisKontikkiData,
 ): Promise<PyrolysisKontikkiData> {
+  const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
   const photos = await Promise.all(
     (data.quench_photos ?? []).map(async (photo, index) => {
       if (!photo.photo_local_uri) return photo;
       const photoUrl = await uploadLocalPhoto(
         photo.photo_local_uri,
         photo.photo_url,
-        buildPyrolysisPhotoPath(serverBatchId, "quench", {
+        buildPyrolysisPhotoPath(folder, "quench", {
           index: index + 1,
           ext: photoExt(photo.photo_local_uri),
         }),
@@ -301,7 +376,7 @@ export async function uploadRainbowQuenchMedia(
     ? await uploadLocalPhoto(
         data.quench_video_local_uri,
         data.quench_video_url,
-        buildPyrolysisPhotoPath(serverBatchId, "quench_video", {
+        buildPyrolysisPhotoPath(folder, "quench_video", {
           ext: photoExt(data.quench_video_local_uri),
         }),
       )

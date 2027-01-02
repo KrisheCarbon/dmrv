@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { deleteCluster, getCluster } from "../actions";
 import type { ClusterDetail, ClusterPerson } from "@/types";
 import { unwrapQuery } from "@/lib/queryResult";
+import { formatClusterRegistry } from "../clusterLib";
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -146,6 +147,16 @@ export default function ClusterDetailPage() {
         </div>
         <dl className="px-6 py-2">
           <DetailRow label="Cluster name">{data.name}</DetailRow>
+          <DetailRow label="Registry">{formatClusterRegistry(data.registry)}</DetailRow>
+          <DetailRow label="Operating model">
+            {data.operation_model === "hub"
+              ? "Hub"
+              : data.operation_model === "mobile"
+                ? "Mobile"
+                : data.operation_model === "both"
+                  ? "Hub and mobile"
+                  : "—"}
+          </DetailRow>
           <DetailRow label="Villages">
             {data.villages.length === 0 ? (
               "—"

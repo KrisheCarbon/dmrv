@@ -11,6 +11,8 @@ import {
   canAccessNetwork,
   canViewNetwork,
   contactEmail,
+  isAssignableClusterRegistry,
+  isClusterRegistry,
   isDmrvViewer,
   withoutPeopleForDmrvViewer,
   type ClusterVillageInput,
@@ -38,6 +40,8 @@ export interface ClusterVillage {
 export interface ClusterRecord {
   id: string;
   name: string;
+  registry?: string | null;
+  operation_model?: string | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -53,6 +57,8 @@ export interface ClusterFormOptions {
 
 export interface ClusterUpsertPayload {
   name: string;
+  registry?: string | null;
+  operation_model?: string | null;
   villages: ClusterVillageInput[];
   supervisor_ids: string[];
   climapreneur_ids: string[];
@@ -66,7 +72,8 @@ interface ParsedVillage {
   state: string;
 }
 
-const CLUSTER_SELECT = 'id, name, created_by, created_at, updated_at';
+const CLUSTER_SELECT =
+  'id, name, registry, operation_model, created_by, created_at, updated_at';
 const PERSON_SELECT = 'id, full_name, phone, email, role, status';
 const VILLAGE_SELECT =
   'id, cluster_id, village_name, mandal, district, state';
@@ -115,7 +122,7 @@ export class ClustersService {
     let query = this.db
       .from('cluster_villages')
       .select(
-        `${VILLAGE_SELECT}, cluster:clusters ( id, name )`,
+        `${VILLAGE_SELECT}, cluster:clusters ( id, name, registry )`,
       )
       .order('village_name', { ascending: true });
 
@@ -126,14 +133,7 @@ export class ClustersService {
     const { data, error } = await query;
     if (error) throw new BadRequestException(error.message);
 
-    const villages = (data ?? []).map((row) => this.toVillageOption(row));
-    const registryByCluster = await this.registryByCluster(
-      [...new Set(villages.map((village) => village.cluster_id))],
-    );
-    return villages.map((village) => ({
-      ...village,
-      zone_registry: registryByCluster.get(village.cluster_id) ?? null,
-    }));
+    return (data ?? []).map((row) => this.toVillageOption(row));
   }
 
   async findAll(user: AuthenticatedUser): Promise<ClusterRecord[]> {
@@ -208,11 +208,16 @@ export class ClustersService {
   ): Promise<ClusterRecord> {
     this.assertCanManage(user);
     const parsed = await this.parsePayload(payload);
+    if (!isAssignableClusterRegistry(parsed.registry)) {
+      throw new BadRequestException('Registry must be CSI or Rainbow.');
+    }
 
     const { data, error } = await this.db
       .from('clusters')
       .insert({
         name: parsed.name,
+        registry: parsed.registry,
+        operation_model: parsed.operationModel,
         created_by: user.id,
       })
       .select(CLUSTER_SELECT)
@@ -236,12 +241,21 @@ export class ClustersService {
     payload: ClusterUpsertPayload,
   ): Promise<ClusterRecord> {
     this.assertCanManage(user);
-    await this.ensureExists(id);
+    const existing = await this.ensureExists(id);
     const parsed = await this.parsePayload(payload);
+    if (existing.registry && parsed.registry && parsed.registry !== existing.registry) {
+      throw new BadRequestException(
+        'Cluster registry cannot be changed after it is set. CSI and Rainbow use different production tables.',
+      );
+    }
 
     const { error } = await this.db
       .from('clusters')
-      .update({ name: parsed.name })
+      .update({
+        name: parsed.name,
+        registry: existing.registry ?? parsed.registry,
+        operation_model: parsed.operationModel,
+      })
       .eq('id', id);
 
     if (error) throw new BadRequestException(error.message);
@@ -255,11 +269,20 @@ export class ClustersService {
     await this.ensureExists(id);
 
     const { error } = await this.db.from('clusters').delete().eq('id', id);
-    if (error) throw new BadRequestException(error.message);
+    if (error) {
+      if (/foreign key/i.test(error.message)) {
+        throw new BadRequestException(
+          'This cluster still has sites, kilns, feedstock, or production records linked to it.',
+        );
+      }
+      throw new BadRequestException(error.message);
+    }
   }
 
   private async parsePayload(payload: ClusterUpsertPayload): Promise<{
     name: string;
+    registry: string | null;
+    operationModel: string | null;
     villages: ParsedVillage[];
     supervisorIds: string[];
     climapreneurIds: string[];
@@ -280,7 +303,29 @@ export class ClustersService {
     await this.assertUsersHaveRole(supervisorIds, 'supervisor');
     await this.assertUsersHaveRole(climapreneurIds, 'climapreneur');
 
-    return { name, villages, supervisorIds, climapreneurIds };
+    const registry = payload.registry || null;
+    if (!registry || !isClusterRegistry(registry)) {
+      throw new BadRequestException('Registry must be CSI or Rainbow.');
+    }
+
+    const operationModel = payload.operation_model || null;
+    if (
+      operationModel &&
+      operationModel !== 'hub' &&
+      operationModel !== 'mobile' &&
+      operationModel !== 'both'
+    ) {
+      throw new BadRequestException('Operating model must be hub, mobile, or both.');
+    }
+
+    return {
+      name,
+      registry,
+      operationModel,
+      villages,
+      supervisorIds,
+      climapreneurIds,
+    };
   }
 
   private parseVillages(values: ClusterVillageInput[]): ParsedVillage[] {
@@ -427,15 +472,16 @@ export class ClustersService {
     if (deleteError) throw new BadRequestException(deleteError.message);
   }
 
-  private async ensureExists(id: string): Promise<void> {
+  private async ensureExists(id: string): Promise<{ registry: string | null }> {
     const { data, error } = await this.db
       .from('clusters')
-      .select('id')
+      .select('id, registry')
       .eq('id', id)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
     if (!data) throw new NotFoundException('Cluster not found');
+    return { registry: (data.registry as string | null) ?? null };
   }
 
   private async assignedClusterIds(
@@ -585,38 +631,10 @@ export class ClustersService {
     }
   }
 
-  private async registryByCluster(
-    clusterIds: string[],
-  ): Promise<Map<string, string | null>> {
-    const map = new Map<string, string | null>();
-    if (clusterIds.length === 0) return map;
-
-    const { data, error } = await this.db
-      .from('zone_clusters')
-      .select('cluster_id, zones(registry)')
-      .in('cluster_id', clusterIds);
-    if (error) throw new BadRequestException(error.message);
-
-    for (const row of data ?? []) {
-      const clusterId = String(row.cluster_id);
-      const zoneRaw = row.zones as
-        | { registry?: string | null }
-        | { registry?: string | null }[]
-        | null;
-      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
-      const registry = zone?.registry ?? null;
-      const current = map.get(clusterId) ?? null;
-      if (registry === 'rainbow' || registry === 'both' || current == null) {
-        map.set(clusterId, registry ?? current);
-      }
-    }
-    return map;
-  }
-
   private toVillageOption(row: Record<string, unknown>): ClusterVillageRecord {
     const clusterRaw = row.cluster as
-      | { id?: string; name?: string | null }
-      | Array<{ id?: string; name?: string | null }>
+      | { id?: string; name?: string | null; registry?: string | null }
+      | Array<{ id?: string; name?: string | null; registry?: string | null }>
       | null
       | undefined;
     const cluster = Array.isArray(clusterRaw) ? clusterRaw[0] : clusterRaw;
@@ -628,6 +646,7 @@ export class ClustersService {
       mandal: (row.mandal as string | null) ?? null,
       district: (row.district as string | null) ?? null,
       state: (row.state as string | null) ?? null,
+      cluster_registry: cluster?.registry ?? null,
     };
   }
 

@@ -225,7 +225,7 @@ export default function ApplicationEntryDetailView({
                   {formatLinkedBatchLabel(link)}
                 </Link>
                 <p className="mt-0.5 text-xs text-neutral-500">
-                  {[link.kontikki_code, link.zone_name].filter(Boolean).join(" · ") ||
+                  {[link.kontikki_code, link.cluster_name].filter(Boolean).join(" · ") ||
                     "Production batch"}
                 </p>
               </div>

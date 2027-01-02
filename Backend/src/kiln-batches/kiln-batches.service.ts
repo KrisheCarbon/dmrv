@@ -11,7 +11,7 @@ import { canAccessNetwork, isDmrvViewer } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MobileNetworkService } from '../mobile-network/mobile-network.service';
-import { kilnRunFitsProjectSites } from '../zones/site-boundary';
+import { kilnRunFitsProjectSites } from '../clusters/site-boundary';
 import {
   KilnBatchParseError,
   KilnBatchParserService,
@@ -248,7 +248,7 @@ export class KilnBatchesService {
 
   private async loadTemperatureReadings(batchId: string) {
     const pageSize = 1000;
-    const zoneSelect = [
+    const clusterSelect = [
       'time_offset_seconds',
       'temperature',
       'recorded_at',
@@ -273,7 +273,7 @@ export class KilnBatchesService {
     ].join(', ');
     const basicSelect = 'time_offset_seconds, temperature, recorded_at';
     const rows: Array<Record<string, unknown>> = [];
-    let select = zoneSelect;
+    let select = clusterSelect;
     for (let from = 0; from < 500_000; from += pageSize) {
       let result = await this.db
         .from('kiln_temperature_readings')
@@ -349,33 +349,33 @@ export class KilnBatchesService {
 
   /**
    * A hub kiln sits inside a drawn site. A mobile kiln can run on a farm
-   * outside that polygon, including on a zone that also has hub kilns.
+   * outside that polygon, including on a cluster that also has hub kilns.
    */
   private async assertInsideProjectSite(
-    kontikki: { zone_id?: string | null; use_model?: string | null },
+    kontikki: { cluster_id?: string | null; use_model?: string | null },
     batch: RawEspBatch,
   ) {
     if (kontikki.use_model === 'mobile') return;
-    const zoneId = kontikki.zone_id;
-    if (!zoneId) return;
+    const clusterId = kontikki.cluster_id;
+    if (!clusterId) return;
 
-    const { data: zone, error: zoneError } = await this.db
-      .from('zones')
+    const { data: cluster, error: clusterError } = await this.db
+      .from('clusters')
       .select('operation_model')
-      .eq('id', zoneId)
+      .eq('id', clusterId)
       .maybeSingle();
 
-    if (zoneError) {
-      throw new BadRequestException(zoneError.message);
+    if (clusterError) {
+      throw new BadRequestException(clusterError.message);
     }
 
-    const model = zone?.operation_model;
+    const model = cluster?.operation_model;
     if (model !== 'hub' && model !== 'both') return;
 
     const { data: sites, error: sitesError } = await this.db
-      .from('zone_sites')
+      .from('cluster_sites')
       .select('site_name, boundary_geojson')
-      .eq('zone_id', zoneId);
+      .eq('cluster_id', clusterId);
 
     if (sitesError) {
       throw new BadRequestException(sitesError.message);

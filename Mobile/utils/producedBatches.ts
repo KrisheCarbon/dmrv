@@ -1,3 +1,5 @@
+import { sampleQrCodesMatch } from "@krishecarbon/shared";
+
 export type ScannableProducedBatch = {
   id: string;
   batch_number?: string | null;
@@ -22,7 +24,7 @@ export function matchProducedBatch<T extends ScannableProducedBatch>(
   batches: T[],
   raw: string,
 ): T | null {
-  const code = raw.trim().toLowerCase();
+  const code = raw.trim();
   if (!code) return null;
   return (
     batches.find((batch) =>
@@ -32,7 +34,7 @@ export function matchProducedBatch<T extends ScannableProducedBatch>(
         batch.production_batch_code,
         batch.batch_number,
         batch.id,
-      ].some((value) => value?.trim().toLowerCase() === code),
+      ].some((value) => sampleQrCodesMatch(value, code)),
     ) ?? null
   );
 }

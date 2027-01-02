@@ -296,8 +296,8 @@ export default function BiomassCollectionPanel({
               </>
             )}
             <DetailRow label="Production site">
-              {data.zone_name ? (
-                <div className="text-xs text-neutral-500">{data.zone_name}</div>
+              {data.cluster_name ? (
+                <div className="text-xs text-neutral-500">{data.cluster_name}</div>
               ) : null}
               <div>{data.site_name ?? "—"}</div>
             </DetailRow>

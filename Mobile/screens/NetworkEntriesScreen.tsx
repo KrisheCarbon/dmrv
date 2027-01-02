@@ -245,8 +245,8 @@ export default function NetworkEntriesScreen({ route, navigation }) {
             .join(" · "),
           pills: [
             uploaded
-              ? { label: "Uploaded", tone: "done" }
-              : { label: "Waiting to upload", tone: "pending" },
+              ? { label: "Synced", tone: "done" }
+              : { label: "Waiting to sync", tone: "pending" },
           ],
           onPress: () =>
             report.soilTestId

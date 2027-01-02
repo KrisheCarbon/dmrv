@@ -34,6 +34,8 @@ interface DownloadExcelButtonProps<T> {
   rows?: readonly T[];
   sheets?: ExcelSheet<any>[];
   loadSheets?: () => Promise<ExcelSheet<any>[]>;
+  /** A route that builds the whole workbook itself from this JSON body. */
+  workbookRequest?: { url: string; body: unknown };
 }
 
 export default function DownloadExcelButton<T extends object>({
@@ -43,6 +45,7 @@ export default function DownloadExcelButton<T extends object>({
   rows,
   sheets,
   loadSheets,
+  workbookRequest,
 }: DownloadExcelButtonProps<T>) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,32 +54,42 @@ export default function DownloadExcelButton<T extends object>({
     setPending(true);
     setError(null);
     try {
-      const prepared = loadSheets
-        ? await loadSheets()
-        : sheets ?? [
-            {
-              name: sheet,
-              columns: columns ?? [],
-              rows: rows ?? [],
-            },
-          ];
-      const response = await fetch("/api/excel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename,
-          sheets: prepared.map((item) => ({
-            name: item.name,
-            headers: item.columns.map((column) => column.label),
-            rows: item.rows.map((row) =>
-              item.columns.map((column) => cellValue(row, column)),
-            ),
-          })),
-        }),
-      });
+      let response: Response;
+      if (workbookRequest) {
+        response = await fetch(workbookRequest.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(workbookRequest.body),
+        });
+        if (response.redirected) throw new Error("You must be signed in.");
+      } else {
+        const prepared = loadSheets
+          ? await loadSheets()
+          : sheets ?? [
+              {
+                name: sheet,
+                columns: columns ?? [],
+                rows: rows ?? [],
+              },
+            ];
+        response = await fetch("/api/excel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename,
+            sheets: prepared.map((item) => ({
+              name: item.name,
+              headers: item.columns.map((column) => column.label),
+              rows: item.rows.map((row) =>
+                item.columns.map((column) => cellValue(row, column)),
+              ),
+            })),
+          }),
+        });
+      }
       if (!response.ok) {
         const message = (await response.text()).trim();
-        throw new Error(message || "Download failed.");
+        throw new Error(message && !message.startsWith("<") ? message : "Download failed.");
       }
       const blob = await response.blob();
       const disposition = response.headers.get("Content-Disposition") ?? "";

@@ -257,15 +257,15 @@ const styles = StyleSheet.create({
   fieldText: {
     flex: 1,
     fontFamily: fonts.regular,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.text,
   },
   placeholder: {
-    color: colors.smokeLight,
+    color: colors.textSecondary,
   },
   chevron: {
-    fontSize: 16,
-    color: colors.smoke,
+    fontSize: typeScale.body,
+    color: colors.textSecondary,
   },
   overlay: {
     flex: 1,

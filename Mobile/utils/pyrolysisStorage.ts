@@ -20,6 +20,10 @@ export type PyrolysisPhotoKind =
   | "quench"
   | "quench_video";
 
+export function pyrolysisPhotoFolder(serverBatchId: string, localBatchId: string): string {
+  return localBatchId ? `${serverBatchId}/${localBatchId}` : serverBatchId;
+}
+
 export function buildPyrolysisPhotoPath(
   batchId: string,
   kind: PyrolysisPhotoKind,

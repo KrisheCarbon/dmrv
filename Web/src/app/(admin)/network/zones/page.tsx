@@ -8,16 +8,14 @@ import DownloadExcelButton from "@/components/DownloadExcelButton";
 import DataTable from "@/components/table/DataTable";
 import { unwrapQuery } from "@/lib/queryResult";
 import { listZones } from "./actions";
-import { formatZoneClass, formatZoneRegistry, formatSiteModel } from "./zoneLib";
+import { formatZoneClass } from "./zoneLib";
 
 interface ZoneRow extends Record<string, unknown> {
   id: string;
   name: string;
   contact: string;
   zoneClass: string;
-  registry: string;
-  model: string;
-  sites: number;
+  mobile: string;
   status: string;
 }
 
@@ -43,9 +41,7 @@ export default function ZonesPage() {
           name: p.name ?? "—",
           contact: p.contact_name ?? "—",
           zoneClass: formatZoneClass(p.zone_class),
-          registry: formatZoneRegistry(p.registry),
-          model: p.operation_model ? formatSiteModel(p.operation_model) : "—",
-          sites: p.zone_sites?.length ?? 0,
+          mobile: p.mobile_number ?? "—",
           status:
             p.status === "inactive"
               ? "Inactive"
@@ -74,55 +70,24 @@ export default function ZonesPage() {
             Zones
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Manage zones across your network.
+            Zone heads and their details.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
           <DownloadExcelButton
             filename="zones.xlsx"
             loadSheets={async () => {
-              const data = unwrapQuery(await listZones(), "Failed to load zones");
-              const sites = data.flatMap((zone) =>
-                (zone.zone_sites ?? []).map((site) => ({
-                  zone: zone.name ?? "—",
-                  site: site.site_name?.trim() || "—",
-                  model: site.site_model ? formatSiteModel(site.site_model) : "—",
-                  manager: site.site_manager_name?.trim() || "—",
-                  villages:
-                    site.zone_site_villages
-                      ?.map((item) => item.cluster_villages?.village_name)
-                      .filter(Boolean)
-                      .join(", ") || "—",
-                  partner: site.partner_organizations?.org_name ?? "—",
-                  contributor: site.is_individual_contributor ? "Yes" : "No",
-                  krishe: site.is_from_krishe ? "Yes" : "No",
-                })),
-              );
               return [
                 {
                   name: "Zones",
                   columns: [
                     { label: "Name", key: "name" },
-                    { label: "Contact", key: "contact" },
+                    { label: "Zone head", key: "contact" },
+                    { label: "Mobile", key: "mobile" },
                     { label: "Class", key: "zoneClass" },
-                    { label: "Registry", key: "registry" },
                     { label: "Status", key: "status" },
                   ],
                   rows: zones,
-                },
-                {
-                  name: "Sites",
-                  columns: [
-                    { label: "Zone", key: "zone" },
-                    { label: "Site", key: "site" },
-                    { label: "Model", key: "model" },
-                    { label: "Site manager", key: "manager" },
-                    { label: "Villages", key: "villages" },
-                    { label: "Partner", key: "partner" },
-                    { label: "Individual contributor", key: "contributor" },
-                    { label: "From KriSHE", key: "krishe" },
-                  ],
-                  rows: sites,
                 },
               ];
             }}
@@ -148,9 +113,9 @@ export default function ZonesPage() {
         loading={loading}
         columns={[
           { key: "name", label: "Name" },
-          { key: "contact", label: "Contact" },
+          { key: "contact", label: "Zone head" },
+          { key: "mobile", label: "Mobile" },
           { key: "zoneClass", label: "Class" },
-          { key: "registry", label: "Registry" },
           { key: "status", label: "Status" },
         ]}
         rows={zones}

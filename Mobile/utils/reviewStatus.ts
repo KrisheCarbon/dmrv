@@ -36,7 +36,7 @@ export const reviewStatusColors: Record<
   ReviewStatusTone,
   { text: string; background: string }
 > = {
-  neutral: { text: colors.smoke, background: colors.chalk },
+  neutral: { text: colors.textSecondary, background: colors.chalk },
   success: { text: colors.success, background: colors.successBg },
   warning: { text: colors.warning, background: colors.warningBg },
   danger: { text: colors.error, background: colors.errorBg },

@@ -14,8 +14,7 @@ import PrimaryButton from "../components/PrimaryButton";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import { LocationUnavailableError, captureFieldPhotoFromCamera } from "../services/fieldPhoto";
-import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
-import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { useQrScanner } from "../hooks/useQrScanner";
 import {
   discardSiteCompositeSample,
   listLocalSiteCompositeSamples,
@@ -57,7 +56,7 @@ function siteStatus(
 type BatchGroup = {
   id: string;
   code: string;
-  zone: string;
+  cluster: string;
   feedstock: string;
   tonnes: number;
   closeReason: SiteCompositeBatchCard["close_reason"];
@@ -80,7 +79,7 @@ function groupBatches(rows: SiteCompositeBatchCard[], local: LocalSiteCompositeS
   for (const row of rows) {
     const group = ensure(row.production_batch_id, {
       code: row.batch_code,
-      zone: row.zone_name,
+      cluster: row.cluster_name,
       feedstock: row.feedstock_name,
       tonnes: row.dry_biochar_tonnes,
       closeReason: row.close_reason,
@@ -95,7 +94,7 @@ function groupBatches(rows: SiteCompositeBatchCard[], local: LocalSiteCompositeS
   for (const saved of local) {
     const group = ensure(saved.productionBatchId, {
       code: saved.batchCode,
-      zone: saved.zoneName,
+      cluster: saved.clusterName,
       feedstock: saved.feedstockName,
       tonnes: saved.dryBiocharTonnes,
       closeReason: saved.closeReason,
@@ -126,7 +125,7 @@ function BatchOverview({
     <View style={styles.overview}>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>{batch.code}</Text>
-        <Text style={styles.meta}>{batch.zone} · {batch.feedstock}</Text>
+        <Text style={styles.meta}>{batch.cluster} · {batch.feedstock}</Text>
         <Text style={styles.meta}>
           {formatTonnes(batch.tonnes)} · closed on {batch.closeReason} · {batch.sites.length} sites
         </Text>
@@ -159,12 +158,12 @@ function formatRuns(value: number): string {
 function cardFromLocal(saved: LocalSiteCompositeSample): SiteCompositeBatchCard {
   return {
     production_batch_id: saved.productionBatchId,
-    zone_site_id: saved.zoneSiteId ?? null,
+    cluster_site_id: saved.clusterSiteId ?? null,
     site_key: saved.siteKey || "unassigned",
     batch_code: saved.batchCode,
     site_name: saved.siteName,
     feedstock_name: saved.feedstockName,
-    zone_name: saved.zoneName,
+    cluster_name: saved.clusterName,
     started_on: saved.startedOn,
     ended_on: saved.endedOn,
     dry_biochar_tonnes: saved.dryBiocharTonnes,
@@ -272,7 +271,7 @@ export default function SiteCompositeSampleScreen({ navigation }) {
                 }}
               >
                 <Text style={styles.cardTitle}>{batch.code}</Text>
-                <Text style={styles.meta}>{batch.zone} · {batch.feedstock}</Text>
+                <Text style={styles.meta}>{batch.cluster} · {batch.feedstock}</Text>
                 <Text style={styles.meta}>
                   {formatTonnes(batch.tonnes)} · {batch.sites.length} sites · closed on {batch.closeReason}
                 </Text>
@@ -306,6 +305,10 @@ function BatchSample({
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const { scanQr: scanLiveQr, scanner } = useQrScanner({
+    title: "Scan the sample QR",
+    hint: "Hold the sticker inside the frame. The ID is read as soon as the QR is clear.",
+  });
 
   async function capture(step: SiteCompositeSampleStep) {
     setMessage("");
@@ -329,23 +332,11 @@ function BatchSample({
     setMessage("");
     setScanning(true);
     try {
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        preciseLocation: true,
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
+      const code = await scanLiveQr();
+      if (!code) return;
       setSampleQr(code);
       setMessage(`QR stored: ${code}`);
     } catch (err) {
-      if (err instanceof LocationUnavailableError) {
-        setMessage(err.message);
-        return;
-      }
       setMessage(err instanceof Error ? err.message : "The QR could not be scanned.");
     } finally {
       setScanning(false);
@@ -376,14 +367,14 @@ function BatchSample({
 
   return (
     <View>
+      {scanner}
       <Text style={styles.cardTitle}>{card.batch_code}</Text>
       <Text style={styles.meta}>
-        {card.site_name} · {card.feedstock_name} · {card.zone_name}
+        {card.site_name} · {card.feedstock_name} · {card.cluster_name}
       </Text>
       <Text style={styles.meta}>
         {formatTonnes(card.dry_biochar_tonnes)} from {formatRuns(card.run_count)} kiln runs. Closed on {card.close_reason}, {formatDay(card.ended_on)}.
       </Text>
-      <Text style={styles.body}>Photograph the pile. Scan the QR, then photograph the QR attached on the packet.</Text>
 
       {card.sample ? (
         <View>

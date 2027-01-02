@@ -143,8 +143,8 @@ export async function seedScreenshotRecords(): Promise<ScreenshotIds> {
       id: HUB_KILN_ID,
       kontikki_code: "KK-HUB-01",
       status: "active",
-      zone_name: "Nandyal hub",
-      zone_registry: "csi",
+      cluster_name: "Nandyal hub",
+      cluster_registry: "csi",
     },
   ]);
   const mobileSessionId = await createPyrolysisSessionLocal(OPERATOR_ID, [
@@ -152,8 +152,8 @@ export async function seedScreenshotRecords(): Promise<ScreenshotIds> {
       id: MOBILE_KILN_ID,
       kontikki_code: "KK-MOB-01",
       status: "active",
-      zone_name: "Nandyal mobile",
-      zone_registry: "csi",
+      cluster_name: "Nandyal mobile",
+      cluster_registry: "csi",
     },
   ]);
   const hubBatch = await db.getFirstAsync<{ id: string }>(
@@ -213,7 +213,7 @@ export async function seedScreenshotRecords(): Promise<ScreenshotIds> {
       batch_number: "PB-26-014",
       kontikki_id: HUB_KILN_ID,
       kontikki_code: "KK-HUB-01",
-      zone_name: "Nandyal hub",
+      cluster_name: "Nandyal hub",
       protocol: "rainbow",
       production_batch_id: "shot-production-batch",
       source: "server",

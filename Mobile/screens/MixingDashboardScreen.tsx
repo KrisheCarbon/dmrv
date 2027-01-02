@@ -13,6 +13,7 @@ import { mixingMaterialLabel } from "@krishecarbon/shared";
 import { ScreenShell } from "../components/ScreenHeader";
 import DraftEntryCard from "../components/DraftEntryCard";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
 import {
@@ -45,7 +46,9 @@ function EntryCard({
 }) {
   const batchLabel =
     entry.pyrolysisLinks.length === 0
-      ? "No batches linked"
+      ? entry.materialType
+        ? "Material recorded"
+        : "Material not set"
       : `${entry.pyrolysisLinks.length} pyrolysis batch(es)`;
 
   const reviewLabel =
@@ -57,16 +60,11 @@ function EntryCard({
           ? "Submitted"
           : entry.status;
 
-  const syncLabel =
-    entry.status === "draft"
-      ? "Draft on device"
-      : syncing || entry.uploadStatus === "syncing"
-        ? "Syncing…"
-        : entry.uploadStatus === "error"
-          ? "Sync failed — pull to retry"
-          : entry.uploadStatus === "synced"
-            ? "Uploaded to dashboard"
-            : "Waiting to sync";
+  const badgeState = syncBadgeState({
+    submitted: entry.status === "submitted",
+    uploadStatus: entry.uploadStatus,
+    syncing,
+  });
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
@@ -91,19 +89,7 @@ function EntryCard({
         </Text>
       ) : null}
       <View style={styles.syncRow}>
-        {syncing || entry.uploadStatus === "syncing" ? (
-          <ActivityIndicator size="small" color={colors.brunswick} />
-        ) : null}
-        <Text
-          style={[
-            styles.cardSync,
-            (syncing || entry.uploadStatus === "syncing") && styles.cardSyncActive,
-            entry.uploadStatus === "error" && styles.cardSyncError,
-            entry.uploadStatus === "synced" && styles.cardSyncDone,
-          ]}
-        >
-          {syncLabel}
-        </Text>
+        <SyncStatusBadge state={badgeState} />
       </View>
       {entry.uploadStatus === "error" && entry.syncError ? (
         <Text style={styles.syncError} numberOfLines={3}>
@@ -245,8 +231,8 @@ export default function MixingDashboardScreen({ navigation }) {
                 <Text style={styles.emptyTitle}>No mixing entries yet</Text>
                 <Text style={styles.emptyText}>
                   {canEnter
-                    ? "Tap + to start a mix. Scan each batch QR and the ID is stored."
-                    : "Mixing entries from your cluster show here. Supervisors can view them, and do not start new ones."}
+                    ? "Tap + to start a mix."
+                    : "Mixing entries from your cluster show here."}
                 </Text>
               </View>
             )

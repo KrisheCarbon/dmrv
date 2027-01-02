@@ -19,8 +19,8 @@ export const KONTIKKI_LIST_SELECT = `
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
-  zone_id,
-  zone:zones (
+  cluster_id,
+  cluster:clusters (
     id,
     name
   ),
@@ -33,11 +33,10 @@ export const KONTIKKI_DETAIL_SELECT = `
   module_id,
   port_id,
   status,
-  zone_id,
-  zone:zones (
+  cluster_id,
+  cluster:clusters (
     id,
-    name,
-    zone_code
+    name
   ),
   ${KONTIKKI_OPERATORS_SELECT},
   top_diameter_cm,
@@ -51,10 +50,10 @@ export const KONTIKKI_DETAIL_SELECT = `
   plan_pdf_url
 `;
 
-export function resolveZoneName(row: {
-  zone?: { name?: string } | { name?: string }[] | null;
+export function resolveClusterName(row: {
+  cluster?: { name?: string } | { name?: string }[] | null;
 }): string {
-  const bp = row.zone;
+  const bp = row.cluster;
   const biocharName = Array.isArray(bp) ? bp[0]?.name : bp?.name;
   return biocharName ?? "—";
 }

@@ -28,14 +28,14 @@ export interface TrainingSessionRecord {
   longitude: number;
   location_label: string | null;
   created_at: string;
-  zones: { id: string; name: string }[];
+  clusters: { id: string; name: string }[];
   files: StoredFileRecord[];
 }
 
 interface CreateTrainingSessionBody {
   held_at?: unknown;
   trainer_name?: unknown;
-  zone_ids?: unknown;
+  cluster_ids?: unknown;
   latitude?: unknown;
   longitude?: unknown;
   location_label?: unknown;
@@ -55,7 +55,7 @@ export class TrainingSessionsService {
       .from('training_sessions')
       .select(
         `id, held_at, trainer_name, latitude, longitude, location_label, created_at,
-         training_session_zones(zone_id, zones(id, name)),
+         training_session_clusters(cluster_id, clusters(id, name)),
          training_session_files(id, kind, bucket, path, file_name, content_type)`,
       )
       .order('held_at', { ascending: false });
@@ -68,16 +68,16 @@ export class TrainingSessionsService {
 
   async options(user: AuthenticatedUser) {
     this.assertView(user);
-    return { zones: await this.zones() };
+    return { clusters: await this.clusters() };
   }
 
   async create(user: AuthenticatedUser, body: CreateTrainingSessionBody) {
     this.assertManage(user);
     const heldAt = parseHeldAt(body.held_at);
     const trainerName = requiredName(body.trainer_name, 'Enter the trainer’s name.');
-    const zoneIds = uniqueIds(body.zone_ids);
-    if (zoneIds.length === 0) {
-      throw new BadRequestException('Select at least one zone.');
+    const clusterIds = uniqueIds(body.cluster_ids);
+    if (clusterIds.length === 0) {
+      throw new BadRequestException('Select at least one cluster.');
     }
     const point = parsePoint(body.latitude, body.longitude);
     const locationLabel = optionalLabel(body.location_label);
@@ -93,7 +93,7 @@ export class TrainingSessionsService {
       },
       required: ['attendance', 'photo'],
     });
-    await this.assertZonesExist(zoneIds);
+    await this.assertClustersExist(clusterIds);
 
     const { data, error } = await this.db
       .from('training_sessions')
@@ -112,8 +112,8 @@ export class TrainingSessionsService {
     }
     const id = data.id as string;
 
-    const { error: linkError } = await this.db.from('training_session_zones').insert(
-      zoneIds.map((zoneId) => ({ training_id: id, zone_id: zoneId })),
+    const { error: linkError } = await this.db.from('training_session_clusters').insert(
+      clusterIds.map((clusterId) => ({ training_id: id, cluster_id: clusterId })),
     );
     if (linkError) {
       await this.db.from('training_sessions').delete().eq('id', id);
@@ -142,12 +142,12 @@ export class TrainingSessionsService {
   }
 
   private async shape(row: Record<string, unknown>): Promise<TrainingSessionRecord> {
-    const links = asArray(row.training_session_zones);
-    const zones = links
+    const links = asArray(row.training_session_clusters);
+    const clusters = links
       .map((link) => {
-        const zone = first(link.zones);
-        const id = (zone?.id as string) || (link.zone_id as string);
-        const name = ((zone?.name as string) || '').trim() || 'Zone';
+        const cluster = first(link.clusters);
+        const id = (cluster?.id as string) || (link.cluster_id as string);
+        const name = ((cluster?.name as string) || '').trim() || 'Cluster';
         return id ? { id, name } : null;
       })
       .filter((item): item is { id: string; name: string } => Boolean(item));
@@ -170,7 +170,7 @@ export class TrainingSessionsService {
       longitude: Number(row.longitude),
       location_label: (row.location_label as string | null) ?? null,
       created_at: String(row.created_at),
-      zones,
+      clusters,
       files,
     };
   }
@@ -184,23 +184,23 @@ export class TrainingSessionsService {
     );
   }
 
-  private async zones() {
+  private async clusters() {
     const { data, error } = await this.db
-      .from('zones')
+      .from('clusters')
       .select('id, name')
       .order('name', { ascending: true });
     if (error) throw new BadRequestException(error.message);
     return (data ?? []).map((row) => ({
       id: row.id as string,
-      name: ((row.name as string | null) ?? '').trim() || 'Zone',
+      name: ((row.name as string | null) ?? '').trim() || 'Cluster',
     }));
   }
 
-  private async assertZonesExist(ids: string[]) {
-    const { data, error } = await this.db.from('zones').select('id').in('id', ids);
+  private async assertClustersExist(ids: string[]) {
+    const { data, error } = await this.db.from('clusters').select('id').in('id', ids);
     if (error) throw new BadRequestException(error.message);
     if ((data ?? []).length !== ids.length) {
-      throw new BadRequestException('One of the selected zones was not found.');
+      throw new BadRequestException('One of the selected clusters was not found.');
     }
   }
 

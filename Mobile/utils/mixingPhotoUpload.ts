@@ -12,6 +12,7 @@ async function uploadLocalPhoto(
   if (localUri.startsWith("http://") || localUri.startsWith("https://")) {
     return localUri;
   }
+  if (existingUrl) return existingUrl;
 
   const net = await NetInfo.fetch();
   if (!canUploadToCloud(net)) {
@@ -57,19 +58,21 @@ export async function uploadMixingEntryPhotos(
   const next: MixingPhotoFields = { ...photos };
   const kinds: MixingPhotoKind[] = ["biochar", "substrate", "mixing"];
 
-  for (const kind of kinds) {
-    const localKey = `${kind}_photo_local_uri` as keyof MixingPhotoFields;
-    const urlKey = `${kind}_photo_url` as keyof MixingPhotoFields;
-    const localUri = photos[localKey];
+  await Promise.all(
+    kinds.map(async (kind) => {
+      const localKey = `${kind}_photo_local_uri` as keyof MixingPhotoFields;
+      const urlKey = `${kind}_photo_url` as keyof MixingPhotoFields;
+      const localUri = photos[localKey];
 
-    if (localUri) {
-      next[urlKey] = await uploadLocalPhoto(
-        localUri,
-        photos[urlKey],
-        buildMixingPhotoPath(serverEntryId, kind, { ext: photoExt(localUri) }),
-      );
-    }
-  }
+      if (localUri) {
+        next[urlKey] = await uploadLocalPhoto(
+          localUri,
+          photos[urlKey],
+          buildMixingPhotoPath(serverEntryId, kind, { ext: photoExt(localUri) }),
+        );
+      }
+    }),
+  );
 
   return next;
 }

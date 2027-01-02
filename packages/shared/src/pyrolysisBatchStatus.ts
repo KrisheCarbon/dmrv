@@ -155,7 +155,7 @@ export function photosForBatchStatusSection(
   section: PyrolysisBatchStatusSectionKey,
 ): PyrolysisBatchStatusPhotoKey[] {
   if (section === "info") {
-    return ["feedstock_photo", "feedstock_size_photo"];
+    return ["feedstock_photo"];
   }
   if (section === "moisture") {
     return PYROLYSIS_BATCH_STATUS_PHOTO_KEYS.filter((key) =>

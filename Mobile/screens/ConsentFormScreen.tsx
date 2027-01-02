@@ -300,11 +300,6 @@ export default function ConsentFormScreen({ route, navigation }) {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.title}>Farmer consent</Text>
-        <Text style={styles.subtitle}>
-          Choose the farmer. Farms are optional: leave them blank and this form covers every farm.
-          Signed date and expiry can stay blank. A blank expiry lasts one year from the signed date,
-          or from today when the signed date is blank. Photos can be taken outside the farm.
-        </Text>
 
         <FormPicker
           label="Farmer"
@@ -375,7 +370,6 @@ export default function ConsentFormScreen({ route, navigation }) {
               ? "Maximum 2 photos"
               : `Upload / take photo (${photos.length}/${MAX_PHOTOS})`
           }
-          hint="1–2 photos. Can be taken outside the farm. The place each photo was taken is saved."
         />
         {photos.map((photo, index) =>
           photo.latitude != null && photo.longitude != null ? (

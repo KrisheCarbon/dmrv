@@ -22,7 +22,6 @@ import {
   formatHectaresFromAcres,
   isHarvestAfterSowing,
   normalizeFieldSeason,
-  parseBoundaryGeojson,
   polygonAreaAcres,
   polygonCentroid,
   type GeoPoint,
@@ -41,7 +40,6 @@ import SupervisorClusterPicker, {
 import PolygonMapperModal from "../components/PolygonMapperModal";
 import { openMapPickerIfOnline } from "../components/LocationPickerModal";
 import {
-  getFieldById,
   listFieldsForFarmer,
   remainingCultivatedAcres,
   saveCropLocal,
@@ -242,34 +240,13 @@ export default function FieldFormScreen({ route, navigation }) {
   }, [setDraft]);
 
   const loadExisting = useCallback(async () => {
-    if (!fieldId || restoredFromDraft) return;
-    const f = await getFieldById(fieldId);
-    const points = parseBoundaryGeojson(f.boundaryGeojson);
-    const centroid = polygonCentroid(points);
-    const next: FieldFormDraft = {
-      selectedFarmerId: f.farmerId,
-      boundaryPoints: points,
-      field: {
-        ownershipType: f.ownershipType,
-        landReference: f.landReference || "",
-        leaseStart: f.leaseStart || "",
-        leaseEnd: f.leaseEnd || "",
-        latitude: centroid?.latitude ?? f.latitude,
-        longitude: centroid?.longitude ?? f.longitude,
-        calculatedArea: f.calculatedArea != null ? String(f.calculatedArea) : "",
-        waterSource: f.waterSource || "Rainfed",
-        photos: f.photos || [],
-        notes: f.notes || "",
-        cropName: f.cropName || (CROP_OPTIONS[0] as string),
-        season: normalizeFieldSeason(f.season),
-        sowingDate: f.sowingDate || "",
-        harvestDate: f.harvestDate || "",
-        cropPhotos: f.cropPhotos || [],
-      },
-    };
-    adoptBaseline(next);
-    setDraft(next);
-  }, [fieldId, restoredFromDraft, adoptBaseline, setDraft]);
+    if (!fieldId) return;
+    Alert.alert(
+      "Farm submitted",
+      "This farm has been submitted and can no longer be changed.",
+      [{ text: "OK", onPress: () => navigation.goBack() }],
+    );
+  }, [fieldId, navigation]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -565,9 +542,6 @@ export default function FieldFormScreen({ route, navigation }) {
         />
 
         <Text style={styles.fieldLabel}>{landDocLabel}</Text>
-        <Text style={styles.hint}>
-          Optional. Photograph or upload the paper if you have it.
-        </Text>
         <View style={styles.rowBtns}>
           <Pressable style={[styles.locBtn, styles.rowBtn]} onPress={photographLandDocument}>
             <Text style={styles.locBtnText}>Photograph document</Text>
@@ -588,7 +562,6 @@ export default function FieldFormScreen({ route, navigation }) {
                   setField((prev) => ({ ...prev, landReference: "" }))
                 }
                 addLabel="Retake photo"
-                hint="Tap to view. Use the red × to remove."
               />
             ) : (
               <Text style={styles.hint}>
@@ -637,9 +610,6 @@ export default function FieldFormScreen({ route, navigation }) {
 
         <View style={styles.polygonBox}>
           <Text style={styles.section}>Farm boundary *</Text>
-          <Text style={styles.hint}>
-            Draw the plot on the map. Area is checked against the acres entered.
-          </Text>
           <Pressable style={styles.locBtn} onPress={openPolygonMapper}>
             <Text style={styles.locBtnText}>
               {boundaryPoints.length >= 3
@@ -731,7 +701,6 @@ export default function FieldFormScreen({ route, navigation }) {
               ? "Maximum 5 farm photos"
               : `Take farm photo (${field.photos.length}/5)`
           }
-          hint="Tap a photo to view it. Use the red × on the photo to remove it."
         />
 
         <Text style={styles.section}>Crop on this farm</Text>
@@ -816,7 +785,6 @@ export default function FieldFormScreen({ route, navigation }) {
               ? "Maximum 5 crop photos"
               : `Take crop photo (${field.cropPhotos.length}/5)`
           }
-          hint="Optional. Only if already sown. Max 5. Tap to view. Use the red × to remove."
         />
 
         <PrimaryButton title="Save farm" onPress={() => handleSave(false)} loading={loading} />

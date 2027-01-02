@@ -16,7 +16,7 @@ export interface SampleRemainderStock {
   stock_id: string;
   production_batch_id: string;
   batch_code: string;
-  zone_name: string;
+  cluster_name: string;
   site_name: string | null;
   weighed_kg: number | null;
   applied_kg: number;

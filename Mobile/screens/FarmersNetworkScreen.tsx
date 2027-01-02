@@ -45,13 +45,13 @@ function Section({
   children,
 }: {
   title: string;
-  hint: string;
+  hint?: string;
   children: React.ReactNode;
 }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <Text style={styles.sectionHint}>{hint}</Text>
+      {hint ? <Text style={styles.sectionHint}>{hint}</Text> : null}
       <View style={styles.sectionBody}>{children}</View>
     </View>
   );
@@ -108,7 +108,6 @@ export default function FarmersNetworkScreen({ navigation }) {
       >
         <Section
           title="Farmers"
-          hint="Farmers already onboarded."
         >
           <PathCard
             title="Farmers"
@@ -133,7 +132,6 @@ export default function FarmersNetworkScreen({ navigation }) {
 
         <Section
           title="Enter details"
-          hint="Open a list to see entries and drafts; tap + to add."
         >
           <PathCard
             title="New farmer"

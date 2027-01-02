@@ -43,7 +43,6 @@ export default function FarmerPhotoField({
       }}
       addLabel={uri ? "Retake photo" : "Take photo"}
       metadata={metadata ? [metadata] : undefined}
-      hint="GPS, time, and the KriSHE mark are stamped on the photo."
     />
   );
 }

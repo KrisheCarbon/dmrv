@@ -37,6 +37,7 @@ export default function UpdatesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
+  const [markingId, setMarkingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -58,8 +59,9 @@ export default function UpdatesScreen({ navigation }) {
 
   const unread = messages.filter((message) => !message.read).length;
 
-  async function openMessage(message: UpdateMessage) {
-    if (message.read) return;
+  async function markOne(message: UpdateMessage) {
+    if (message.read || markingId) return;
+    setMarkingId(message.id);
     setMessages((current) =>
       current.map((item) => (item.id === message.id ? { ...item, read: true } : item)),
     );
@@ -68,6 +70,8 @@ export default function UpdatesScreen({ navigation }) {
     } catch (err) {
       setError(updatesErrorMessage(err));
       void load();
+    } finally {
+      setMarkingId(null);
     }
   }
 
@@ -91,27 +95,28 @@ export default function UpdatesScreen({ navigation }) {
           <Pressable style={styles.back} onPress={() => navigation.goBack()}>
             <Text style={styles.backText}>Back</Text>
           </Pressable>
-          <ScreenHeader title="Updates" />
+          <ScreenHeader title="Notifications" />
           <Text style={styles.caption}>Messages sent to you</Text>
 
           {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {!loading && !error && messages.length === 0 ? (
-            <Text style={styles.body}>No updates yet.</Text>
+            <Text style={styles.body}>No notifications yet.</Text>
           ) : null}
 
           {messages.map((message) => (
-            <Pressable
+            <View
               key={message.id}
               style={[styles.card, !message.read && styles.cardNew]}
-              onPress={() => void openMessage(message)}
             >
               <View style={styles.cardTop}>
                 <Text style={styles.cardTitle}>{message.title}</Text>
-                {message.read ? null : (
+                {message.read ? (
+                  <Text style={styles.readLabel}>Read</Text>
+                ) : (
                   <View style={styles.newPill}>
                     <View style={styles.newDot} />
-                    <Text style={styles.newText}>New</Text>
+                    <Text style={styles.newText}>Unread</Text>
                   </View>
                 )}
               </View>
@@ -120,7 +125,15 @@ export default function UpdatesScreen({ navigation }) {
                 {message.author_name ? `${message.author_name} · ` : ""}
                 {formatWhen(message.created_at)}
               </Text>
-            </Pressable>
+              {message.read ? null : (
+                <PrimaryButton
+                  title="Mark as read"
+                  variant="outline"
+                  loading={markingId === message.id}
+                  onPress={() => void markOne(message)}
+                />
+              )}
+            </View>
           ))}
         </ScrollView>
 
@@ -173,11 +186,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     padding: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
     minHeight: 48,
   },
   cardNew: {
-    backgroundColor: colors.successBg,
+    backgroundColor: colors.warningBg,
   },
   cardTop: {
     flexDirection: "row",
@@ -201,15 +214,20 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   newDot: {
-    width: 8,
-    height: 8,
+    width: 12,
+    height: 12,
     borderRadius: radius.pill,
-    backgroundColor: colors.success,
+    backgroundColor: colors.warning,
   },
   newText: {
     fontFamily: fonts.medium,
     fontSize: typeScale.label,
-    color: colors.success,
+    color: colors.warning,
+  },
+  readLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   footer: {
     paddingHorizontal: spacing.lg,

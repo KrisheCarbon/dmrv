@@ -27,12 +27,12 @@ export interface LocalSiteCompositePhoto {
 export interface LocalSiteCompositeSample {
   id: string;
   productionBatchId: string;
-  zoneSiteId: string | null;
+  clusterSiteId: string | null;
   siteKey: string;
   batchCode: string;
   siteName: string;
   feedstockName: string;
-  zoneName: string;
+  clusterName: string;
   startedOn: string;
   endedOn: string;
   dryBiocharTonnes: number;
@@ -100,12 +100,12 @@ export async function saveSiteCompositeSample(input: {
   const record: LocalSiteCompositeSample = {
     id: generateId(),
     productionBatchId: input.card.production_batch_id,
-    zoneSiteId: input.card.zone_site_id,
+    clusterSiteId: input.card.cluster_site_id,
     siteKey: input.card.site_key,
     batchCode: input.card.batch_code,
     siteName: input.card.site_name,
     feedstockName: input.card.feedstock_name,
-    zoneName: input.card.zone_name,
+    clusterName: input.card.cluster_name,
     startedOn: input.card.started_on,
     endedOn: input.card.ended_on,
     dryBiocharTonnes: input.card.dry_biochar_tonnes,
@@ -150,10 +150,14 @@ export async function syncPendingSiteCompositeSamples(): Promise<{ synced: numbe
   const rows = await db.getAllAsync<{ production_batch_id: string; site_key: string }>(
     "SELECT production_batch_id, site_key FROM site_composite_samples WHERE sync_status IN ('pending', 'failed')",
   );
+  const results = await Promise.all(
+    rows.map((row) =>
+      syncSiteCompositeSample(row.production_batch_id, row.site_key).catch(() => null),
+    ),
+  );
   let synced = 0;
   let failed = 0;
-  for (const row of rows) {
-    const result = await syncSiteCompositeSample(row.production_batch_id, row.site_key).catch(() => null);
+  for (const result of results) {
     if (!result) {
       failed += 1;
       continue;
@@ -184,31 +188,35 @@ async function syncSiteCompositeSample(
   try {
     const user = await getStoredAuthUser();
     if (!user) throw new Error("You must be signed in.");
-    const photos: SiteCompositeSamplePhotoInput[] = [];
-    const nextPhotos: LocalSiteCompositePhoto[] = [];
-    for (const photo of current.photos) {
-      const path = photo.path ?? `${user.id}/${current.id}/${photo.step}.jpg`;
-      if (!photo.path) {
-        await uploadStorageObject(SITE_COMPOSITE_SAMPLE_BUCKET, path, photo.uri, "image/jpeg");
-      }
-      nextPhotos.push({ ...photo, path });
-      photos.push({
-        step: photo.step,
-        path,
-        file_name: `${photo.step}.jpg`,
-        content_type: "image/jpeg",
-        captured_at: photo.metadata.captured_at,
-        latitude: photo.metadata.latitude,
-        longitude: photo.metadata.longitude,
-        address: photo.metadata.address ?? null,
-      });
-    }
+    const uploadedPhotos = await Promise.all(
+      current.photos.map(async (photo) => {
+        const path = photo.path ?? `${user.id}/${current.id}/${photo.step}.jpg`;
+        if (!photo.path) {
+          await uploadStorageObject(SITE_COMPOSITE_SAMPLE_BUCKET, path, photo.uri, "image/jpeg");
+        }
+        return {
+          next: { ...photo, path },
+          input: {
+            step: photo.step,
+            path,
+            file_name: `${photo.step}.jpg`,
+            content_type: "image/jpeg",
+            captured_at: photo.metadata.captured_at,
+            latitude: photo.metadata.latitude,
+            longitude: photo.metadata.longitude,
+            address: photo.metadata.address ?? null,
+          } satisfies SiteCompositeSamplePhotoInput,
+        };
+      }),
+    );
+    const photos = uploadedPhotos.map((photo) => photo.input);
+    const nextPhotos = uploadedPhotos.map((photo) => photo.next);
     await writeLocal({ ...current, photos: nextPhotos, syncStatus: "pending", syncError: null });
     await backendFetch("/site-composite-samples", {
       method: "POST",
       body: JSON.stringify({
         production_batch_id: current.productionBatchId,
-        zone_site_id: current.zoneSiteId,
+        cluster_site_id: current.clusterSiteId,
         collected_at: current.collectedAt,
         latitude: current.latitude,
         longitude: current.longitude,
@@ -304,7 +312,7 @@ function parseLocal(payload: string): LocalSiteCompositeSample | null {
     if (!value?.productionBatchId || !Array.isArray(value.photos)) return null;
     return {
       ...value,
-      zoneSiteId: value.zoneSiteId ?? null,
+      clusterSiteId: value.clusterSiteId ?? null,
       siteKey: value.siteKey || "unassigned",
       sampleQrCode: typeof value.sampleQrCode === "string" ? value.sampleQrCode : "",
     };

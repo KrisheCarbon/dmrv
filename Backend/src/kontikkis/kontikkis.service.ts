@@ -41,9 +41,9 @@ export interface KontikkiRecord {
   module_id: string | null;
   port_id?: string | null;
   status: KontikkiStatus;
-  zone_id: string | null;
-  zone_site_id?: string | null;
-  zone_site?:
+  cluster_id: string | null;
+  cluster_site_id?: string | null;
+  cluster_site?:
     | { id: string; site_name?: string | null }
     | { id: string; site_name?: string | null }[]
     | null;
@@ -70,9 +70,9 @@ export interface KontikkiRecord {
   use_history?: KilnUsePeriod[];
   created_at?: string;
   updated_at?: string;
-  zone?:
-    | { id: string; name?: string; zone_code?: string | null }
-    | { id: string; name?: string; zone_code?: string | null }[]
+  cluster?:
+    | { id: string; name?: string }
+    | { id: string; name?: string }[]
     | null;
   kontikki_operators?: KontikkiOperatorAssignment[];
 }
@@ -82,8 +82,8 @@ export interface CreateKontikkiPayload {
   kontikki_name?: string | null;
   module_id?: string | null;
   port_id?: string | null;
-  zone_id: string;
-  zone_site_id?: string | null;
+  cluster_id: string;
+  cluster_site_id?: string | null;
   status: KontikkiStatus;
   top_diameter_cm: number;
   bottom_diameter_cm: number;
@@ -108,8 +108,8 @@ export interface UpdateKontikkiPayload {
   kontikki_name?: string | null;
   module_id?: string | null;
   port_id?: string | null;
-  zone_id?: string;
-  zone_site_id?: string | null;
+  cluster_id?: string;
+  cluster_site_id?: string | null;
   status?: KontikkiStatus;
   top_diameter_cm?: number;
   bottom_diameter_cm?: number;
@@ -159,9 +159,9 @@ const KONTIKKI_LIST_SELECT = `
   top_diameter_cm,
   bottom_diameter_cm,
   depth_cm,
-  zone_id,
+  cluster_id,
   use_model,
-  zone:zones (
+  cluster:clusters (
     id,
     name
   ),
@@ -175,15 +175,14 @@ const KONTIKKI_DETAIL_SELECT = `
   module_id,
   port_id,
   status,
-  zone_id,
-  zone_site_id,
-  zone:zones (
+  cluster_id,
+  cluster_site_id,
+  cluster:clusters (
     id,
     name,
-    zone_code,
     registry
   ),
-  zone_site:zone_sites (
+  cluster_site:cluster_sites (
     id,
     site_name
   ),
@@ -234,7 +233,7 @@ export class KontikkisService {
 
   async findAll(
     user: AuthenticatedUser,
-    zoneId?: string,
+    clusterId?: string,
     operatorId?: string,
   ): Promise<KontikkiRecord[]> {
     this.assertCanView(user);
@@ -244,8 +243,8 @@ export class KontikkisService {
       .select(KONTIKKI_LIST_SELECT)
       .order('created_at', { ascending: false });
 
-    if (zoneId) {
-      query = query.eq('zone_id', zoneId);
+    if (clusterId) {
+      query = query.eq('cluster_id', clusterId);
     }
 
     if (operatorId) {
@@ -304,7 +303,7 @@ export class KontikkisService {
     const kontikkiCode = normalizeKontikkiCode(payload.kontikki_code);
     await this.assertKilnCodeFree(kontikkiCode);
     await this.assertRainbowModuleId(
-      payload.zone_id,
+      payload.cluster_id,
       payload.module_id,
     );
     const createModuleId = this.boundedLabel(payload.module_id, 'Module ID');
@@ -319,7 +318,7 @@ export class KontikkisService {
       plan_pdf_url,
       use_model,
       kontikki_name,
-      zone_site_id,
+      cluster_site_id,
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
@@ -339,11 +338,11 @@ export class KontikkisService {
       density_video_url,
     });
     const useModel = this.requireUseModel(use_model);
-    await this.assertUseAllowed(payload.zone_id, useModel);
+    await this.assertUseAllowed(payload.cluster_id, useModel);
     const siteId = await this.resolveSite(
-      payload.zone_id,
+      payload.cluster_id,
       useModel,
-      zone_site_id ?? null,
+      cluster_site_id ?? null,
       false,
     );
     const kontikkiName = kontikki_name?.trim() || kontikkiCode;
@@ -355,7 +354,7 @@ export class KontikkisService {
         ...row,
         kontikki_code: kontikkiCode,
         kontikki_name: kontikkiName,
-        zone_site_id: siteId,
+        cluster_site_id: siteId,
         module_id: this.boundedLabel(row.module_id, 'Module ID'),
         port_id: createPortId,
         kp_number: null,
@@ -412,7 +411,7 @@ export class KontikkisService {
       bottom_photo_urls,
       use_model,
       kontikki_name,
-      zone_site_id,
+      cluster_site_id,
       density_run_1_kg_m3,
       density_run_2_kg_m3,
       density_run_3_kg_m3,
@@ -468,14 +467,14 @@ export class KontikkisService {
       Object.assign(row, { kontikki_name: nextName });
     }
 
-    const nextZoneId =
-      row.zone_id ?? existing.zone_id;
+    const nextClusterId =
+      row.cluster_id ?? existing.cluster_id;
     const nextUse =
       use_model !== undefined
         ? this.requireUseModel(use_model)
         : this.requireUseModel(existing.use_model);
     if (use_model !== undefined) {
-      if (nextZoneId) await this.assertUseAllowed(nextZoneId, nextUse);
+      if (nextClusterId) await this.assertUseAllowed(nextClusterId, nextUse);
       const current = await this.db
         .from('kontikkis')
         .select('use_model, use_history')
@@ -489,20 +488,20 @@ export class KontikkisService {
       });
     }
     if (
-      nextZoneId &&
-      (row.zone_id !== undefined ||
+      nextClusterId &&
+      (row.cluster_id !== undefined ||
         use_model !== undefined ||
-        zone_site_id !== undefined)
+        cluster_site_id !== undefined)
     ) {
       const requestedSite =
         nextUse === 'mobile'
           ? null
-          : zone_site_id !== undefined
-            ? zone_site_id
-            : existing.zone_site_id;
+          : cluster_site_id !== undefined
+            ? cluster_site_id
+            : existing.cluster_site_id;
       Object.assign(row, {
-        zone_site_id: await this.resolveSite(
-          nextZoneId,
+        cluster_site_id: await this.resolveSite(
+          nextClusterId,
           nextUse,
           requestedSite,
           false,
@@ -512,8 +511,8 @@ export class KontikkisService {
     const nextModuleId =
       'module_id' in row ? row.module_id : existing.module_id;
     const nextPortId = 'port_id' in row ? row.port_id : existing.port_id;
-    if (nextZoneId) {
-      await this.assertRainbowModuleId(nextZoneId, nextModuleId);
+    if (nextClusterId) {
+      await this.assertRainbowModuleId(nextClusterId, nextModuleId);
     }
     if ('module_id' in row || 'port_id' in row) {
       const moduleId = this.boundedLabel(nextModuleId, 'Module ID');
@@ -703,19 +702,19 @@ export class KontikkisService {
     return value;
   }
 
-  private async assertUseAllowed(zoneId: string, use: KilnUse) {
+  private async assertUseAllowed(clusterId: string, use: KilnUse) {
     const { data, error } = await this.db
-      .from('zones')
+      .from('clusters')
       .select('operation_model')
-      .eq('id', zoneId)
+      .eq('id', clusterId)
       .maybeSingle();
     if (error) throw new BadRequestException(error.message);
     const model = data?.operation_model;
     if (model === 'hub' && use !== 'hub') {
-      throw new BadRequestException('A hub zone can only register hub kilns.');
+      throw new BadRequestException('A hub cluster can only register hub kilns.');
     }
     if (model === 'mobile' && use !== 'mobile') {
-      throw new BadRequestException('A mobile zone can only register mobile kilns.');
+      throw new BadRequestException('A mobile cluster can only register mobile kilns.');
     }
   }
 
@@ -726,8 +725,8 @@ export class KontikkisService {
     this.requireUseModel(payload.use_model);
     this.boundedLabel(payload.module_id, 'Module ID');
     this.requireNumericPort(payload.port_id);
-    if (!payload.zone_id) {
-      throw new BadRequestException('Zone is required.');
+    if (!payload.cluster_id) {
+      throw new BadRequestException('Cluster is required.');
     }
     if (!payload.top_diameter_cm || !payload.bottom_diameter_cm || !payload.depth_cm) {
       throw new BadRequestException('Dimensions are required.');
@@ -749,18 +748,18 @@ export class KontikkisService {
   }
 
   private async ensureKontikkiExists(id: string): Promise<{
-    zone_id: string | null;
+    cluster_id: string | null;
     module_id: string | null;
     port_id: string | null;
     kontikki_code: string | null;
     kontikki_name: string | null;
-    zone_site_id: string | null;
+    cluster_site_id: string | null;
     use_model: string | null;
   }> {
     const { data, error } = await this.db
       .from('kontikkis')
       .select(
-        'id, zone_id, module_id, port_id, kontikki_code, kontikki_name, zone_site_id, use_model',
+        'id, cluster_id, module_id, port_id, kontikki_code, kontikki_name, cluster_site_id, use_model',
       )
       .eq('id', id)
       .maybeSingle();
@@ -774,18 +773,18 @@ export class KontikkisService {
     }
 
     return {
-      zone_id: (data.zone_id as string | null) ?? null,
+      cluster_id: (data.cluster_id as string | null) ?? null,
       module_id: (data.module_id as string | null) ?? null,
       port_id: (data.port_id as string | null) ?? null,
       kontikki_code: (data.kontikki_code as string | null) ?? null,
       kontikki_name: (data.kontikki_name as string | null) ?? null,
-      zone_site_id: (data.zone_site_id as string | null) ?? null,
+      cluster_site_id: (data.cluster_site_id as string | null) ?? null,
       use_model: (data.use_model as string | null) ?? null,
     };
   }
 
   private async resolveSite(
-    zoneId: string,
+    clusterId: string,
     use: KilnUse,
     siteId: string | null,
     required: boolean,
@@ -808,13 +807,13 @@ export class KontikkisService {
     }
 
     const { data, error } = await this.db
-      .from('zone_sites')
-      .select('id, zone_id')
+      .from('cluster_sites')
+      .select('id, cluster_id')
       .eq('id', trimmed)
       .maybeSingle();
     if (error) throw new BadRequestException(error.message);
-    if (!data || data.zone_id !== zoneId) {
-      throw new BadRequestException('That site is not on this zone.');
+    if (!data || data.cluster_id !== clusterId) {
+      throw new BadRequestException('That site is not on this cluster.');
     }
     return trimmed;
   }
@@ -923,13 +922,13 @@ export class KontikkisService {
   }
 
   private async assertRainbowModuleId(
-    zoneId: string,
+    clusterId: string,
     moduleId: string | null | undefined,
   ): Promise<void> {
     const { data, error } = await this.db
-      .from('zones')
+      .from('clusters')
       .select('registry')
-      .eq('id', zoneId)
+      .eq('id', clusterId)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
@@ -938,7 +937,7 @@ export class KontikkisService {
     }
     if (!this.normalizeModuleId(moduleId)) {
       throw new BadRequestException(
-        'Hardware module ID is required when this kontikki is assigned to a Rainbow zone.',
+        'Hardware module ID is required when this kontikki is assigned to a Rainbow cluster.',
       );
     }
   }

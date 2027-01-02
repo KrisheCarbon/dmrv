@@ -97,9 +97,6 @@ export default function OnSiteStoreScreen({ navigation }) {
     <ScreenShell>
       <ScreenHeader title="Left on site" onBack={() => navigation.goBack()} />
       <KeyboardSafeScroll contentContainerStyle={styles.content}>
-        <Text style={styles.intro}>
-          A mobile kiln leaves the biochar on the field. There is no bag and no trip.
-        </Text>
         <FormPicker
           label="Mobile kiln *"
           value={kilnId}

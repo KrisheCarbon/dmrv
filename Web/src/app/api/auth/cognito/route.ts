@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { SIGN_IN_NOT_ALLOWED_ERROR } from "@krishecarbon/shared";
 import { attachPortalSession } from "@/lib/cognitoCookies";
+import { notifyPortalLogin } from "@/lib/portalLoginAlert";
 import { accountCanSignIn, sessionIsActive } from "@/lib/signInGate";
 
 type CognitoError = { __type?: string; message?: string };
@@ -90,5 +91,6 @@ export async function POST(request: Request) {
     refreshToken: authentication?.RefreshToken,
     expiresIn: authentication?.ExpiresIn ?? 3600,
   });
+  await notifyPortalLogin(idToken, { method: "Password", request });
   return response;
 }

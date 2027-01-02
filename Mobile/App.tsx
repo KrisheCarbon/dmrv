@@ -19,6 +19,11 @@ import { startSyncListener,
   stopSyncListener,
   processSyncQueue
 } from "./services/syncService";
+import {
+  startFieldDeviceRecovery,
+  stopFieldDeviceRecovery,
+} from "./services/fieldDeviceRecovery";
+import { autoSubmitPendingFieldEntries } from "./services/autoSubmitPendingEntries";
 import { startLocationCache, stopLocationCache } from "./services/locationCache";
 import { applyExpoUpdateIfAvailable } from "./utils/applyExpoUpdate";
 import LoginScreen from "./screens/LoginScreen";
@@ -39,7 +44,6 @@ import PaymentsScreen from "./screens/PaymentsScreen";
 import TrainingsScreen from "./screens/TrainingsScreen";
 import InspectionsScreen from "./screens/InspectionsScreen";
 import ProductionBatchSampleScreen from "./screens/ProductionBatchSampleScreen";
-import SampleRemainderScreen from "./screens/SampleRemainderScreen";
 import SiteCompositeSampleScreen from "./screens/SiteCompositeSampleScreen";
 import UpdatesScreen from "./screens/UpdatesScreen";
 import DashboardModuleScreen from "./screens/DashboardModuleScreen";
@@ -135,7 +139,6 @@ function MainStack() {
       <Stack.Screen name="Inspections" component={screen(InspectionsScreen)} />
       <Stack.Screen name="SiteCompositeSample" component={screen(SiteCompositeSampleScreen)} />
       <Stack.Screen name="ProductionBatchSample" component={screen(ProductionBatchSampleScreen)} />
-      <Stack.Screen name="SampleRemainder" component={screen(SampleRemainderScreen)} />
       <Stack.Screen name="Updates" component={screen(UpdatesScreen)} />
       <Stack.Screen
         name="DashboardModule"
@@ -247,7 +250,10 @@ export default function App() {
         void syncTrustedClock();
         void startLocationCache();
         startSyncListener();
-        processSyncQueue();
+        startFieldDeviceRecovery();
+        void autoSubmitPendingFieldEntries(nextSession.id).finally(() => {
+          processSyncQueue();
+        });
       }
 
       setLoading(false);
@@ -257,6 +263,7 @@ export default function App() {
       if (newSession && !(await assertActiveAccount(newSession.id))) {
         setSession(null);
         stopSyncListener();
+        stopFieldDeviceRecovery();
         stopLocationCache();
         return;
       }
@@ -268,9 +275,13 @@ export default function App() {
         void syncTrustedClock();
         void startLocationCache();
         startSyncListener();
-        processSyncQueue();
+        startFieldDeviceRecovery();
+        void autoSubmitPendingFieldEntries(newSession.id).finally(() => {
+          processSyncQueue();
+        });
       } else {
         stopSyncListener();
+        stopFieldDeviceRecovery();
         stopLocationCache();
       }
     });
@@ -278,6 +289,7 @@ export default function App() {
     return () => {
       unsubscribe();
       stopSyncListener();
+      stopFieldDeviceRecovery();
     };
   }, []);
 

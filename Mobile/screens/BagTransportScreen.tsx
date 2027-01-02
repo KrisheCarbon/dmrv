@@ -74,9 +74,6 @@ export default function BagTransportScreen({ navigation }) {
     <ScreenShell>
       <ScreenHeader title="Transport" onBack={() => navigation.goBack()} />
       <KeyboardSafeScroll contentContainerStyle={styles.content}>
-        <Text style={styles.intro}>
-          Hub bags leave the site on a trip. Scan and pack them first, then choose the bags here.
-        </Text>
         {bags.length === 0 ? (
           <Text style={styles.meta}>No packed bags on this phone yet.</Text>
         ) : (

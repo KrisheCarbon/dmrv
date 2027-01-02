@@ -6,10 +6,11 @@ import {
   type FarmerForm,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
-import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
-import { farmerToRow, rowToFarmer, syncQueueItemToRow, type Farmer } from "../database/types";
+import { buildInsert, generateId } from "../database/sqlHelpers";
+import { farmerToRow, rowToFarmer, type Farmer } from "../database/types";
 import { generateFarmerCode } from "./farmersNetworkService";
 import { backendFetch } from "./backendApi";
+import { enqueueSyncItem, SUBMITTED_RECORD_LOCKED } from "./syncQueueEnqueue";
 
 export type ExtendedFarmerForm = FarmerForm & {
   father_spouse_name?: string;
@@ -177,50 +178,7 @@ export async function saveFarmerLocal(
     (owned ?? 0) + (leased ?? 0);
 
   if (existingId) {
-    const existingRow = await db.getFirstAsync<any>(
-      "SELECT server_id, farmer_code FROM farmers WHERE id = ?",
-      [existingId],
-    );
-    if (!existingRow) {
-      throw new Error(`Farmer with id ${existingId} not found`);
-    }
-    syncOperation = existingRow.server_id ? "update" : "create";
-
-    const patch = {
-      farmer_name: form.farmer_name.trim(),
-      father_spouse_name: form.father_spouse_name?.trim() || null,
-      agri_id: form.agri_id?.trim() || null,
-      mobile_number: normalizeMobileNumber(form.mobile_number),
-      latitude: Number(form.latitude),
-      longitude: Number(form.longitude),
-      address: form.address!.trim(),
-      village: form.village?.trim() || null,
-      mandal: form.mandal?.trim() || null,
-      district: form.district?.trim() || null,
-      state: form.state?.trim() || null,
-      cluster_id: form.cluster_id?.trim() || null,
-      cluster_village_id: form.cluster_village_id?.trim() || null,
-      cluster_name: form.cluster_name?.trim() || null,
-      total_land_size: totalLand,
-      owned_land_size: owned,
-      leased_land_size: leased,
-      farmer_photo_uri: form.farmer_photo_uri?.trim() || null,
-      farmer_photo_url: form.farmer_photo_url?.trim() || null,
-      credit_rights_acknowledged: form.credit_rights_acknowledged ? 1 : 0,
-      crops: JSON.stringify(crops),
-      interested_in_biochar: form.interested_in_biochar ? 1 : 0,
-      prior_biochar_exp: form.prior_biochar_exp ? 1 : 0,
-      prior_biochar_acreage: form.prior_biochar_exp
-        ? Number(form.prior_biochar_acreage)
-        : null,
-      estimated_biomass: estimatedBiomass,
-      sync_status: "pending",
-      sync_error: null,
-      updated_at: now,
-    };
-
-    const { sql, args } = buildUpdate("farmers", patch, "id = ?", [existingId]);
-    await db.runAsync(sql, args);
+    throw new Error(SUBMITTED_RECORD_LOCKED);
   } else {
     farmerId = generateId();
     syncOperation = "create";
@@ -275,33 +233,7 @@ export async function saveFarmerLocal(
 }
 
 async function enqueueSync(entityLocalId: string, operation: "create" | "update") {
-  const db = await getDb();
-
-  const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM sync_queue WHERE entity_local_id = ? AND status = ?",
-    [entityLocalId, "pending"],
-  );
-
-  if (existing) {
-    await db.runAsync("UPDATE sync_queue SET operation = ? WHERE id = ?", [
-      operation,
-      existing.id,
-    ]);
-    return;
-  }
-
-  const row = syncQueueItemToRow({
-    entityType: "farmer",
-    entityLocalId,
-    operation,
-    status: "pending",
-    retries: 0,
-    errorMessage: null,
-    createdAt: Date.now(),
-  });
-
-  const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-  await db.runAsync(sql, args);
+  await enqueueSyncItem("farmer", entityLocalId, operation);
 }
 
 export async function getPendingSyncCount(

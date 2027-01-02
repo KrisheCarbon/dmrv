@@ -20,6 +20,7 @@ import {
 } from "../services/packingService";
 import { directoryKilnUses } from "../services/phoneDirectory";
 import { processSyncQueue, retryFailedPackedBagSyncs } from "../services/syncService";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 import type { PackedBiocharBag } from "../database/types";
 
 export default function PackingDashboardScreen({ navigation }) {
@@ -79,8 +80,8 @@ export default function PackingDashboardScreen({ navigation }) {
       <View style={styles.header}>
         <Text style={styles.title}>Packing</Text>
         {canEnter && !mobileOnly ? (
-          <TouchableOpacity style={styles.add} onPress={() => void startBag()} accessibilityLabel="Pack a bag">
-            <Text style={styles.addText}>+</Text>
+          <TouchableOpacity style={styles.addBtn} onPress={() => void startBag()} accessibilityLabel="Pack a bag">
+            <Text style={styles.addBtnText}>+</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -112,17 +113,16 @@ export default function PackingDashboardScreen({ navigation }) {
                   item.productionBatchLabel,
                   item.weightKg != null ? `${item.weightKg} kg` : "Weight missing",
                   packedBagReady(item) ? "Ready" : "Incomplete",
-                  item.uploadStatus === "synced"
-                    ? "Synced"
-                    : item.uploadStatus === "error"
-                      ? "Sync failed"
-                      : item.status === "submitted"
-                        ? "Waiting to sync"
-                        : "Saved on this phone",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
+              <SyncStatusBadge
+                state={syncBadgeState({
+                  submitted: item.status === "submitted",
+                  uploadStatus: item.uploadStatus,
+                })}
+              />
             </TouchableOpacity>
           )}
         />
@@ -144,18 +144,19 @@ const styles = StyleSheet.create({
     fontSize: typeScale.title,
     color: colors.brunswick,
   },
-  add: {
-    minWidth: 56,
-    minHeight: 56,
-    borderRadius: radius.sm,
+  addBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.brunswick,
     alignItems: "center",
     justifyContent: "center",
   },
-  addText: {
+  addBtnText: {
     color: colors.white,
-    fontFamily: fonts.bold,
-    fontSize: typeScale.title,
+    fontSize: 24,
+    lineHeight: 28,
+    fontFamily: fonts.medium,
   },
   loader: { marginTop: spacing.xl },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },

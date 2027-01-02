@@ -15,12 +15,22 @@ docs/mobile-farmers-network-site/
 .env.*.local
 !.env.example
 !**/.env.example
+KilnAnalytics/.provision-secrets
+KilnAnalytics/.app-sg
+KilnAnalytics/.db-sg
+KilnAnalytics/.instance-id
 
 # Partner handout. It contains the live device key.
 sensor-ingest/partner-integration.md
 
 # MQTT device certificate and private key.
 sensor-ingest/mqtt/
+sensor-testing-teltonika/mqtt/
+
+# Bench Teltonika TCP Codec trial logs and SSH key
+sensor-testing-teltonika/tcp/*.log
+sensor-testing-teltonika/tcp/*.json
+sensor-testing-teltonika/tcp/*.pem
 
 # OS
 .DS_Store
@@ -28,7 +38,14 @@ sensor-ingest/mqtt/
 # Expo / React Native
 .expo/
 Mobile/android/app/build/
+Mobile/android/app/.cxx/
+Mobile/android/.gradle/
+Mobile/android/build/
+Mobile/ios/Pods/
 Mobile/ios/build/
+
+# Local research trees, not part of the field app
+croppulse/
 
 # IDE
 .idea/

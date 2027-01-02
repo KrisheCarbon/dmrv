@@ -168,18 +168,18 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   // exist on a device, so new columns added to an existing table need an
   // explicit ALTER here. Guarded with a column-existence check so this is
   // safe to run on every launch, on both old and fresh installs.
-  // Phones that already stored a zone under the old producer column names
+  // Phones that already stored a cluster under the old producer column names
   // keep those rows. Rename before adding the new column, or the old values
   // would be left behind an empty column.
-  await renameColumnIfPresent(db, "cluster_villages", "producer_registry", "zone_registry");
-  await renameColumnIfPresent(db, "pyrolysis_batches", "producer_name", "zone_name");
-  await renameColumnIfPresent(db, "mixing_pyrolysis_links", "producer_name", "zone_name");
-  await renameColumnIfPresent(db, "application_pyrolysis_links", "producer_name", "zone_name");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_id", "zone_id");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_site_id", "zone_site_id");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_name", "zone_name");
-  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_id", "zone_id");
-  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_name", "zone_name");
+  await renameColumnIfPresent(db, "cluster_villages", "producer_registry", "cluster_registry");
+  await renameColumnIfPresent(db, "pyrolysis_batches", "producer_name", "cluster_name");
+  await renameColumnIfPresent(db, "mixing_pyrolysis_links", "producer_name", "cluster_name");
+  await renameColumnIfPresent(db, "application_pyrolysis_links", "producer_name", "cluster_name");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_id", "cluster_id");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_site_id", "cluster_site_id");
+  await renameColumnIfPresent(db, "biomass_collections", "producer_name", "cluster_name");
+  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_id", "cluster_id");
+  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_name", "cluster_name");
 
   await addColumnIfMissing(db, "pyrolysis_batches", "submission_status", "TEXT NOT NULL DEFAULT 'draft'");
   await addColumnIfMissing(db, "application_entries", "location_lat", "REAL");
@@ -191,7 +191,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "application_entries", "buyer_contact", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "farm_field_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "field_code", "TEXT");
-  await addColumnIfMissing(db, "biomass_collections", "zone_site_id", "TEXT");
+  await addColumnIfMissing(db, "biomass_collections", "cluster_site_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kontikki_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kiln_use", "TEXT");
   await addColumnIfMissing(db, "directory_kontikkis", "kontikki_code", "TEXT");
@@ -268,7 +268,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "soil_reports", "server_id", "TEXT");
 
   await addColumnIfMissing(db, "farmers", "credit_rights_acknowledged", "INTEGER NOT NULL DEFAULT 0");
-  await addColumnIfMissing(db, "cluster_villages", "zone_registry", "TEXT");
+  await addColumnIfMissing(db, "cluster_villages", "cluster_registry", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_photo_metadata_json", "TEXT");
@@ -281,6 +281,8 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "volume_level_photo_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "volume_level_photo_metadata_json", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "volume_percent", "REAL");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "biochar_volume_liters", "REAL");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "biochar_mass_kg", "REAL");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_start_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_start_photo_url", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "quench_start_photo_metadata_json", "TEXT");
@@ -311,6 +313,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "source_farm_field_id", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "source_field_code", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "generated_batch_code", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "kiln_run_code", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_spots_json", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_pile_photo_local_uri", "TEXT");
   await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "sample_pile_photo_url", "TEXT");
@@ -338,6 +341,7 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "mixing_entries", "buyer_name", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "buyer_contact", "TEXT");
   await addColumnIfMissing(db, "mixing_entries", "bag_scans_json", "TEXT");
+  await addColumnIfMissing(db, "packed_biochar_bags", "extra_qr_codes_json", "TEXT");
   await addColumnIfMissing(db, "mixing_pyrolysis_links", "protocol", "TEXT");
   await addColumnIfMissing(db, "mixing_pyrolysis_links", "production_batch_id", "TEXT");
 
@@ -393,7 +397,39 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
     )`),
   );
 
+  await dedupeOpenSyncQueueRows(db);
+  await withLockRetry(() =>
+    db.execAsync(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_queue_open_entity ON sync_queue(entity_type, entity_local_id) WHERE status IN ('pending', 'processing')`,
+    ),
+  );
+
   return serializeDbMethods(db);
+}
+
+async function dedupeOpenSyncQueueRows(db: SQLite.SQLiteDatabase) {
+  const dupes = await withLockRetry(() =>
+    db.getAllAsync<{ entity_type: string; entity_local_id: string }>(
+      `SELECT entity_type, entity_local_id
+       FROM sync_queue
+       WHERE status IN ('pending', 'processing')
+       GROUP BY entity_type, entity_local_id
+       HAVING COUNT(*) > 1`,
+    ),
+  );
+  for (const row of dupes ?? []) {
+    const items = await withLockRetry(() =>
+      db.getAllAsync<{ id: string }>(
+        `SELECT id FROM sync_queue
+         WHERE entity_type = ? AND entity_local_id = ? AND status IN ('pending', 'processing')
+         ORDER BY created_at ASC`,
+        [row.entity_type, row.entity_local_id],
+      ),
+    );
+    for (const extra of (items ?? []).slice(1)) {
+      await withLockRetry(() => db.runAsync("DELETE FROM sync_queue WHERE id = ?", [extra.id]));
+    }
+  }
 }
 
 async function renameColumnIfPresent(

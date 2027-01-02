@@ -18,7 +18,9 @@ import {
   isDmrvViewer,
   checkApplicationPhoto,
   isApplicationEntryMediaKey,
+  escapeIlikeExact,
   normalizeBagQrCode,
+  qrLookupValues,
   type ApplicationEntryMediaFlag,
   type ApplicationEntryRecord,
   type ApplicationEntryReviewStatus,
@@ -78,7 +80,7 @@ const ENTRY_PORTAL_SELECT = `
     pyrolysis_batch_id,
     kontikki_code,
     batch_number,
-    zone_name
+    cluster_name
   ),
   application_bag_links (
     packed_bag_id,
@@ -145,7 +147,7 @@ const ENTRY_SELECT = `
     pyrolysis_batch_id,
     kontikki_code,
     batch_number,
-    zone_name
+    cluster_name
   ),
   application_bag_links (
     packed_bag_id,
@@ -190,8 +192,8 @@ const AVAILABLE_BATCH_SELECT = `
   ),
   kontikkis (
     id,
-    zone_id,
-    zone:zones (
+    cluster_id,
+    cluster:clusters (
       id,
       name
     )
@@ -311,7 +313,18 @@ export class ApplicationEntriesService {
     this.assertMobileAccess(user);
     assertSupervisorCannotEnter(user, 'application');
     this.validateCreatePayload(payload);
-    const field = await this.assertAppliedArea(user, payload);
+    if (!payload.farm_id) {
+      throw new BadRequestException('Select the farmer.');
+    }
+    let field: { id: string | null; field_code: string | null; applied: GeoPoint[] };
+    if (payload.farm_field_id) {
+      field = await this.assertAppliedArea(user, payload);
+    } else {
+      const farmers = await this.mobileNetworkService.listApplicationFarms(user);
+      const farmer = farmers.find((item) => item.id === payload.farm_id);
+      if (!farmer) throw new BadRequestException('Select the farmer.');
+      field = { id: null, field_code: null, applied: [] };
+    }
 
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
     const bagCodes = [
@@ -323,17 +336,21 @@ export class ApplicationEntriesService {
     ];
     const bags = bagCodes.length ? await this.loadPackedBags(bagCodes) : [];
     const fromMix = await this.loadMixForApplication(payload);
+    const simpleDelivery = !payload.farm_field_id && !bagCodes.length && !fromMix;
     const mobileApplication = payload.kiln_use === 'mobile' && !bagCodes.length && !fromMix;
-    const batchIds = bagCodes.length || mobileApplication || fromMix ? [] : (payload.pyrolysis_batch_ids ?? []);
-    if (!bagCodes.length && !mobileApplication && !fromMix) {
+    const batchIds =
+      bagCodes.length || mobileApplication || fromMix || simpleDelivery
+        ? []
+        : (payload.pyrolysis_batch_ids ?? []);
+    if (!bagCodes.length && !mobileApplication && !fromMix && !simpleDelivery) {
       await this.assertPyrolysisBatchesAllowed(batchIds, allowedKontikkiIds);
     }
     const linkMeta = batchIds.length
       ? await this.fetchLinkMeta(batchIds)
-      : new Map<string, { kontikki_code: string | null; batch_number: string | null; zone_name: string | null }>();
+      : new Map<string, { kontikki_code: string | null; batch_number: string | null; cluster_name: string | null }>();
 
-    const geojson = applicationBoundaryGeojson(field.applied);
-    if (!geojson) {
+    const geojson = field.applied.length ? applicationBoundaryGeojson(field.applied) : null;
+    if (payload.farm_field_id && !geojson) {
       throw new BadRequestException('Draw the applied area inside the selected farm boundary.');
     }
 
@@ -344,9 +361,6 @@ export class ApplicationEntriesService {
       ? await this.productionBatchFromBags(bags)
       : fromMix?.productionBatchId ?? null;
     if (bags.length) {
-      if (!payload.buyer_name?.trim() || !payload.buyer_contact?.trim()) {
-        throw new BadRequestException('Enter the buyer name and contact for this delivery.');
-      }
       await this.assertAppliedWithinProduced(bags);
     }
 
@@ -359,7 +373,7 @@ export class ApplicationEntriesService {
         farm_name: payload.farm_name ?? null,
         farm_field_id: field.id,
         field_code: payload.field_code?.trim() || field.field_code,
-        application_boundary_geojson: JSON.parse(geojson),
+        application_boundary_geojson: geojson ? JSON.parse(geojson) : null,
         location_lat: payload.location_lat ?? null,
         location_lng: payload.location_lng ?? null,
         location_address: payload.location_address ?? null,
@@ -395,7 +409,7 @@ export class ApplicationEntriesService {
           pyrolysis_batch_id: link.pyrolysis_batch_id,
           kontikki_code: link.kontikki_code,
           batch_number: link.batch_number,
-          zone_name: null,
+          cluster_name: null,
         })),
       );
       if (mixLinkError) {
@@ -437,7 +451,7 @@ export class ApplicationEntriesService {
               pyrolysis_batch_id: batchId,
               kontikki_code: meta?.kontikki_code ?? null,
               batch_number: meta?.batch_number ?? null,
-              zone_name: meta?.zone_name ?? null,
+              cluster_name: meta?.cluster_name ?? null,
             };
           }),
         );
@@ -455,7 +469,7 @@ export class ApplicationEntriesService {
         pyrolysis_batch_id: batchId,
         kontikki_code: meta?.kontikki_code ?? null,
         batch_number: meta?.batch_number ?? null,
-        zone_name: meta?.zone_name ?? null,
+        cluster_name: meta?.cluster_name ?? null,
       };
     });
 
@@ -738,12 +752,12 @@ export class ApplicationEntriesService {
     const bagCodes = (payload.bag_qr_codes ?? [])
       .map((code) => normalizeBagQrCode(code))
       .filter(Boolean);
-    if (bagCodes.length || payload.kiln_use === 'mobile' || payload.mixing_entry_id) {
+    if (bagCodes.length || payload.kiln_use === 'mobile' || payload.mixing_entry_id || payload.farm_id) {
       return;
     }
 
     if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('Select the kiln runs, or scan a bag QR.');
+      throw new BadRequestException('Select the farmer.');
     }
   }
 
@@ -832,24 +846,38 @@ export class ApplicationEntriesService {
 
   private async loadPackedBags(codes: string[]) {
     const bags = [];
-    for (const code of codes) {
-      if (code.includes('%') || code.includes('_')) {
+    for (const raw of codes) {
+      const code = normalizeBagQrCode(raw);
+      if (!code) {
         throw new BadRequestException('This bag QR cannot be looked up.');
       }
-      const { data, error } = await this.db
-        .from('packed_biochar_bags')
-        .select('*')
-        .ilike('qr_code', code)
-        .limit(1);
-      if (error) throw new BadRequestException(error.message);
-      const row = data?.[0] as Record<string, unknown> | undefined;
-      if (!row) {
-        throw new BadRequestException(`Pack and sync bag ${code} before this application.`);
+      let row: Record<string, unknown> | undefined;
+      for (const candidate of qrLookupValues(raw)) {
+        const { data, error } = await this.db
+          .from('packed_biochar_bags')
+          .select('*')
+          .ilike('qr_code', escapeIlikeExact(candidate))
+          .limit(1);
+        if (error) throw new BadRequestException(error.message);
+        row = data?.[0] as Record<string, unknown> | undefined;
+        if (row) break;
+        const extra = await this.db
+          .from('packed_biochar_bags')
+          .select('*')
+          .contains('extra_qr_codes', [candidate])
+          .limit(1);
+        if (extra.error) throw new BadRequestException(extra.error.message);
+        row = extra.data?.[0] as Record<string, unknown> | undefined;
+        if (row) break;
       }
+      if (!row) {
+        throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
+      }
+      const pattern = escapeIlikeExact(String(row.qr_code ?? code));
       const { data: used, error: usedError } = await this.db
         .from('application_bag_links')
         .select('qr_code')
-        .ilike('qr_code', code)
+        .ilike('qr_code', pattern)
         .limit(1);
       if (usedError) throw new BadRequestException(usedError.message);
       if (used?.length) {
@@ -934,7 +962,7 @@ export class ApplicationEntriesService {
         batch_number,
         kontikki_code,
         kontikkis (
-          zone:zones (name)
+          cluster:clusters (name)
         )
       `,
       )
@@ -944,18 +972,18 @@ export class ApplicationEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; cluster_name?: string | null }
     >();
 
     for (const row of data ?? []) {
       const kontikki = row.kontikkis as {
-        zone?: { name?: string | null } | null;
+        cluster?: { name?: string | null } | null;
       } | null;
 
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        zone_name: kontikki?.zone?.name ?? null,
+        cluster_name: kontikki?.cluster?.name ?? null,
       });
     }
 
@@ -1002,7 +1030,7 @@ export class ApplicationEntriesService {
           pyrolysis_batch_id: String(link.pyrolysis_batch_id),
           kontikki_code: (link.kontikki_code as string) ?? null,
           batch_number: (link.batch_number as string) ?? null,
-          zone_name: (link.zone_name as string) ?? null,
+          cluster_name: (link.cluster_name as string) ?? null,
         }),
       ),
       bag_links: bagLinks.map(
@@ -1061,8 +1089,8 @@ export class ApplicationEntriesService {
   private mapAvailableBatchRow(row: Record<string, unknown>): AvailableApplicationPyrolysisBatch {
     const session = row.csi_pyrolysis_sessions as { completed_at?: string | null } | null;
     const kontikki = row.kontikkis as {
-      zone_id?: string | null;
-      zone?: { id?: string; name?: string | null } | null;
+      cluster_id?: string | null;
+      cluster?: { id?: string; name?: string | null } | null;
     } | null;
 
     return {
@@ -1070,8 +1098,8 @@ export class ApplicationEntriesService {
       batch_number: (row.batch_number as string) ?? null,
       kontikki_id: String(row.kontikki_id),
       kontikki_code: String(row.kontikki_code),
-      zone_id: kontikki?.zone_id ?? kontikki?.zone?.id ?? null,
-      zone_name: kontikki?.zone?.name ?? null,
+      cluster_id: kontikki?.cluster_id ?? kontikki?.cluster?.id ?? null,
+      cluster_name: kontikki?.cluster?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       sample_qr_code: (row.sample_qr_code as string) ?? null,

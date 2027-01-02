@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useRouter } from "next/navigation";
-import { listZones } from "@/app/(admin)/network/zones/actions";
+import { listClusters } from "@/app/(admin)/network/clusters/actions";
 import { unwrapQuery } from "@/lib/queryResult";
 import {
   uploadFeedstockAsset,
@@ -23,7 +23,7 @@ import {
   type FeedstockSavePayload,
 } from "./feedstockLib";
 import type {
-  ZoneDetail,
+  ClusterDetail,
   FeedstockDetail,
   FeedstockLabStatus,
   MethaneCompensationStrategy,
@@ -39,7 +39,9 @@ interface FeedstockFormProps {
 interface FeedstockFormState {
   name: string;
   biomass_type: string;
-  zone_id: string;
+  cluster_id: string;
+  feedstock_class: "" | "woody" | "other";
+  yield_percent: string;
   carbon_content_percent: string;
   hc_ratio: string;
   lab_status: FeedstockLabStatus;
@@ -61,14 +63,20 @@ function toDateInput(value?: string | null) {
 }
 
 function feedstockToFormState(feedstock: FeedstockDetail): FeedstockFormState {
-  const zone = Array.isArray(feedstock.zone)
-    ? feedstock.zone[0]
-    : feedstock.zone;
+  const cluster = Array.isArray(feedstock.cluster)
+    ? feedstock.cluster[0]
+    : feedstock.cluster;
 
   return {
     name: feedstock.name ?? "",
     biomass_type: feedstock.biomass_type,
-    zone_id: zone?.id ?? feedstock.zone_id ?? "",
+    cluster_id: cluster?.id ?? feedstock.cluster_id ?? "",
+    feedstock_class:
+      feedstock.feedstock_class === "woody" || feedstock.feedstock_class === "other"
+        ? feedstock.feedstock_class
+        : "",
+    yield_percent:
+      feedstock.yield_ratio == null ? "" : String(Number(feedstock.yield_ratio) * 100),
     carbon_content_percent:
       feedstock.carbon_content_percent == null
         ? ""
@@ -88,7 +96,9 @@ function emptyFormState(): FeedstockFormState {
   return {
     name: "",
     biomass_type: "",
-    zone_id: "",
+    cluster_id: "",
+    feedstock_class: "",
+    yield_percent: "",
     carbon_content_percent: "",
     hc_ratio: "",
     lab_status: "estimated",
@@ -238,8 +248,8 @@ export default function FeedstockForm({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [zones, setZones] = useState<ZoneDetail[]>([]);
-  const [zonesLoading, setZonesLoading] = useState(true);
+  const [clusters, setClusters] = useState<ClusterDetail[]>([]);
+  const [clustersLoading, setClustersLoading] = useState(true);
   const [labReportUpload, setLabReportUpload] = useState<FileUploadState>(() =>
     fileUploadFromFeedstock(
       data?.lab_report_doc_url,
@@ -258,22 +268,22 @@ export default function FeedstockForm({
   );
 
   useEffect(() => {
-    async function loadZones() {
-      setZonesLoading(true);
+    async function loadClusters() {
+      setClustersLoading(true);
       try {
         const rows = unwrapQuery(
-          await listZones(),
-          "Failed to load zones",
+          await listClusters(),
+          "Failed to load clusters",
         );
-        setZones(rows);
+        setClusters(rows);
       } catch {
-        setZones([]);
+        setClusters([]);
       } finally {
-        setZonesLoading(false);
+        setClustersLoading(false);
       }
     }
 
-    loadZones();
+    loadClusters();
   }, []);
 
   function updateField<K extends keyof FeedstockFormState>(
@@ -289,18 +299,31 @@ export default function FeedstockForm({
       return null;
     }
 
-    if (!form.zone_id) {
-      setError("Zone is required.");
+    if (!form.cluster_id) {
+      setError("Cluster is required.");
       return null;
     }
 
-    const registry = zones.find((zone) => zone.id === form.zone_id)?.registry;
+    const registry = clusters.find((cluster) => cluster.id === form.cluster_id)?.registry;
     const name = form.name.trim();
+    const needsClass = registry === "rainbow" || registry === "both";
+    if (needsClass && form.feedstock_class !== "woody" && form.feedstock_class !== "other") {
+      setError("Choose woody or other for this feedstock.");
+      return null;
+    }
+    const yieldPercent = Number(form.yield_percent);
+    if (needsClass && (!form.yield_percent || Number.isNaN(yieldPercent) || yieldPercent <= 0 || yieldPercent > 100)) {
+      setError("Enter the biochar yield as a percent of feedstock, greater than 0 and at most 100.");
+      return null;
+    }
+    const yieldRatio = needsClass ? yieldPercent / 100 : null;
     if (registry === "rainbow") {
       return {
         name: name || null,
         biomass_type: form.biomass_type.trim(),
-        zone_id: form.zone_id,
+        cluster_id: form.cluster_id,
+        feedstock_class: form.feedstock_class === "woody" || form.feedstock_class === "other" ? form.feedstock_class : null,
+        yield_ratio: yieldRatio,
         biomass_preparation_instruction:
           form.biomass_preparation_instruction.trim() || null,
       };
@@ -338,7 +361,10 @@ export default function FeedstockForm({
     return {
       name: name || null,
       biomass_type: form.biomass_type.trim(),
-      zone_id: form.zone_id,
+      cluster_id: form.cluster_id,
+      feedstock_class:
+        form.feedstock_class === "woody" || form.feedstock_class === "other" ? form.feedstock_class : null,
+      yield_ratio: yieldRatio,
       carbon_content_percent: carbonContent,
       hc_ratio: hcRatio,
       lab_status: form.lab_status,
@@ -472,12 +498,12 @@ export default function FeedstockForm({
     }
   }
 
-  const savedZone = Array.isArray(data?.zone)
-    ? data?.zone[0]
-    : data?.zone;
+  const savedCluster = Array.isArray(data?.cluster)
+    ? data?.cluster[0]
+    : data?.cluster;
   const registry =
-    zones.find((zone) => zone.id === form.zone_id)?.registry ??
-    savedZone?.registry;
+    clusters.find((cluster) => cluster.id === form.cluster_id)?.registry ??
+    savedCluster?.registry;
   const rainbowOnly = registry === "rainbow";
 
   return (
@@ -514,27 +540,66 @@ export default function FeedstockForm({
             />
           </div>
           <div className="space-y-1.5">
-            <label className={labelClass}>Zone *</label>
+            <label className={labelClass}>Cluster *</label>
             <select
               className={inputClass}
-              value={form.zone_id}
+              value={form.cluster_id}
               onChange={(e) =>
-                updateField("zone_id", e.target.value)
+                updateField("cluster_id", e.target.value)
               }
-              disabled={zonesLoading}
+              disabled={clustersLoading}
             >
               <option value="">
-                {zonesLoading ? "Loading zones..." : "Select zone"}
+                {clustersLoading ? "Loading clusters..." : "Select cluster"}
               </option>
-              {zones.map((zone) => (
-                <option key={zone.id} value={zone.id}>
-                  {zone.name}
-                  {zone.zone_code ? ` (${zone.zone_code})` : ""}
-                  {zone.registry ? ` · ${zone.registry.toUpperCase()}` : ""}
+              {clusters.map((cluster) => (
+                <option key={cluster.id} value={cluster.id}>
+                  {cluster.name}
+                  {cluster.registry ? ` · ${cluster.registry.toUpperCase()}` : ""}
                 </option>
               ))}
             </select>
           </div>
+          {rainbowOnly || registry === "both" ? (
+            <div className="space-y-1.5">
+              <label className={labelClass}>Woody or other *</label>
+              <select
+                className={inputClass}
+                value={form.feedstock_class}
+                onChange={(e) =>
+                  updateField(
+                    "feedstock_class",
+                    e.target.value === "woody" || e.target.value === "other" ? e.target.value : "",
+                  )
+                }
+              >
+                <option value="">Select woody or other</option>
+                <option value="woody">Woody · mean moisture 20%</option>
+                <option value="other">Other · mean moisture 15%</option>
+              </select>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                One production batch uses this one feedstock. Corn cobs are other.
+              </p>
+            </div>
+          ) : null}
+          {rainbowOnly || registry === "both" ? (
+            <div className="space-y-1.5">
+              <label className={labelClass}>Biochar yield (%) *</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                className={inputClass}
+                value={form.yield_percent}
+                onChange={(e) => updateField("yield_percent", e.target.value)}
+                placeholder="e.g. 25"
+              />
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Dry biochar kg divided by fresh biomass kg. Kiln runs record biochar; feedstock quantity is backtracked from this ratio.
+              </p>
+            </div>
+          ) : null}
         </div>
         {rainbowOnly || registry === "both" ? (
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>

@@ -2,7 +2,7 @@ import { feedstockOptionLabel } from "@krishecarbon/shared";
 import type {
   FeedstockDetail,
   FeedstockLabStatus,
-  FeedstockZoneRef,
+  FeedstockClusterRef,
   MethaneCompensationStrategy,
 } from "@/types";
 import { buildSearchIndex } from "@/lib/searchIndex";
@@ -12,7 +12,9 @@ export { feedstockOptionLabel };
 export type FeedstockSavePayload = {
   name?: string | null;
   biomass_type: string;
-  zone_id: string;
+  cluster_id: string;
+  feedstock_class?: "woody" | "other" | null;
+  yield_ratio?: number | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus;
@@ -66,44 +68,41 @@ export function formatMethaneStrategy(
   return match?.label ?? strategy ?? "—";
 }
 
-export function resolveFeedstockZone(
-  feedstock: Pick<FeedstockDetail, "zone" | "zone_id">,
-): FeedstockZoneRef | null {
-  const zone = Array.isArray(feedstock.zone)
-    ? feedstock.zone[0]
-    : feedstock.zone;
+export function resolveFeedstockCluster(
+  feedstock: Pick<FeedstockDetail, "cluster" | "cluster_id">,
+): FeedstockClusterRef | null {
+  const cluster = Array.isArray(feedstock.cluster)
+    ? feedstock.cluster[0]
+    : feedstock.cluster;
 
-  if (zone?.id) {
-    return zone;
+  if (cluster?.id) {
+    return cluster;
   }
 
-  if (feedstock.zone_id) {
-    return { id: feedstock.zone_id };
+  if (feedstock.cluster_id) {
+    return { id: feedstock.cluster_id };
   }
 
   return null;
 }
 
-export function zoneLabel(zone: FeedstockZoneRef | null) {
-  if (!zone) return "—";
-  if (zone.name && zone.zone_code) {
-    return `${zone.name} (${zone.zone_code})`;
-  }
-  return zone.name ?? zone.zone_code ?? zone.id;
+export function clusterLabel(cluster: FeedstockClusterRef | null): string {
+  if (!cluster) return "—";
+  return cluster.name?.trim() || cluster.id;
 }
 
 export function feedstockSearchIndex(feedstock: FeedstockDetail): string {
-  const zone = resolveFeedstockZone(feedstock);
+  const cluster = resolveFeedstockCluster(feedstock);
   return buildSearchIndex(
     feedstock.id,
     feedstock.name,
     feedstockOptionLabel(feedstock),
     feedstock.biomass_type,
-    zoneLabel(zone),
-    zone?.name,
-    zone?.zone_code,
-    zone?.id,
-    feedstock.zone_id,
+    feedstock.feedstock_class,
+    clusterLabel(cluster),
+    cluster?.name,
+    cluster?.id,
+    feedstock.cluster_id,
     feedstock.lab_status,
     formatLabStatus(feedstock.lab_status),
     feedstock.carbon_content_percent,

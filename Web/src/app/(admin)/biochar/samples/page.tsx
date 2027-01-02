@@ -24,7 +24,7 @@ function siteKey(row: SiteCompositeBatchCard): string {
 type BatchGroup = {
   id: string;
   code: string;
-  zone: string;
+  cluster: string;
   feedstock: string;
   tonnes: number;
   closeReason: string;
@@ -45,7 +45,7 @@ function groupBatches(rows: SiteCompositeBatchCard[]): BatchGroup[] {
     groups.set(row.production_batch_id, {
       id: row.production_batch_id,
       code: row.batch_code,
-      zone: row.zone_name,
+      cluster: row.cluster_name,
       feedstock: row.feedstock_name,
       tonnes: row.dry_biochar_tonnes,
       closeReason: row.close_reason,
@@ -174,7 +174,7 @@ export default function SamplesPage() {
               >
                 <span className="text-lg font-medium text-brand-dark">{batch.code}</span>
                 <span className="text-sm text-text-secondary">
-                  {batch.zone} · {batch.feedstock}
+                  {batch.cluster} · {batch.feedstock}
                 </span>
                 <span className="text-sm text-text-secondary">
                   {batch.tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t · {batch.sites.length}{" "}
@@ -211,7 +211,7 @@ function BatchOverview({
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{batch.code}</h2>
         <p className="text-sm text-text-secondary">
-          {batch.zone} · {batch.feedstock}
+          {batch.cluster} · {batch.feedstock}
         </p>
         <p className="text-sm text-text-secondary">
           {batch.tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t · closed on {batch.closeReason} ·{" "}

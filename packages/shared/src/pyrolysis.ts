@@ -1,6 +1,14 @@
 import type { LocationValue } from "./index";
 import type { PyrolysisBatchFlatRow } from "./pyrolysisBatchFlat";
 import type { RainbowPyrolysisBatchRecord } from "./rainbowPyrolysis";
+import { normalizeSampleQrCode } from "./qrCode";
+
+export {
+  SAMPLE_QR_MAX_LENGTH,
+  escapeIlikeExact,
+  normalizeSampleQrCode,
+  sampleQrCodesMatch,
+} from "./qrCode";
 
 export const PYROLYSIS_SESSION_STATUS = [
   "active",
@@ -98,7 +106,7 @@ export interface PyrolysisKontikkiData {
   source_farm_name?: string | null;
   source_farm_field_id?: string | null;
   source_field_code?: string | null;
-  /** Rainbow only: woody biomass uses a 20% mean moisture limit, anything else 15%. */
+  /** Copied from the production batch. Woody uses 20% mean moisture, other uses 15%. */
   feedstock_class?: "woody" | "other" | null;
   location?: LocationValue | null;
   /** Photo of the kontikki, taken before anything else in this run. */
@@ -111,6 +119,10 @@ export interface PyrolysisKontikkiData {
   volume_level_photo_metadata?: FieldPhotoMetadata | null;
   /** Percent of this kontikki filled by that surface. */
   volume_percent?: number | null;
+  /** Volume of biochar produced in this kiln run, in liters. */
+  biochar_volume_liters?: number | null;
+  /** Mass of biochar produced in this kiln run, in kilograms. */
+  biochar_mass_kg?: number | null;
   /** Mobile kiln only: biochar poured on the ground after the run. */
   ground_pour_photo_local_uri?: string | null;
   ground_pour_photo_url?: string | null;
@@ -195,10 +207,10 @@ export interface PyrolysisKontikkiOption {
   id: string;
   kontikki_code: string;
   status: string;
-  zone_id?: string | null;
-  zone_name?: string | null;
+  cluster_id?: string | null;
+  cluster_name?: string | null;
   capacity?: number | null;
-  zone_registry?: string | null;
+  cluster_registry?: string | null;
 }
 
 export interface StartPyrolysisSessionPayload {
@@ -212,6 +224,7 @@ export type PyrolysisSubmissionStatus = (typeof PYROLYSIS_SUBMISSION_STATUSES)[n
 export interface PyrolysisBatchRecord extends PyrolysisBatchFlatRow {
   id: string;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   session_id: string;
   kontikki_id: string;
   kontikki_code: string;
@@ -258,15 +271,7 @@ export interface PyrolysisKontikkiWorkflowFlags {
   sampleCompleted: boolean;
 }
 
-/** The sticker value, or null when the scan is empty or longer than a sample ID. */
-export function normalizeSampleQrCode(value: string | null | undefined): string | null {
-  if (value == null) return null;
-  const code = value.replace(/\s+/g, " ").trim();
-  if (!code || code.length > 200) return null;
-  return code;
-}
-
-/** QR scan, the packet photo, and the drum photo. All three are required. */
+/** Sample ID from the QR, then a photo of the sample with that QR. */
 export function isSamplePacketRecorded(data: {
   sample_qr_code?: string | null;
   sample_qr_photo_local_uri?: string | null;
@@ -278,9 +283,7 @@ export function isSamplePacketRecorded(data: {
 }): boolean {
   return (
     Boolean(normalizeSampleQrCode(data.sample_qr_code)) &&
-    Boolean(data.sample_qr_photo_local_uri || data.sample_qr_photo_url) &&
-    Boolean(data.sample_packet_photo_local_uri || data.sample_packet_photo_url) &&
-    Boolean(data.sample_drum_photo_local_uri || data.sample_drum_photo_url)
+    Boolean(data.sample_packet_photo_local_uri || data.sample_packet_photo_url)
   );
 }
 
@@ -372,7 +375,7 @@ export function pyrolysisWorkflowSectionSubtitle(
     return "Optional note at the end of this kiln run.";
   }
   if (section === "sample") {
-    return "Sample ID and photo";
+    return "QR ID, then a photo of the sample with the QR";
   }
   return "Camera photo with GPS and time watermark";
 }
@@ -386,8 +389,31 @@ export function isKontikkiWorkflowSectionCompleted(
   section: PyrolysisKontikkiWorkflowSection,
 ): boolean {
   const savedAt = normalizeStageSavedAt(data?.stage_saved_at);
-  if (section === "info") return flags.infoCompleted;
-  if (section === "moisture") return flags.moistureCompleted;
+  if (section === "info") {
+    return (
+      flags.infoCompleted ||
+      Boolean(
+        data?.batch_number?.trim() &&
+          (data.feedstock_id || data.feedstock_name?.trim()) &&
+          (data.feedstock_photo_local_uri || data.feedstock_photo_url) &&
+          (data.kiln_photo_local_uri || data.kiln_photo_url) &&
+          (!data.source_farm_id || data.source_farm_field_id),
+      )
+    );
+  }
+  if (section === "moisture") {
+    if (flags.moistureCompleted) return true;
+    const readings = data?.moisture_readings ?? [];
+    return (
+      readings.length >= MOISTURE_READING_COUNT &&
+      readings.every(
+        (item) =>
+          item.reading != null &&
+          !Number.isNaN(item.reading) &&
+          Boolean(item.photo_local_uri || item.photo_url),
+      )
+    );
+  }
   if (section === "yield") {
     if (data?.source_farm_id) {
       return Boolean(
@@ -396,7 +422,9 @@ export function isKontikkiWorkflowSectionCompleted(
     }
     return flags.pyrolysisCompleted || Boolean(savedAt.quenching);
   }
-  if (section === "sample") return flags.sampleCompleted;
+  if (section === "sample") {
+    return flags.sampleCompleted || isSamplePacketRecorded(data ?? {});
+  }
 
   return Boolean(savedAt[section]);
 }
@@ -437,19 +465,72 @@ export function isKontikkiWorkflowSectionUnlocked(
   return false;
 }
 
+function hasText(value?: string | null): boolean {
+  return Boolean(value?.trim());
+}
+
+function hasPhoto(local?: string | null, remote?: string | null): boolean {
+  return Boolean(local || remote);
+}
+
+function moistureSlotFilled(item: MoistureReading | undefined): boolean {
+  return Boolean(
+    item &&
+      item.reading != null &&
+      !Number.isNaN(item.reading) &&
+      hasPhoto(item.photo_local_uri, item.photo_url),
+  );
+}
+
+function fillPercent(filled: number, total: number, complete: boolean): number {
+  if (complete) return 100;
+  if (total <= 0) return 0;
+  return Math.min(99, Math.round((filled / total) * 100));
+}
+
 export function kontikkiWorkflowProgress(
   flags: PyrolysisKontikkiWorkflowFlags,
   data: PyrolysisKontikkiData | undefined,
 ): number {
-  let done = 0;
+  const payload = data ?? {};
+  const requireSourceFarm = Boolean(payload.source_farm_id);
+  let filled = 0;
+  let total = 0;
+  const add = (done: boolean) => {
+    total += 1;
+    if (done) filled += 1;
+  };
 
-  for (const section of PYROLYSIS_KONTIKKI_SECTIONS) {
-    if (isKontikkiWorkflowSectionCompleted(flags, data, section)) {
-      done += 1;
-    }
+  add(hasPhoto(payload.kiln_photo_local_uri, payload.kiln_photo_url));
+  add(hasText(payload.batch_number));
+  add(Boolean(payload.feedstock_id || hasText(payload.feedstock_name)));
+  add(hasPhoto(payload.feedstock_photo_local_uri, payload.feedstock_photo_url));
+  if (requireSourceFarm) {
+    add(Boolean(payload.source_farm_id));
+    add(Boolean(payload.source_farm_field_id));
   }
 
-  return Math.round((done / PYROLYSIS_KONTIKKI_SECTION_COUNT) * 100);
+  const readings = payload.moisture_readings ?? [];
+  for (let index = 0; index < MOISTURE_READING_COUNT; index += 1) {
+    add(moistureSlotFilled(readings[index]));
+  }
+
+  const stagePhotos = payload.stage_photos ?? {};
+  for (const stage of PYROLYSIS_STAGE_KEYS) {
+    add(hasPhoto(stagePhotos[stage]?.local_uri, stagePhotos[stage]?.url));
+  }
+
+  if (requireSourceFarm) {
+    add(hasPhoto(payload.ground_pour_photo_local_uri, payload.ground_pour_photo_url));
+  }
+
+  add(Boolean(normalizeSampleQrCode(payload.sample_qr_code)));
+  add(hasPhoto(payload.sample_packet_photo_local_uri, payload.sample_packet_photo_url));
+
+  const complete = PYROLYSIS_KONTIKKI_SECTIONS.every((section) =>
+    isKontikkiWorkflowSectionCompleted(flags, payload, section),
+  );
+  return fillPercent(filled, total, complete);
 }
 
 export function pyrolysisStepLabel(step: PyrolysisStep): string {

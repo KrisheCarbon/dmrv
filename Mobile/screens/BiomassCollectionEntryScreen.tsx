@@ -91,14 +91,14 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
     () =>
       [...sites]
         .sort((a, b) => {
-          const byZone = (a.zoneName ?? "").localeCompare(b.zoneName ?? "");
-          if (byZone !== 0) return byZone;
+          const byCluster = (a.clusterName ?? "").localeCompare(b.clusterName ?? "");
+          if (byCluster !== 0) return byCluster;
           return a.siteName.localeCompare(b.siteName);
         })
         .map((site) => ({
           value: site.id,
           label: site.siteName,
-          group: site.zoneName ?? "Zone",
+          group: site.clusterName ?? "Cluster",
         })),
     [sites],
   );
@@ -171,21 +171,24 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
             tractorTimer.current = null;
           }
           if (tractorSaveRef.current) await tractorSaveRef.current;
-          if (tractorDirty.current) {
-            tractorDirty.current = false;
-            await updateBiomassCollectionLocal(collectionId, {
-              tractorNumber: tractorValue.current,
-            });
-          }
-          await saveBiomassSources(collectionId, sourcesRef.current);
-          const view = await getBiomassCollectionView(collectionId);
-          if (
-            biomassIsUnfinished(view) &&
-            !biomassDraftHasContent(view) &&
-            !view.serverId &&
-            view.uploadStatus === "local"
-          ) {
-            await deleteBiomassDraft(view.id);
+          const current = await getBiomassCollectionView(collectionId);
+          if (current.status !== "submitted" && current.status !== "synced") {
+            if (tractorDirty.current) {
+              tractorDirty.current = false;
+              await updateBiomassCollectionLocal(collectionId, {
+                tractorNumber: tractorValue.current,
+              });
+            }
+            await saveBiomassSources(collectionId, sourcesRef.current);
+            const view = await getBiomassCollectionView(collectionId);
+            if (
+              biomassIsUnfinished(view) &&
+              !biomassDraftHasContent(view) &&
+              !view.serverId &&
+              view.uploadStatus === "local"
+            ) {
+              await deleteBiomassDraft(view.id);
+            }
           }
         } catch (err) {
           console.warn("[biomass] leave save failed:", err);
@@ -476,6 +479,7 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
               metadata={collection.loadedPhotoMetadata}
               capturing={capturing === "hub-loaded"}
               onCapture={() => {
+                if (!loadingEditable) return;
                 void (async () => {
                   try {
                     setCapturing("hub-loaded");
@@ -773,7 +777,7 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
             <>
               <FormPicker
                 label="Production site *"
-                value={collection.zoneSiteId ?? ""}
+                value={collection.clusterSiteId ?? ""}
                 options={siteOptions}
                 searchable
                 searchPlaceholder="Search production site"
@@ -782,16 +786,16 @@ export default function BiomassCollectionEntryScreen({ navigation, route }) {
                 onValueChange={(siteId) => {
                   const site = sites.find((item) => item.id === siteId);
                   void save({
-                    zoneSiteId: siteId || null,
-                    zoneId: site?.zoneId ?? null,
-                    zoneName: site?.siteName ?? null,
+                    clusterSiteId: siteId || null,
+                    clusterId: site?.clusterId ?? null,
+                    clusterName: site?.siteName ?? null,
                   });
                 }}
               />
               <Text style={styles.metaLine}>
                 {siteOptions.length === 0
-                  ? "No production sites are on the zones assigned to you. Add the sites on that zone first."
-                  : "Every production site on the zones assigned to you is listed here."}
+                  ? "No production sites are on the clusters assigned to you. Add the sites on that cluster first."
+                  : "Every production site on the clusters assigned to you is listed here."}
               </Text>
 
               <TractorNotice />

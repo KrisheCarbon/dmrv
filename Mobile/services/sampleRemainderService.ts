@@ -93,10 +93,12 @@ export async function syncPendingRemainderActions(): Promise<{ synced: number; f
   const rows = await db.getAllAsync<{ id: string }>(
     "SELECT id FROM sample_remainder_actions WHERE sync_status IN ('pending', 'failed') ORDER BY created_at ASC",
   );
+  const results = await Promise.all(
+    rows.map((row) => syncRemainderAction(row.id).catch(() => null)),
+  );
   let synced = 0;
   let failed = 0;
-  for (const row of rows) {
-    const result = await syncRemainderAction(row.id).catch(() => null);
+  for (const result of results) {
     if (!result) {
       failed += 1;
       continue;

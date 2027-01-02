@@ -7,7 +7,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors, fonts, spacing } from "../constants/theme";
+import { colors, fonts, spacing, typeScale } from "../constants/theme";
 
 type ScreenHeaderProps = {
   title?: string;
@@ -78,17 +78,17 @@ const styles = StyleSheet.create({
     marginLeft: "auto",
   },
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: typeScale.title,
+    lineHeight: 28,
     fontFamily: fonts.bold,
     color: colors.brunswick,
     letterSpacing: -0.4,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: typeScale.bodySmall,
     fontFamily: fonts.regular,
-    color: colors.smoke,
-    marginTop: 6,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
     lineHeight: 20
   }
 });

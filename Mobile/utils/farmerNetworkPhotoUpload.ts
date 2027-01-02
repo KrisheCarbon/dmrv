@@ -110,21 +110,18 @@ export async function uploadFarmerNetworkPhotos(
   id: string,
   prefix: string,
 ): Promise<string[]> {
-  const urls: string[] = [];
-  for (let i = 0; i < uris.length; i += 1) {
-    const uri = uris[i];
-    if (!uri) continue;
-    if (uri.startsWith("http://") || uri.startsWith("https://")) {
-      urls.push(uri);
-      continue;
-    }
-    const ext = photoExt(uri);
-    urls.push(
-      await uploadFarmerNetworkPhoto(
+  const uploaded = await Promise.all(
+    uris.map(async (uri, index) => {
+      if (!uri) return null;
+      if (uri.startsWith("http://") || uri.startsWith("https://")) {
+        return uri;
+      }
+      const ext = photoExt(uri);
+      return uploadFarmerNetworkPhoto(
         uri,
-        `${folder}/${id}/${prefix}-${i + 1}.${ext}`,
-      ),
-    );
-  }
-  return urls;
+        `${folder}/${id}/${prefix}-${index + 1}.${ext}`,
+      );
+    }),
+  );
+  return uploaded.filter((url): url is string => Boolean(url));
 }

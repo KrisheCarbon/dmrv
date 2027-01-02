@@ -52,6 +52,9 @@ function parseConsentCaptures(raw: string | null | undefined): ConsentPhotoCaptu
 async function farmServerIdForFarmer(farmerId: string): Promise<string> {
   const farmer = await getFarmerByIdLocal(farmerId);
   if (!farmer.serverId) {
+    if (farmer.uploadStatus === "error") {
+      throw new Error("This farmer could not sync. Retry the farmer, then this record.");
+    }
     throw new Error("Sync the farmer first, then this record will upload.");
   }
   return farmer.serverId;
@@ -152,6 +155,9 @@ export async function syncFarmerConsent(localId: string): Promise<void> {
 
   const farmer = await getFarmerByIdLocal(row.farmer_id);
   if (!farmer.serverId) {
+    if (farmer.uploadStatus === "error") {
+      throw new Error("This farmer could not sync. Retry the farmer, then this record.");
+    }
     throw new Error("Sync the farmer first, then this record will upload.");
   }
 
@@ -257,6 +263,9 @@ export async function syncSoilTest(localId: string, operation: string): Promise<
     for (const fieldId of test.fieldIds) {
       const field = await getFieldById(fieldId);
       if (!field.serverId) {
+        if (field.uploadStatus === "error") {
+          throw new Error("A selected farm could not sync. Retry that farm, then this sample.");
+        }
         throw new Error("Sync the selected farms first, then this sample will upload.");
       }
       fieldServerIds.push(field.serverId);

@@ -3,28 +3,27 @@
 import { useEffect, useState } from "react";
 import { browserData } from "@/lib/awsDataBrowser";
 
-export interface ZoneOption {
+export interface ClusterOption {
   id: string;
   name: string;
-  zone_code?: string | null;
   registry?: string | null;
   operation_model?: "hub" | "mobile" | "both" | null;
   sites: Array<{ id: string; site_name: string }>;
 }
 
-interface KontikkiZoneOperatorFieldsProps {
+interface KontikkiClusterOperatorFieldsProps {
   mode: "create" | "edit";
-  zoneId: string;
+  clusterId: string;
   kontikkiId: string;
   kontikkiName: string;
   useModel: "hub" | "mobile";
-  zoneSiteId: string;
+  clusterSiteId: string;
   onKontikkiIdChange: (kontikkiId: string) => void;
   onKontikkiNameChange: (name: string) => void;
   onUseModelChange: (useModel: "hub" | "mobile") => void;
-  onZoneSiteChange: (zoneSiteId: string) => void;
-  onZoneChange: (
-    zoneId: string,
+  onClusterSiteChange: (clusterSiteId: string) => void;
+  onClusterChange: (
+    clusterId: string,
     registry: string,
     operationModel: "hub" | "mobile" | "both" | "",
   ) => void;
@@ -36,36 +35,35 @@ const inputClass =
 const lockedInputClass =
   "w-full cursor-not-allowed rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm text-neutral-700 outline-none";
 
-export default function KontikkiZoneOperatorFields({
+export default function KontikkiClusterOperatorFields({
   mode,
-  zoneId,
+  clusterId,
   kontikkiId,
   kontikkiName,
   onKontikkiIdChange,
   onKontikkiNameChange,
-  onZoneChange,
-}: KontikkiZoneOperatorFieldsProps) {
-  const [zones, setZones] = useState<ZoneOption[]>([]);
+  onClusterChange,
+}: KontikkiClusterOperatorFieldsProps) {
+  const [clusters, setClusters] = useState<ClusterOption[]>([]);
 
   useEffect(() => {
-    async function fetchZones() {
+    async function fetchClusters() {
       const db = await browserData();
       const withRegistry = await db
-        .from("zones")
+        .from("clusters")
         .select(
-          "id, name, zone_code, registry, operation_model, zone_sites(id, site_name)",
+          "id, name, registry, operation_model, cluster_sites(id, site_name)",
         )
         .order("name");
 
       if (!withRegistry.error) {
-        setZones(
-          (withRegistry.data ?? []).map((zone) => ({
-            id: zone.id,
-            name: zone.name,
-            zone_code: zone.zone_code,
-            registry: zone.registry,
-            operation_model: zone.operation_model,
-            sites: (zone.zone_sites ?? [])
+        setClusters(
+          (withRegistry.data ?? []).map((cluster) => ({
+            id: cluster.id,
+            name: cluster.name,
+            registry: cluster.registry,
+            operation_model: cluster.operation_model,
+            sites: (cluster.cluster_sites ?? [])
               .map((site: { id: string; site_name?: string | null }) => ({
                 id: site.id,
                 site_name: site.site_name?.trim() || "Unnamed site",
@@ -79,26 +77,26 @@ export default function KontikkiZoneOperatorFields({
       }
 
       const fallback = await db
-        .from("zones")
-        .select("id, name, zone_code")
+        .from("clusters")
+        .select("id, name")
         .order("name");
-      setZones(
-        (fallback.data ?? []).map((zone) => ({
-          ...zone,
+      setClusters(
+        (fallback.data ?? []).map((cluster) => ({
+          ...cluster,
           sites: [],
         })),
       );
     }
 
-    fetchZones();
+    fetchClusters();
   }, []);
 
   useEffect(() => {
-    if (!zoneId || zones.length === 0) return;
-    const selected = zones.find((zone) => zone.id === zoneId);
+    if (!clusterId || clusters.length === 0) return;
+    const selected = clusters.find((cluster) => cluster.id === clusterId);
     if (!selected) return;
-    onZoneChange(
-      zoneId,
+    onClusterChange(
+      clusterId,
       selected.registry ?? "",
       selected.operation_model === "hub" ||
         selected.operation_model === "mobile" ||
@@ -106,9 +104,9 @@ export default function KontikkiZoneOperatorFields({
         ? selected.operation_model
         : "",
     );
-    // Notify once the zone list resolves the registry for the current id.
+    // Notify once the cluster list resolves the registry for the current id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoneId, zones]);
+  }, [clusterId, clusters]);
 
   const idLocked = mode === "edit" && kontikkiId.trim().length > 0;
 
@@ -150,15 +148,15 @@ export default function KontikkiZoneOperatorFields({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium text-neutral-700">Zone *</label>
+        <label className="text-sm font-medium text-neutral-700">Cluster *</label>
         <select
           className={inputClass}
-          value={zoneId}
+          value={clusterId}
           onChange={(e) => {
             const nextId = e.target.value;
-            const selected = zones.find((zone) => zone.id === nextId);
+            const selected = clusters.find((cluster) => cluster.id === nextId);
             const model = selected?.operation_model;
-            onZoneChange(
+            onClusterChange(
               nextId,
               selected?.registry ?? "",
               model === "hub" || model === "mobile" || model === "both"
@@ -167,14 +165,12 @@ export default function KontikkiZoneOperatorFields({
             );
           }}
         >
-          <option value="">Select zone</option>
-          {zones.map((zone) => (
-            <option key={zone.id} value={zone.id}>
-              {zone.zone_code
-                ? `${zone.name} (${zone.zone_code})`
-                : zone.name}
-              {zone.registry === "rainbow" ? " · Rainbow" : ""}
-              {zone.registry === "csi" ? " · CSI" : ""}
+          <option value="">Select cluster</option>
+          {clusters.map((cluster) => (
+            <option key={cluster.id} value={cluster.id}>
+              {cluster.name}
+              {cluster.registry === "rainbow" ? " · Rainbow" : ""}
+              {cluster.registry === "csi" ? " · CSI" : ""}
             </option>
           ))}
         </select>

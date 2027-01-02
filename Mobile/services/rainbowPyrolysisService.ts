@@ -5,6 +5,7 @@ import {
   isRainbowProductionComplete,
   isRainbowSampleCollectionComplete,
   rainbowRequiredMoistureCount,
+  RAINBOW_MIN_LAYER_COUNT,
   type RainbowFeedstockClass,
   type RainbowProcessProof,
   rainbowKontikkiWorkflowProgress,
@@ -18,6 +19,10 @@ import {
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
 import { directoryKilnUses } from "./phoneDirectory";
+import {
+  ALLOW_EDIT_SYNCED_KILN_RUNS,
+  SUBMITTED_KILN_RUN_LOCKED,
+} from "./kilnRunLocks";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
   rainbowPyrolysisBatchToRow,
@@ -110,8 +115,8 @@ export async function insertRainbowBatchLocal(
     serverId: null,
     kontikkiId: kontikki.id,
     kontikkiCode: kontikki.kontikki_code,
-    zoneId: kontikki.zone_id ?? null,
-    zoneName: kontikki.zone_name ?? null,
+    clusterId: kontikki.cluster_id ?? null,
+    clusterName: kontikki.cluster_name ?? null,
     batchNumber: null,
     generatedBatchCode: null,
     feedstockQuantity: null,
@@ -175,6 +180,8 @@ export async function insertRainbowBatchLocal(
     volumeLevelPhotoUrl: null,
     volumeLevelPhotoMetadataJson: null,
     volumePercent: null,
+    biocharVolumeLiters: null,
+    biocharMassKg: null,
     quenchStartPhotoLocalUri: null,
     quenchStartPhotoUrl: null,
     quenchStartPhotoMetadataJson: null,
@@ -212,19 +219,21 @@ export async function insertRainbowBatchLocal(
     await db.runAsync(moistureInsert.sql, moistureInsert.args);
   }
 
-  const loadInsert = buildInsert("rainbow_pyrolysis_biomass_loads", {
-    id: generateId(),
-    batch_id: batchId,
-    sequence: 1,
-    photo_local_uri: null,
-    photo_url: null,
-    photo_metadata_json: null,
-    captured_at: null,
-    note: null,
-    created_at: now,
-    updated_at: now,
-  });
-  await db.runAsync(loadInsert.sql, loadInsert.args);
+  for (let sequence = 1; sequence <= RAINBOW_MIN_LAYER_COUNT; sequence += 1) {
+    const loadInsert = buildInsert("rainbow_pyrolysis_biomass_loads", {
+      id: generateId(),
+      batch_id: batchId,
+      sequence,
+      photo_local_uri: null,
+      photo_url: null,
+      photo_metadata_json: null,
+      captured_at: null,
+      note: null,
+      created_at: now,
+      updated_at: now,
+    });
+    await db.runAsync(loadInsert.sql, loadInsert.args);
+  }
 
   return batchId;
 }
@@ -236,6 +245,14 @@ export async function getRainbowBatch(batchId: string): Promise<RainbowPyrolysis
     [batchId],
   );
   return row ? rowToRainbowPyrolysisBatch(row) : null;
+}
+
+async function assertRainbowBatchEditable(batchId: string) {
+  if (ALLOW_EDIT_SYNCED_KILN_RUNS) return;
+  const batch = await getRainbowBatch(batchId);
+  if (batch?.submissionStatus === "submitted") {
+    throw new Error(SUBMITTED_KILN_RUN_LOCKED);
+  }
 }
 
 export async function listRainbowBatchesForSession(
@@ -264,7 +281,7 @@ export async function loadRainbowDraft(batchId: string): Promise<RainbowDraft> {
     "SELECT * FROM rainbow_pyrolysis_moisture WHERE batch_id = ? ORDER BY slot ASC",
     [batchId],
   );
-  const required = rainbowRequiredMoistureCount(batch.feedstockName);
+  const required = rainbowRequiredMoistureCount(batch.feedstockName, batch.feedstockQuantity);
   const storedCount = moistureRows.reduce(
     (max, row) => Math.max(max, Number(row.slot) || 0),
     0,
@@ -372,6 +389,8 @@ export function rainbowDraftToKontikkiData(draft: RainbowDraft): PyrolysisKontik
     volume_level_photo_url: draft.batch.volumeLevelPhotoUrl,
     volume_level_photo_metadata: parseMetadata(draft.batch.volumeLevelPhotoMetadataJson),
     volume_percent: draft.batch.volumePercent,
+    biochar_volume_liters: draft.batch.biocharVolumeLiters,
+    biochar_mass_kg: draft.batch.biocharMassKg,
     quench_start_photo_local_uri: draft.batch.quenchStartPhotoLocalUri,
     quench_start_photo_url: draft.batch.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
@@ -390,6 +409,7 @@ export async function saveRainbowInfoLocal(
   batchId: string,
   data: PyrolysisKontikkiData,
 ) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const feedstockClass: RainbowFeedstockClass | null =
@@ -450,16 +470,22 @@ export async function saveRainbowInfoLocal(
   };
   const { sql, args } = buildUpdate("rainbow_pyrolysis_batches", patch, "id = ?", [batchId]);
   await db.runAsync(sql, args);
-  await ensureRainbowMoistureSlots(batchId, data.feedstock_name);
-  await refreshRainbowMoistureCompletion(batchId, data.feedstock_name, feedstockClass);
+  await ensureRainbowMoistureSlots(batchId, data.feedstock_name, data.feedstock_quantity);
+  await refreshRainbowMoistureCompletion(
+    batchId,
+    data.feedstock_name,
+    feedstockClass,
+    data.feedstock_quantity,
+  );
 }
 
 async function ensureRainbowMoistureSlots(
   batchId: string,
   feedstockName: string | null | undefined,
+  feedstockKg?: number | null,
 ) {
   const db = await getDb();
-  const required = rainbowRequiredMoistureCount(feedstockName);
+  const required = rainbowRequiredMoistureCount(feedstockName, feedstockKg);
   const rows = await db.getAllAsync<{
     slot: number;
     reading: number | null;
@@ -502,6 +528,7 @@ async function refreshRainbowMoistureCompletion(
   batchId: string,
   feedstockName: string | null | undefined,
   feedstockClass: RainbowFeedstockClass | null | undefined,
+  feedstockKg?: number | null,
 ) {
   const db = await getDb();
   const rows = await db.getAllAsync<{
@@ -518,7 +545,12 @@ async function refreshRainbowMoistureCompletion(
     photo_local_uri: row.photo_local_uri,
     photo_url: row.photo_url,
   }));
-  const complete = isRainbowMoistureComplete(readings, feedstockName, feedstockClass);
+  const complete = isRainbowMoistureComplete(
+    readings,
+    feedstockName,
+    feedstockClass,
+    feedstockKg,
+  );
   await db.runAsync(
     `UPDATE rainbow_pyrolysis_batches
      SET moisture_completed = ?, moisture_saved_at = ?, updated_at = ?
@@ -531,6 +563,7 @@ export async function saveRainbowMoistureLocal(
   batchId: string,
   readings: MoistureReading[],
 ) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const batch = await getRainbowBatch(batchId);
@@ -538,6 +571,7 @@ export async function saveRainbowMoistureLocal(
     readings,
     batch?.feedstockName,
     batch?.feedstockClass,
+    batch?.feedstockQuantity,
   );
 
   for (let index = 0; index < readings.length; index += 1) {
@@ -594,6 +628,8 @@ function proofFromBatch(batch: RainbowPyrolysisBatch | null): RainbowProcessProo
     flameCurtainPhoto: batch?.flameCurtainPhotoLocalUri || batch?.flameCurtainPhotoUrl,
     volumeLevelPhoto: batch?.volumeLevelPhotoLocalUri || batch?.volumeLevelPhotoUrl,
     volumePercent: batch?.volumePercent ?? null,
+    biocharVolumeLiters: batch?.biocharVolumeLiters ?? null,
+    biocharMassKg: batch?.biocharMassKg ?? null,
     quenchStartPhoto:
       filled[0]?.photo_local_uri ||
       filled[0]?.photo_url ||
@@ -613,6 +649,7 @@ export async function saveRainbowBiomassLoadsLocal(
   loads: RainbowBiomassLoad[],
   data?: PyrolysisKontikkiData,
 ) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const normalized = loads.map((load, index) => ({
@@ -629,6 +666,8 @@ export async function saveRainbowBiomassLoadsLocal(
         volumeLevelPhoto:
           data.volume_level_photo_local_uri || data.volume_level_photo_url,
         volumePercent: data.volume_percent ?? null,
+        biocharVolumeLiters: data.biochar_volume_liters ?? null,
+        biocharMassKg: data.biochar_mass_kg ?? null,
         ...fromDraft,
       }
     : proofFromBatch(batch);
@@ -638,6 +677,7 @@ export async function saveRainbowBiomassLoadsLocal(
     data?.moisture_readings,
     batch?.feedstockName,
     batch?.feedstockClass,
+    data?.feedstock_quantity ?? batch?.feedstockQuantity,
   );
   const photos = data ?? {
     last_layer_confirmed: batch?.lastLayerConfirmed,
@@ -648,6 +688,8 @@ export async function saveRainbowBiomassLoadsLocal(
     volume_level_photo_url: batch?.volumeLevelPhotoUrl,
     volume_level_photo_metadata: parseMetadata(batch?.volumeLevelPhotoMetadataJson),
     volume_percent: batch?.volumePercent ?? null,
+    biochar_volume_liters: batch?.biocharVolumeLiters ?? null,
+    biochar_mass_kg: batch?.biocharMassKg ?? null,
     quench_start_photo_local_uri: batch?.quenchStartPhotoLocalUri,
     quench_start_photo_url: batch?.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(batch?.quenchStartPhotoMetadataJson),
@@ -663,6 +705,9 @@ export async function saveRainbowBiomassLoadsLocal(
 
   await db.runAsync("DELETE FROM rainbow_pyrolysis_biomass_loads WHERE batch_id = ?", [batchId]);
   for (const load of normalized) {
+    // A previous import can leave the same server load id behind. Clear it
+    // before writing this batch, otherwise Edit fails on the unique id.
+    await db.runAsync("DELETE FROM rainbow_pyrolysis_biomass_loads WHERE id = ?", [load.id]);
     const insert = buildInsert("rainbow_pyrolysis_biomass_loads", {
       id: load.id,
       batch_id: batchId,
@@ -689,6 +734,8 @@ export async function saveRainbowBiomassLoadsLocal(
          volume_level_photo_url = ?,
          volume_level_photo_metadata_json = ?,
          volume_percent = ?,
+         biochar_volume_liters = ?,
+         biochar_mass_kg = ?,
          quench_start_photo_local_uri = ?,
          quench_start_photo_url = ?,
          quench_start_photo_metadata_json = ?,
@@ -713,6 +760,8 @@ export async function saveRainbowBiomassLoadsLocal(
       photos.volume_level_photo_url ?? null,
       stringifyMetadata(photos.volume_level_photo_metadata),
       photos.volume_percent ?? null,
+      photos.biochar_volume_liters ?? null,
+      photos.biochar_mass_kg ?? null,
       photos.quench_start_photo_local_uri ?? null,
       photos.quench_start_photo_url ?? null,
       stringifyMetadata(photos.quench_start_photo_metadata),
@@ -746,6 +795,7 @@ export async function saveRainbowBiomassLoadsLocal(
 }
 
 export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKontikkiData) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const kiln = await db.getFirstAsync<{ kontikki_id: string | null }>(
@@ -776,6 +826,7 @@ export async function saveRainbowYieldLocal(batchId: string, data: PyrolysisKont
 }
 
 export async function saveRainbowSampleLocal(batchId: string, data: PyrolysisKontikkiData) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const complete = isSampleSectionComplete(data);
@@ -814,16 +865,20 @@ export async function saveRainbowSampleCollection(
   batchId: string,
   data: PyrolysisKontikkiData,
 ) {
+  await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
   const complete = isRainbowSampleCollectionComplete({
     spots: data.sample_spots,
     pilePhotoUrl: data.sample_pile_photo_url,
     pilePhotoLocalUri: data.sample_pile_photo_local_uri,
-    bagNotUsed: data.sample_bag_not_used,
-    bagCode: data.sample_bag_code,
-    bagPhotoUrl: data.sample_bag_photo_url,
-    bagPhotoLocalUri: data.sample_bag_photo_local_uri,
+    sample_qr_code: data.sample_qr_code,
+    sample_qr_photo_local_uri: data.sample_qr_photo_local_uri,
+    sample_qr_photo_url: data.sample_qr_photo_url,
+    sample_packet_photo_local_uri: data.sample_packet_photo_local_uri,
+    sample_packet_photo_url: data.sample_packet_photo_url,
+    sample_drum_photo_local_uri: data.sample_drum_photo_local_uri,
+    sample_drum_photo_url: data.sample_drum_photo_url,
   });
   await db.runAsync(
     `UPDATE rainbow_pyrolysis_batches
@@ -852,15 +907,64 @@ export async function saveRainbowSampleCollection(
 }
 
 export function rainbowProgress(draft: RainbowDraft): number {
+  const batch = draft.batch;
   return rainbowKontikkiWorkflowProgress(
     {
-      infoCompleted: draft.batch.infoCompleted,
-      moistureCompleted: draft.batch.moistureCompleted,
-      productionCompleted: draft.batch.productionCompleted,
-      yieldCompleted: draft.batch.yieldCompleted,
-      sampleCompleted: draft.batch.sampleCompleted,
+      infoCompleted: batch.infoCompleted,
+      moistureCompleted: batch.moistureCompleted,
+      productionCompleted: batch.productionCompleted,
+      yieldCompleted: batch.yieldCompleted,
+      sampleCompleted: batch.sampleCompleted,
     },
     draft.biomassLoads,
+    proofFromBatch(batch),
+    {
+      readings: draft.moisture,
+      feedstockName: batch.feedstockName,
+      feedstockClass: batch.feedstockClass,
+      feedstockKg: batch.feedstockQuantity,
+      requireGroundPour: Boolean(batch.sourceFarmId),
+      groundPourPhoto: Boolean(batch.groundPourPhotoLocalUri || batch.groundPourPhotoUrl),
+    },
+    {
+      kiln_photo_local_uri: batch.kilnPhotoLocalUri,
+      kiln_photo_url: batch.kilnPhotoUrl,
+      batch_number: batch.batchNumber ?? undefined,
+      feedstock_id: batch.feedstockId,
+      feedstock_name: batch.feedstockName,
+      feedstock_class: batch.feedstockClass,
+      feedstock_quantity: batch.feedstockQuantity,
+      feedstock_photo_local_uri: batch.feedstockPhotoLocalUri,
+      feedstock_photo_url: batch.feedstockPhotoUrl,
+      feedstock_size_photo_local_uri: batch.feedstockSizePhotoLocalUri,
+      feedstock_size_photo_url: batch.feedstockSizePhotoUrl,
+      source_farm_id: batch.sourceFarmId,
+      source_farm_field_id: batch.sourceFarmFieldId,
+      moisture_readings: draft.moisture,
+      last_layer_confirmed: batch.lastLayerConfirmed,
+      flame_curtain_photo_local_uri: batch.flameCurtainPhotoLocalUri,
+      flame_curtain_photo_url: batch.flameCurtainPhotoUrl,
+      volume_level_photo_local_uri: batch.volumeLevelPhotoLocalUri,
+      volume_level_photo_url: batch.volumeLevelPhotoUrl,
+      volume_percent: batch.volumePercent,
+      biochar_volume_liters: batch.biocharVolumeLiters,
+      biochar_mass_kg: batch.biocharMassKg,
+      quench_start_photo_local_uri: batch.quenchStartPhotoLocalUri,
+      quench_start_photo_url: batch.quenchStartPhotoUrl,
+      quench_end_photo_local_uri: batch.quenchEndPhotoLocalUri,
+      quench_end_photo_url: batch.quenchEndPhotoUrl,
+      quench_photos: parseQuenchPhotos(batch.quenchPhotosJson),
+      quench_video_local_uri: batch.quenchVideoLocalUri,
+      quench_video_url: batch.quenchVideoUrl,
+      ground_pour_photo_local_uri: batch.groundPourPhotoLocalUri,
+      ground_pour_photo_url: batch.groundPourPhotoUrl,
+      sample_qr_code: batch.sampleQrCode,
+      sample_packet_photo_local_uri: batch.samplePacketPhotoLocalUri,
+      sample_packet_photo_url: batch.samplePacketPhotoUrl,
+      sample_spots: parseSampleSpots(batch.sampleSpotsJson),
+      sample_pile_photo_local_uri: batch.samplePilePhotoLocalUri,
+      sample_pile_photo_url: batch.samplePilePhotoUrl,
+    },
   );
 }
 
@@ -870,8 +974,8 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     session_id: draft.batch.sessionId,
     kontikki_id: draft.batch.kontikkiId,
     kontikki_code: draft.batch.kontikkiCode,
-    zone_id: draft.batch.zoneId,
-    zone_name: draft.batch.zoneName,
+    cluster_id: draft.batch.clusterId,
+    cluster_name: draft.batch.clusterName,
     protocol: "rainbow",
     batch_number: draft.batch.batchNumber,
     feedstock_quantity: draft.batch.feedstockQuantity,
@@ -946,6 +1050,8 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     flame_curtain_photo_metadata: parseMetadata(draft.batch.flameCurtainPhotoMetadataJson),
     volume_level_photo_url: draft.batch.volumeLevelPhotoUrl,
     volume_level_photo_metadata: parseMetadata(draft.batch.volumeLevelPhotoMetadataJson),
+    biochar_volume_liters: draft.batch.biocharVolumeLiters,
+    biochar_mass_kg: draft.batch.biocharMassKg,
     quench_start_photo_url: draft.batch.quenchStartPhotoUrl,
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
     quench_end_photo_url: draft.batch.quenchEndPhotoUrl,

@@ -34,24 +34,30 @@ export interface MobileNetworkPerson {
   role: string;
   email?: string | null;
   phone?: string | null;
+  cluster_ids?: string[];
 }
 
-export interface MobileNetworkZone {
+export interface MobileNetworkVillage {
+  id: string;
+  village_name: string;
+  mandal?: string | null;
+  district?: string | null;
+  state?: string | null;
+}
+
+export interface MobileNetworkCluster {
   id: string;
   name: string;
-  zone_code?: string | null;
-  status?: string | null;
-  contact_name?: string | null;
-  mobile_number?: string | null;
   registry?: string | null;
+  villages?: MobileNetworkVillage[];
 }
 
-/** A dropping site recorded on a zone. Biomass is unloaded at one of these. */
+/** A dropping site recorded on a cluster. Biomass is unloaded at one of these. */
 export interface MobileNetworkSite {
   id: string;
   site_name: string;
-  zone_id: string;
-  zone_name: string | null;
+  cluster_id: string;
+  cluster_name: string | null;
 }
 
 export interface MobileNetworkKontikki {
@@ -60,9 +66,9 @@ export interface MobileNetworkKontikki {
   module_id?: string | null;
   status: string;
   capacity?: number | null;
-  zone_id?: string | null;
+  cluster_id?: string | null;
   use_model?: 'hub' | 'mobile' | null;
-  zone?: MobileNetworkZone | null;
+  cluster?: MobileNetworkCluster | null;
   operators?: MobileNetworkPerson[];
 }
 
@@ -71,8 +77,8 @@ export interface MobileNetworkFeedstock {
   name?: string | null;
   biomass_type: string;
   lab_status: string;
-  zone_id: string;
-  zone?: MobileNetworkZone | null;
+  cluster_id: string;
+  cluster?: MobileNetworkCluster | null;
 }
 
 export interface MobileNetworkFarm {
@@ -86,13 +92,12 @@ export interface MobileNetworkFarm {
 
 export interface MobileNetworkOverview {
   role: string;
-  zones: MobileNetworkZone[];
+  clusters: MobileNetworkCluster[];
   sites: MobileNetworkSite[];
   kontikkis: MobileNetworkKontikki[];
   supervisors: MobileNetworkPerson[];
   climapreneurs: MobileNetworkPerson[];
   feedstock: MobileNetworkFeedstock[];
-  farms: MobileNetworkFarm[];
 }
 
 /** Basics the phone keeps on device. Full records are fetched when one is opened. */
@@ -126,13 +131,9 @@ export interface MobileDirectory {
   kontikkis: MobileDirectoryKontikki[];
 }
 
-const ZONE_SELECT = `
+const CLUSTER_SELECT = `
   id,
   name,
-  zone_code,
-  status,
-  contact_name,
-  mobile_number,
   registry
 `;
 
@@ -143,14 +144,10 @@ const KONTIKKI_SELECT = `
   status,
   capacity,
   use_model,
-  zone_id,
-  zone:zones (
+  cluster_id,
+  cluster:clusters (
     id,
     name,
-    zone_code,
-    status,
-    contact_name,
-    mobile_number,
     registry
   ),
   kontikki_operators (
@@ -243,16 +240,16 @@ export class MobileNetworkService {
   }
 
   /**
-   * Every production site on the zones this person can work.
-   * A supervisor assigned to a zone gets all of that zone's sites,
+   * Every production site on the clusters this person can work.
+   * A supervisor assigned to a cluster gets all of that cluster's sites,
    * not only the site that matches their cluster.
    */
   async listDropSites(user: AuthenticatedUser): Promise<MobileNetworkSite[]> {
     if (!canAccessMobileApp(user.role)) {
       throw new ForbiddenException('Not allowed to view network assignments');
     }
-    const zoneIds = await this.zoneIdsForUser(user);
-    return this.fetchSites(zoneIds ?? undefined);
+    const clusterIds = await this.clusterIdsForUser(user);
+    return this.fetchSites(clusterIds ?? undefined);
   }
 
   /** Onboarded farmers and each mapped plot, for biomass collection and biochar application. */
@@ -406,8 +403,8 @@ export class MobileNetworkService {
       return this.queryDirectoryKontikkis();
     }
     if (user.role === 'supervisor') {
-      const zoneIds = (await this.zoneIdsForUser(user)) ?? [];
-      return this.queryDirectoryKontikkis(zoneIds);
+      const clusterIds = (await this.clusterIdsForUser(user)) ?? [];
+      return this.queryDirectoryKontikkis(clusterIds);
     }
     if (user.role === 'climapreneur') {
       const kontikkiIds = await this.fetchKontikkiIdsForClimapreneur(user);
@@ -417,11 +414,11 @@ export class MobileNetworkService {
   }
 
   private async queryDirectoryKontikkis(
-    zoneIds?: string[],
+    clusterIds?: string[],
     kontikkiIds?: string[],
   ): Promise<MobileDirectoryKontikki[]> {
     if (kontikkiIds && kontikkiIds.length === 0) return [];
-    if (!kontikkiIds && zoneIds && zoneIds.length === 0) return [];
+    if (!kontikkiIds && clusterIds && clusterIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
       let query = this.db
@@ -432,24 +429,24 @@ export class MobileNetworkService {
           kontikki_code,
           capacity,
           use_model,
-          zone:zones ( registry )
+          cluster:clusters ( registry )
         `,
         )
         .order('id', { ascending: true })
         .range(from, to);
 
       if (kontikkiIds) query = query.in('id', kontikkiIds);
-      else if (zoneIds) query = query.in('zone_id', zoneIds);
+      else if (clusterIds) query = query.in('cluster_id', clusterIds);
 
       return query;
     });
 
     return rows.map((row) => {
-      const zoneRaw = row.zone;
-      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
+      const clusterRaw = row.cluster;
+      const cluster = Array.isArray(clusterRaw) ? clusterRaw[0] : clusterRaw;
       const registry =
-        zone && typeof zone === 'object'
-          ? ((zone as { registry?: string | null }).registry ?? null)
+        cluster && typeof cluster === 'object'
+          ? ((cluster as { registry?: string | null }).registry ?? null)
           : null;
       const capacity = row.capacity;
       const useModel = row.use_model === 'mobile' || row.use_model === 'hub' ? row.use_model : null;
@@ -464,157 +461,135 @@ export class MobileNetworkService {
   }
 
   private async getAdminOverview(role: string): Promise<MobileNetworkOverview> {
-    const [zones, sites, kontikkis, supervisors, climapreneurs, feedstock, farms] =
+    const [clusters, sites, kontikkis, supervisors, climapreneurs, feedstock] =
       await Promise.all([
-        this.fetchZones(),
+        this.fetchClusters(),
         this.fetchSites(),
         this.fetchKontikkis(),
         this.fetchUsersByRole('supervisor'),
         this.fetchUsersByRole('climapreneur'),
         this.fetchFeedstock(),
-        this.fetchAllFarms(),
+      ]);
+
+    const clusterIds = clusters.map((cluster) => cluster.id);
+    const [clustersWithVillages, supervisorsWithClusters, climapreneursWithClusters] =
+      await Promise.all([
+        this.attachVillages(clusters),
+        this.attachClusterIds(supervisors, 'supervisor', clusterIds),
+        this.attachClusterIds(climapreneurs, 'climapreneur', clusterIds),
       ]);
 
     return {
       role,
-      zones,
+      clusters: clustersWithVillages,
       sites,
       kontikkis,
-      supervisors,
-      climapreneurs,
+      supervisors: supervisorsWithClusters,
+      climapreneurs: climapreneursWithClusters,
       feedstock,
-      farms,
     };
   }
 
   private async getSupervisorOverview(
     user: AuthenticatedUser,
   ): Promise<MobileNetworkOverview> {
-    const zoneIds = await this.zoneIdsForUser(user);
-    return this.buildScopedOverview(user.role, zoneIds ?? []);
+    const clusterIds = await this.clusterIdsForUser(user);
+    return this.buildScopedOverview(user.role, clusterIds ?? []);
   }
 
   private async getClimapreneurOverview(
     user: AuthenticatedUser,
   ): Promise<MobileNetworkOverview> {
     const kontikkiIds = await this.fetchKontikkiIdsForClimapreneur(user);
-    const zoneIds = await this.zoneIdsForUser(user);
-    return this.buildKontikkiScopedOverview(user.role, kontikkiIds, zoneIds ?? []);
+    const clusterIds = await this.clusterIdsForUser(user);
+    return this.buildKontikkiScopedOverview(user.role, kontikkiIds, clusterIds ?? []);
   }
 
   /**
-   * Zones a field user can work with. Null means every zone.
-   * A cluster assignment reaches the zone that cluster is linked to,
-   * in addition to a direct supervisor or kontikki assignment.
+   * Clusters a field user can work with. Null means every cluster.
+   * A supervisor or climapreneur reaches the clusters they are assigned to,
+   * plus the cluster of any kontikki assigned to them directly.
    */
-  async zoneIdsForUser(user: AuthenticatedUser): Promise<string[] | null> {
+  async clusterIdsForUser(user: AuthenticatedUser): Promise<string[] | null> {
     if (canAccessNetwork(user.role)) return null;
     if (user.role !== 'supervisor' && user.role !== 'climapreneur') return [];
 
-    const clusterZoneIds = await this.fetchZoneIdsForClusters(
-      await this.fetchAssignedClusterIds(user),
-    );
-
-    if (user.role === 'supervisor') {
-      return this.uniqueIds([
-        ...(await this.fetchZoneIdsForSupervisor(user.id)),
-        ...(await this.fetchZoneIdsForAssignedKontikkis(user.id)),
-        ...clusterZoneIds,
-      ]);
-    }
-
-    const kontikkiIds = await this.fetchKontikkiIdsForOperator(user.id);
-    const kontikkis = await this.fetchKontikkis(undefined, kontikkiIds);
-    return this.uniqueIds([
-      ...kontikkis.map((kontikki) => kontikki.zone_id),
-      ...clusterZoneIds,
-    ]);
+    const assigned = await this.fetchAssignedClusterIds(user);
+    const fromKontikkis = await this.fetchClusterIdsForAssignedKontikkis(user.id);
+    return this.uniqueIds([...assigned, ...fromKontikkis]);
   }
 
   /**
-   * A climapreneur on a cluster can run every kontikki in the zone that
-   * cluster belongs to. A leftover per-kiln assignment still counts.
+   * A climapreneur can run every kontikki in the clusters they are on.
+   * A leftover per-kiln assignment still counts.
    */
   private async fetchKontikkiIdsForClimapreneur(
     user: AuthenticatedUser,
   ): Promise<string[]> {
-    const clusterZoneIds = await this.fetchZoneIdsForClusters(
-      await this.fetchAssignedClusterIds(user),
-    );
-    const zoneKontikkis =
-      clusterZoneIds.length === 0
-        ? []
-        : await this.fetchKontikkis(clusterZoneIds);
+    const clusterIds = await this.fetchAssignedClusterIds(user);
+    const clusterKontikkis =
+      clusterIds.length === 0 ? [] : await this.fetchKontikkis(clusterIds);
     const operatorIds = await this.fetchKontikkiIdsForOperator(user.id);
     return this.uniqueIds([
-      ...zoneKontikkis.map((kontikki) => kontikki.id),
+      ...clusterKontikkis.map((kontikki) => kontikki.id),
       ...operatorIds,
     ]);
   }
 
   private async buildScopedOverview(
     role: string,
-    zoneIds: string[],
+    clusterIds: string[],
   ): Promise<MobileNetworkOverview> {
-    const zones = await this.fetchZones(zoneIds);
-    const sites = await this.fetchSites(zoneIds);
-    const kontikkis = await this.fetchKontikkis(zoneIds);
-    const climapreneurs = this.collectOperators(kontikkis);
-    const supervisors = await this.fetchSupervisorsForZones(zoneIds);
-    const [feedstock, farms] = await Promise.all([
-      this.fetchFeedstock(zoneIds),
-      this.fetchFarmsForZones(zoneIds),
-    ]);
+    const clusters = await this.attachVillages(await this.fetchClusters(clusterIds));
+    const sites = await this.fetchSites(clusterIds);
+    const kontikkis = await this.fetchKontikkis(clusterIds);
+    const climapreneurs = await this.fetchPeopleForClusters(
+      clusterIds,
+      'climapreneur',
+    );
+    const supervisors =
+      role === 'supervisor'
+        ? []
+        : await this.fetchPeopleForClusters(clusterIds, 'supervisor');
+    const feedstock = await this.fetchFeedstock(clusterIds);
 
     return {
       role,
-      zones,
+      clusters,
       sites,
       kontikkis,
       supervisors,
-      climapreneurs,
+      climapreneurs:
+        climapreneurs.length > 0 ? climapreneurs : this.collectOperators(kontikkis),
       feedstock,
-      farms,
     };
   }
 
   private async buildKontikkiScopedOverview(
     role: string,
     kontikkiIds: string[],
-    zoneIds: string[],
+    clusterIds: string[],
   ): Promise<MobileNetworkOverview> {
     const kontikkis = await this.fetchKontikkis(undefined, kontikkiIds);
-    const zones = await this.fetchZones(zoneIds);
-    const sites = await this.fetchSites(zoneIds);
-    const climapreneurs = this.collectOperators(kontikkis);
-    const supervisors = await this.fetchSupervisorsForZones(zoneIds);
-    const [feedstock, farms] = await Promise.all([
-      this.fetchFeedstock(zoneIds),
-      this.fetchFarmsForZones(zoneIds),
-    ]);
+    const clusters = await this.attachVillages(await this.fetchClusters(clusterIds));
+    const sites = await this.fetchSites(clusterIds);
+    const climapreneurs = await this.fetchPeopleForClusters(
+      clusterIds,
+      'climapreneur',
+    );
+    const supervisors = await this.fetchPeopleForClusters(clusterIds, 'supervisor');
+    const feedstock = await this.fetchFeedstock(clusterIds);
 
     return {
       role,
-      zones,
+      clusters,
       sites,
       kontikkis,
       supervisors,
-      climapreneurs,
+      climapreneurs:
+        climapreneurs.length > 0 ? climapreneurs : this.collectOperators(kontikkis),
       feedstock,
-      farms,
     };
-  }
-
-  private async fetchZoneIdsForSupervisor(
-    supervisorId: string,
-  ): Promise<string[]> {
-    const { data, error } = await this.db
-      .from('zone_supervisors')
-      .select('zone_id')
-      .eq('supervisor_id', supervisorId);
-
-    if (error) throw new BadRequestException(error.message);
-    return (data ?? []).map((row) => row.zone_id as string);
   }
 
   private async fetchKontikkiIdsForOperator(
@@ -633,7 +608,7 @@ export class MobileNetworkService {
     return [...new Set(ids.filter((id): id is string => Boolean(id)))];
   }
 
-  private async fetchZoneIdsForAssignedKontikkis(
+  private async fetchClusterIdsForAssignedKontikkis(
     operatorId: string,
   ): Promise<string[]> {
     const kontikkiIds = await this.fetchKontikkiIdsForOperator(operatorId);
@@ -641,78 +616,64 @@ export class MobileNetworkService {
 
     const { data, error } = await this.db
       .from('kontikkis')
-      .select('zone_id')
+      .select('cluster_id')
       .in('id', kontikkiIds);
 
     if (error) throw new BadRequestException(error.message);
     return this.uniqueIds(
-      (data ?? []).map((row) => row.zone_id as string | null),
+      (data ?? []).map((row) => row.cluster_id as string | null),
     );
   }
 
-  private async fetchZoneIdsForClusters(clusterIds: string[]): Promise<string[]> {
-    if (clusterIds.length === 0) return [];
-
-    const { data, error } = await this.db
-      .from('zone_clusters')
-      .select('zone_id')
-      .in('cluster_id', clusterIds);
-
-    if (error) throw new BadRequestException(error.message);
-    return this.uniqueIds(
-      (data ?? []).map((row) => row.zone_id as string | null),
-    );
-  }
-
-  private async fetchSites(zoneIds?: string[]): Promise<MobileNetworkSite[]> {
-    if (zoneIds && zoneIds.length === 0) return [];
+  private async fetchSites(clusterIds?: string[]): Promise<MobileNetworkSite[]> {
+    if (clusterIds && clusterIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
       let query = this.db
-        .from('zone_sites')
+        .from('cluster_sites')
         .select(
           `
           id,
           site_name,
-          zone_id,
-          zone:zones ( name )
+          cluster_id,
+          cluster:clusters ( name )
         `,
         )
         .order('site_name', { ascending: true })
         .range(from, to);
 
-      if (zoneIds) query = query.in('zone_id', zoneIds);
+      if (clusterIds) query = query.in('cluster_id', clusterIds);
       return query;
     });
 
     return rows.flatMap((row) => {
       const id = row.id as string | null;
-      const zoneId = row.zone_id as string | null;
+      const clusterId = row.cluster_id as string | null;
       const siteName = (row.site_name as string | null)?.trim() || "Unnamed site";
-      if (!id || !zoneId) return [];
-      const zoneRaw = row.zone as
+      if (!id || !clusterId) return [];
+      const clusterRaw = row.cluster as
         | { name?: string | null }
         | Array<{ name?: string | null }>
         | null;
-      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
+      const cluster = Array.isArray(clusterRaw) ? clusterRaw[0] : clusterRaw;
       return [
         {
           id,
           site_name: siteName,
-          zone_id: zoneId,
-          zone_name: zone?.name?.trim() || null,
+          cluster_id: clusterId,
+          cluster_name: cluster?.name?.trim() || null,
         },
       ];
     });
   }
 
-  private async fetchZones(ids?: string[]): Promise<MobileNetworkZone[]> {
+  private async fetchClusters(ids?: string[]): Promise<MobileNetworkCluster[]> {
     if (ids && ids.length === 0) return [];
 
-    return fetchAllPages<MobileNetworkZone>((from, to) => {
+    return fetchAllPages<MobileNetworkCluster>((from, to) => {
       let query = this.db
-        .from('zones')
-        .select(ZONE_SELECT)
+        .from('clusters')
+        .select(CLUSTER_SELECT)
         .order('name', { ascending: true })
         .range(from, to);
 
@@ -724,12 +685,119 @@ export class MobileNetworkService {
     });
   }
 
+  private async attachVillages(
+    clusters: MobileNetworkCluster[],
+  ): Promise<MobileNetworkCluster[]> {
+    if (clusters.length === 0) return [];
+
+    const rows = await fetchAllPages<{
+      id: string;
+      cluster_id: string;
+      village_name: string | null;
+      mandal: string | null;
+      district: string | null;
+      state: string | null;
+    }>((from, to) =>
+      this.db
+        .from('cluster_villages')
+        .select('id, cluster_id, village_name, mandal, district, state')
+        .in(
+          'cluster_id',
+          clusters.map((cluster) => cluster.id),
+        )
+        .order('village_name', { ascending: true })
+        .range(from, to),
+    );
+
+    const villagesByCluster = new Map<string, MobileNetworkVillage[]>();
+    for (const row of rows) {
+      const villageName = row.village_name?.trim();
+      if (!row.id || !row.cluster_id || !villageName) continue;
+      const list = villagesByCluster.get(row.cluster_id) ?? [];
+      list.push({
+        id: row.id,
+        village_name: villageName,
+        mandal: row.mandal ?? null,
+        district: row.district ?? null,
+        state: row.state ?? null,
+      });
+      villagesByCluster.set(row.cluster_id, list);
+    }
+
+    return clusters.map((cluster) => ({
+      ...cluster,
+      villages: villagesByCluster.get(cluster.id) ?? [],
+    }));
+  }
+
+  private async fetchPeopleForClusters(
+    clusterIds: string[],
+    role: 'supervisor' | 'climapreneur',
+  ): Promise<MobileNetworkPerson[]> {
+    if (clusterIds.length === 0) return [];
+    const people = await this.fetchUsersByIds(
+      await this.personIdsForClusters(clusterIds, role),
+    );
+    return this.attachClusterIds(people, role, clusterIds);
+  }
+
+  private async attachClusterIds(
+    people: MobileNetworkPerson[],
+    role: 'supervisor' | 'climapreneur',
+    clusterIds: string[],
+  ): Promise<MobileNetworkPerson[]> {
+    if (people.length === 0 || clusterIds.length === 0) {
+      return people.map((person) => ({ ...person, cluster_ids: person.cluster_ids ?? [] }));
+    }
+
+    const table =
+      role === 'supervisor' ? 'cluster_supervisors' : 'cluster_climapreneurs';
+    const column = role === 'supervisor' ? 'supervisor_id' : 'climapreneur_id';
+    const { data, error } = await this.db
+      .from(table)
+      .select(`cluster_id, ${column}`)
+      .in('cluster_id', clusterIds);
+
+    if (error) throw new BadRequestException(error.message);
+
+    const clustersByPerson = new Map<string, string[]>();
+    for (const row of data ?? []) {
+      const personId = row[column] as string | null;
+      const clusterId = row.cluster_id as string | null;
+      if (!personId || !clusterId) continue;
+      const list = clustersByPerson.get(personId) ?? [];
+      if (!list.includes(clusterId)) list.push(clusterId);
+      clustersByPerson.set(personId, list);
+    }
+
+    return people.map((person) => ({
+      ...person,
+      cluster_ids: clustersByPerson.get(person.id) ?? [],
+    }));
+  }
+
+  private async personIdsForClusters(
+    clusterIds: string[],
+    role: 'supervisor' | 'climapreneur',
+  ): Promise<string[]> {
+    const table =
+      role === 'supervisor' ? 'cluster_supervisors' : 'cluster_climapreneurs';
+    const column = role === 'supervisor' ? 'supervisor_id' : 'climapreneur_id';
+    const { data, error } = await this.db
+      .from(table)
+      .select(column)
+      .in('cluster_id', clusterIds);
+
+    if (error) throw new BadRequestException(error.message);
+    return this.uniqueIds((data ?? []).map((row) => row[column] as string | null));
+  }
+
   private async fetchKontikkis(
-    zoneIds?: string[],
+    clusterIds?: string[],
     kontikkiIds?: string[],
   ): Promise<MobileNetworkKontikki[]> {
     if (kontikkiIds && kontikkiIds.length === 0) return [];
-    if (!kontikkiIds && zoneIds && zoneIds.length === 0) return [];
+    if (!kontikkiIds && clusterIds && clusterIds.length === 0) return [];
 
     const rows = await fetchAllPages<Record<string, unknown>>((from, to) => {
       let query = this.db
@@ -740,8 +808,8 @@ export class MobileNetworkService {
 
       if (kontikkiIds) {
         query = query.in('id', kontikkiIds);
-      } else if (zoneIds) {
-        query = query.in('zone_id', zoneIds);
+      } else if (clusterIds) {
+        query = query.in('cluster_id', clusterIds);
       }
 
       return query;
@@ -751,10 +819,10 @@ export class MobileNetworkService {
   }
 
   private mapKontikki(row: Record<string, unknown>): MobileNetworkKontikki {
-    const zoneRaw = row.zone;
-    const zone = Array.isArray(zoneRaw)
-      ? (zoneRaw[0] as MobileNetworkZone | undefined) ?? null
-      : (zoneRaw as MobileNetworkZone | null);
+    const clusterRaw = row.cluster;
+    const cluster = Array.isArray(clusterRaw)
+      ? (clusterRaw[0] as MobileNetworkCluster | undefined) ?? null
+      : (clusterRaw as MobileNetworkCluster | null);
 
     const operatorRows = Array.isArray(row.kontikki_operators)
       ? (row.kontikki_operators as Array<{
@@ -785,8 +853,8 @@ export class MobileNetworkService {
       status: row.status as string,
       capacity: (row.capacity as number | null) ?? null,
       use_model: row.use_model === 'mobile' || row.use_model === 'hub' ? row.use_model : null,
-      zone_id: (row.zone_id as string | null) ?? null,
-      zone,
+      cluster_id: (row.cluster_id as string | null) ?? null,
+      cluster,
       operators,
     };
   }
@@ -804,25 +872,6 @@ export class MobileNetworkService {
     return [...byId.values()].sort((a, b) =>
       a.full_name.localeCompare(b.full_name),
     );
-  }
-
-  private async fetchSupervisorsForZones(
-    zoneIds: string[],
-  ): Promise<MobileNetworkPerson[]> {
-    if (zoneIds.length === 0) return [];
-
-    const { data: links, error } = await this.db
-      .from('zone_supervisors')
-      .select('supervisor_id')
-      .in('zone_id', zoneIds);
-
-    if (error) throw new BadRequestException(error.message);
-
-    const supervisorIds = [
-      ...new Set((links ?? []).map((row) => row.supervisor_id as string)),
-    ];
-
-    return this.fetchUsersByIds(supervisorIds);
   }
 
   private async fetchUsersByRole(role: UserRole): Promise<MobileNetworkPerson[]> {
@@ -866,7 +915,7 @@ export class MobileNetworkService {
 
   /**
    * Farmers a supervisor or climapreneur can pick in biomass collection.
-   * Zone links alone hide people who are only assigned to a cluster, which
+   * Cluster links alone hide people who are only assigned to a cluster, which
    * is why the same farmer list showed up for some accounts and not others.
    */
   private async farmsForUser(user: AuthenticatedUser): Promise<MobileNetworkFarm[]> {
@@ -878,28 +927,25 @@ export class MobileNetworkService {
       throw new ForbiddenException('Not allowed to view network assignments');
     }
 
-    const [throughZones, assignedClusterIds, ownFarms] = await Promise.all([
-      this.farmsThroughZones(user),
+    const [throughClusters, assignedClusterIds, ownFarms] = await Promise.all([
+      this.farmsThroughClusters(user),
       this.fetchAssignedClusterIds(user),
       this.fetchFarmsOwnedBy(user.id),
     ]);
     const clusterFarms = await this.fetchFarms(assignedClusterIds);
-    return this.uniqueFarms([...throughZones, ...clusterFarms, ...ownFarms]);
+    return this.uniqueFarms([...throughClusters, ...clusterFarms, ...ownFarms]);
   }
 
-  private async farmsThroughZones(
+  private async farmsThroughClusters(
     user: AuthenticatedUser,
   ): Promise<MobileNetworkFarm[]> {
     if (user.role === 'supervisor') {
-      const zoneIds = this.uniqueIds([
-        ...(await this.fetchZoneIdsForSupervisor(user.id)),
-        ...(await this.fetchZoneIdsForAssignedKontikkis(user.id)),
-      ]);
-      return this.fetchFarmsForZones(zoneIds);
+      const clusterIds = (await this.clusterIdsForUser(user)) ?? [];
+      return this.fetchFarmsForClusters(clusterIds);
     }
 
-    const zoneIds = (await this.zoneIdsForUser(user)) ?? [];
-    return this.fetchFarmsForZones(zoneIds);
+    const clusterIds = (await this.clusterIdsForUser(user)) ?? [];
+    return this.fetchFarmsForClusters(clusterIds);
   }
 
   /** Clusters this person is assigned to, the same link used when onboarding a farmer. */
@@ -1041,23 +1087,10 @@ export class MobileNetworkService {
     return fields;
   }
 
-  private async fetchFarmsForZones(
-    zoneIds: string[],
+  private async fetchFarmsForClusters(
+    clusterIds: string[],
   ): Promise<MobileNetworkFarm[]> {
-    if (zoneIds.length === 0) return [];
-
-    const { data, error } = await this.db
-      .from('zone_clusters')
-      .select('cluster_id')
-      .in('zone_id', zoneIds);
-
-    if (error) throw new BadRequestException(error.message);
-
-    const clusterIds = this.uniqueIds(
-      (data ?? []).map((row) => row.cluster_id as string | null),
-    );
     if (clusterIds.length === 0) return [];
-
     return this.fetchFarms(clusterIds);
   }
 
@@ -1115,23 +1148,20 @@ export class MobileNetworkService {
   }
 
   private async fetchFeedstock(
-    zoneIds?: string[],
+    clusterIds?: string[],
   ): Promise<MobileNetworkFeedstock[]> {
-    if (zoneIds && zoneIds.length === 0) return [];
+    if (clusterIds && clusterIds.length === 0) return [];
 
     const feedstockSelect = `
         id,
         name,
         biomass_type,
         lab_status,
-        zone_id,
-        zone:zones (
+        cluster_id,
+        cluster:clusters (
           id,
           name,
-          zone_code,
-          status,
-          contact_name,
-          mobile_number
+          registry
         )
       `;
     const rows = await fetchAllPagesOmittingMissing<Record<string, unknown>>(
@@ -1144,26 +1174,26 @@ export class MobileNetworkService {
         .order('biomass_type', { ascending: true })
         .range(from, to);
 
-      if (zoneIds) {
-        query = query.in('zone_id', zoneIds);
+      if (clusterIds) {
+        query = query.in('cluster_id', clusterIds);
       }
 
       return query;
     });
 
     return rows.map((row) => {
-      const zoneRaw = row.zone;
-      const zone = Array.isArray(zoneRaw)
-        ? (zoneRaw[0] as MobileNetworkZone | undefined) ?? null
-        : (zoneRaw as MobileNetworkZone | null);
+      const clusterRaw = row.cluster;
+      const cluster = Array.isArray(clusterRaw)
+        ? (clusterRaw[0] as MobileNetworkCluster | undefined) ?? null
+        : (clusterRaw as MobileNetworkCluster | null);
 
       return {
         id: row.id as string,
         name: (row.name as string | null) ?? null,
         biomass_type: row.biomass_type as string,
         lab_status: row.lab_status as string,
-        zone_id: row.zone_id as string,
-        zone,
+        cluster_id: row.cluster_id as string,
+        cluster,
       };
     });
   }

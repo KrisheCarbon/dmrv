@@ -54,7 +54,15 @@ export class AuthController {
       .maybeSingle();
 
     if (error || !data) return { allowed: false };
-    return { allowed: canSignIn(data.status) };
+    const allowed = canSignIn(data.status);
+    if (allowed) {
+      try {
+        await this.provision.ensureLoginForSignIn(email);
+      } catch {
+        // Keep the existing sign-in check. Cognito still decides the login.
+      }
+    }
+    return { allowed };
   }
 
   @Get('me')

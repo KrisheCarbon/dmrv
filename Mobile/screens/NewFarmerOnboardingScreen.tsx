@@ -22,14 +22,13 @@ import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
 import {
   checkMobileOnServer,
-  farmerToFormData,
   findLocalFarmerWithMobile,
   getFarmerByIdLocal,
   saveFarmerLocal,
 } from "../services/farmerService";
 import { loadClusterVillages } from "../services/clusterVillageService";
 import { normalizeIndianMobile, pyrolysisProtocolForRegistry } from "@krishecarbon/shared";
-import { isFarmerSyncing, processSyncQueue } from "../services/syncService";
+import { processSyncQueue } from "../services/syncService";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
 import { CROP_OPTIONS } from "../constants/crops";
@@ -196,75 +195,13 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!farmerId || !hydrated) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        if (await isFarmerSyncing(farmerId)) {
-          Alert.alert(
-            "Sync in progress",
-            "This farmer is currently syncing. You can edit after sync completes.",
-            [{ text: "OK", onPress: () => navigation.goBack() }],
-          );
-          return;
-        }
-        const farmer = farmerToFormData(await getFarmerByIdLocal(farmerId));
-        if (cancelled) return;
-        const crops = Array.isArray(farmer.crops) ? farmer.crops : [];
-        setExistingCrops(crops);
-        if (restoredFromDraft) return;
-        const first = crops[0];
-        setForm((prev) => {
-          const next = {
-            ...prev,
-          farmer_name: farmer.farmer_name ?? "",
-          father_spouse_name: farmer.father_spouse_name ?? "",
-          agri_id: farmer.agri_id ?? "",
-          mobile_number: farmer.mobile_number ?? "",
-          address: farmer.address ?? "",
-          village: farmer.village ?? "",
-          mandal: farmer.mandal ?? "",
-          district: farmer.district ?? "",
-          state: farmer.state ?? "",
-          cluster_id: farmer.cluster_id ?? "",
-          cluster_village_id: farmer.cluster_village_id ?? "",
-          cluster_name: farmer.cluster_name ?? "",
-          latitude: farmer.latitude != null ? Number(farmer.latitude) : null,
-          longitude: farmer.longitude != null ? Number(farmer.longitude) : null,
-          farmer_photo_uri: farmer.farmer_photo_uri ?? null,
-          farmer_photo_url: farmer.farmer_photo_url ?? null,
-          credit_rights_acknowledged: Boolean(farmer.credit_rights_acknowledged),
-          total_land_size: farmer.total_land_size
-            ? String(farmer.total_land_size)
-            : "",
-          owned_land_size: farmer.owned_land_size
-            ? String(farmer.owned_land_size)
-            : "",
-          leased_land_size: farmer.leased_land_size
-            ? String(farmer.leased_land_size)
-            : "",
-          crop_name: first?.crop_name || prev.crop_name,
-          crop_area: first?.crop_area ? String(first.crop_area) : "",
-          interested_in_biochar: Boolean(farmer.interested_in_biochar),
-          prior_biochar_exp: Boolean(farmer.prior_biochar_exp),
-          prior_biochar_acreage: farmer.prior_biochar_acreage
-            ? String(farmer.prior_biochar_acreage)
-            : "",
-          };
-          adoptBaseline(next);
-          return next;
-        });
-      } catch (err) {
-        Alert.alert("Error", err instanceof Error ? err.message : String(err), [
-          { text: "OK", onPress: () => navigation.goBack() },
-        ]);
-      } finally {
-        if (!cancelled) setFetching(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [farmerId, navigation, hydrated, restoredFromDraft, setForm, adoptBaseline]);
+    Alert.alert(
+      "Farmer submitted",
+      "This farmer has been submitted and can no longer be changed.",
+      [{ text: "OK", onPress: () => navigation.goBack() }],
+    );
+    setFetching(false);
+  }, [farmerId, navigation, hydrated]);
 
   async function captureGps() {
     try {
@@ -313,7 +250,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
     }
     const village = villages.find((item) => item.id === form.cluster_village_id);
     const rainbowFarmer =
-      pyrolysisProtocolForRegistry(village?.zone_registry) === "rainbow";
+      pyrolysisProtocolForRegistry(village?.cluster_registry) === "rainbow";
     if ((rainbowFarmer || !isEdit) && !form.farmer_photo_uri && !form.farmer_photo_url) {
       Alert.alert("Required", "Take a farmer photo.");
       return;
@@ -496,7 +433,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
           required={
             !isEdit ||
             pyrolysisProtocolForRegistry(
-              villages.find((item) => item.id === form.cluster_village_id)?.zone_registry,
+              villages.find((item) => item.id === form.cluster_village_id)?.cluster_registry,
             ) === "rainbow"
           }
           uri={form.farmer_photo_uri || form.farmer_photo_url}
@@ -668,9 +605,7 @@ export default function NewFarmerOnboardingScreen({ navigation, route }) {
             {Number(form.latitude).toFixed(6)}, {Number(form.longitude).toFixed(6)}
           </Text>
         ) : (
-          <Text style={styles.hint}>
-            Location is required. Use current GPS or pick a point on the map.
-          </Text>
+          <Text style={styles.hint}>Location required.</Text>
         )}
 
         <PrimaryButton

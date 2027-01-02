@@ -13,8 +13,9 @@ export async function loadProductionBatch(id: string): Promise<QueryResult<Produ
 }
 
 export async function createProductionBatch(payload: {
-  zone_id: string;
+  cluster_id: string;
   feedstock_id: string;
+  feedstock_class?: "woody" | "other";
   started_on: string;
   operation_model: "hub" | "mobile" | "both";
 }) {
@@ -28,6 +29,16 @@ export async function setProductionBatchFeedstock(id: string, feedstock_id: stri
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/feedstock`, {
     method: "PATCH",
     body: JSON.stringify({ feedstock_id }),
+  });
+}
+
+export async function setProductionBatchFeedstockClass(
+  id: string,
+  feedstock_class: "woody" | "other",
+) {
+  return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/feedstock-class`, {
+    method: "PATCH",
+    body: JSON.stringify({ feedstock_class }),
   });
 }
 
@@ -79,10 +90,10 @@ export async function updateProductionBatchSite(
   });
 }
 
-export async function setProductionBatchPlaces(id: string, zone_site_ids: string[]) {
+export async function setProductionBatchPlaces(id: string, cluster_site_ids: string[]) {
   return backendFetch<ProductionBatchDetail>(`/production-batches/${id}/places`, {
     method: "PATCH",
-    body: JSON.stringify({ zone_site_ids }),
+    body: JSON.stringify({ cluster_site_ids }),
   });
 }
 

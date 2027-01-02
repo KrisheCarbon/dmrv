@@ -16,16 +16,16 @@ import { serverUploadedAt, stampUploadedAt } from "../database/uploadStamp";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
   rowToBiomassCollection,
-  syncQueueItemToRow,
   type BiomassCollection,
 } from "../database/types";
 import {
   backendFetch,
   fetchMobileNetworkOverview,
-  type NetworkZone,
+  type NetworkCluster,
   type NetworkSite,
 } from "./backendApi";
 import { uploadBiomassCollectionPhoto } from "../utils/biomassCollectionPhotoUpload";
+import { enqueueSyncItem, SUBMITTED_RECORD_LOCKED } from "./syncQueueEnqueue";
 
 const OPTIONS_CACHE_PREFIX = "dmrv_biomass_collection_options_v4";
 const FARMER_NAMES_CACHE_PREFIX = "dmrv_biomass_farmer_names_v1";
@@ -73,9 +73,9 @@ export type BiomassCollectionView = {
   farmFieldId: string | null;
   fieldCode: string | null;
   sources: BiomassSourceDraft[];
-  zoneId: string | null;
-  zoneSiteId: string | null;
-  zoneName: string | null;
+  clusterId: string | null;
+  clusterSiteId: string | null;
+  clusterName: string | null;
   kontikkiId: string | null;
   kilnUse: "hub" | "mobile" | null;
   tractorNumber: string | null;
@@ -102,13 +102,13 @@ export type BiomassFarmerName = {
 export type BiomassDropSite = {
   id: string;
   siteName: string;
-  zoneId: string;
-  zoneName: string | null;
+  clusterId: string;
+  clusterName: string | null;
 };
 
 export type BiomassCollectionOptions = {
   farmers: ApplicationFarmerOption[];
-  zones: NetworkZone[];
+  clusters: NetworkCluster[];
   sites: BiomassDropSite[];
 };
 
@@ -136,7 +136,7 @@ export function biomassDraftHasContent(item: BiomassCollectionView): boolean {
     sourceStarted ||
       item.farmId ||
       item.farmName?.trim() ||
-      item.zoneId ||
+      item.clusterId ||
       item.tractorNumber?.trim() ||
       item.loadedPhotoLocalUri ||
       item.loadedPhotoUrl ||
@@ -164,7 +164,7 @@ export function biomassDraftSubtitle(item: BiomassCollectionView): string {
   if (item.status === "loaded") {
     return [
       farmLine,
-      item.zoneName ? `Unload at ${item.zoneName}` : "Unload at the production site",
+      item.clusterName ? `Unload at ${item.clusterName}` : "Unload at the production site",
     ].join(" · ");
   }
   const started = (item.sources ?? []).filter(
@@ -286,9 +286,9 @@ export function toBiomassCollectionView(
     farmFieldId: first?.farmFieldId ?? row.farmFieldId,
     fieldCode: first?.fieldCode ?? row.fieldCode,
     sources: hydrated,
-    zoneId: row.zoneId,
-    zoneSiteId: row.zoneSiteId,
-    zoneName: row.zoneName,
+    clusterId: row.clusterId,
+    clusterSiteId: row.clusterSiteId,
+    clusterName: row.clusterName,
     kontikkiId: row.kontikkiId,
     kilnUse: row.kilnUse,
     tractorNumber: row.tractorNumber,
@@ -315,8 +315,8 @@ function normalizeDropSite(site: Partial<NetworkSite> & { id?: string }): Biomas
   return {
     id: site.id ?? "",
     siteName: site.site_name?.trim() || "Dropping site",
-    zoneId: site.zone_id ?? "",
-    zoneName: site.zone_name?.trim() || null,
+    clusterId: site.cluster_id ?? "",
+    clusterName: site.cluster_name?.trim() || null,
   };
 }
 
@@ -338,7 +338,7 @@ export async function loadBiomassDropSites(): Promise<BiomassDropSite[]> {
   const cacheKey = user?.id ? `${DROP_SITES_CACHE_PREFIX}:${user.id}` : DROP_SITES_CACHE_PREFIX;
   try {
     const sites = await backendFetch<NetworkSite[]>("/biomass-collections/drop-sites");
-    const list = (sites ?? []).map(normalizeDropSite).filter((site) => site.id && site.zoneId);
+    const list = (sites ?? []).map(normalizeDropSite).filter((site) => site.id && site.clusterId);
     await AsyncStorage.setItem(cacheKey, JSON.stringify(list));
     return list;
   } catch (err) {
@@ -498,7 +498,7 @@ export async function loadBiomassCollectionOptions(): Promise<BiomassCollectionO
     ]);
     const options = {
       farmers: (farmers ?? []).map(normalizeFarmer).filter((farmer) => farmer.fields.length > 0),
-      zones: overview.zones ?? [],
+      clusters: overview.clusters ?? [],
       sites: (overview.sites ?? []).map(normalizeDropSite),
     };
     await AsyncStorage.setItem(await optionsCacheKey(), JSON.stringify(options));
@@ -509,7 +509,7 @@ export async function loadBiomassCollectionOptions(): Promise<BiomassCollectionO
       const parsed = JSON.parse(cached) as BiomassCollectionOptions;
       return {
         farmers: (parsed.farmers ?? []).map(normalizeFarmer).filter((farmer) => farmer.fields.length > 0),
-        zones: parsed.zones ?? [],
+        clusters: parsed.clusters ?? [],
         sites: (parsed.sites ?? []).map(normalizeDropSite),
       };
     }
@@ -641,6 +641,10 @@ function readableBiomassSaveError(err: unknown): Error {
 }
 
 async function writeBiomassSources(collectionId: string, sources: BiomassSourceDraft[]) {
+  const current = await getBiomassCollection(collectionId);
+  if (current.status === "submitted" || current.status === "synced") {
+    throw new Error(SUBMITTED_RECORD_LOCKED);
+  }
   const db = await getDb();
   const seen = new Set<string>();
   const rows: Array<{ source: BiomassSourceDraft; sortOrder: number }> = [];
@@ -762,9 +766,9 @@ export async function createBiomassCollectionLocal(operatorId: string): Promise<
     farm_name: null,
     farm_field_id: null,
     field_code: null,
-    zone_id: null,
-    zone_site_id: null,
-    zone_name: null,
+    cluster_id: null,
+    cluster_site_id: null,
+    cluster_name: null,
     kontikki_id: null,
     kiln_use: null,
     tractor_number: null,
@@ -789,9 +793,9 @@ export type BiomassCollectionUpdate = {
   farmName?: string | null;
   farmFieldId?: string | null;
   fieldCode?: string | null;
-  zoneId?: string | null;
-  zoneSiteId?: string | null;
-  zoneName?: string | null;
+  clusterId?: string | null;
+  clusterSiteId?: string | null;
+  clusterName?: string | null;
   kontikkiId?: string | null;
   kilnUse?: "hub" | "mobile" | null;
   tractorNumber?: string | null;
@@ -820,9 +824,9 @@ async function ensureBiomassCollectionExists(id: string) {
     farm_name: null,
     farm_field_id: null,
     field_code: null,
-    zone_id: null,
-    zone_site_id: null,
-    zone_name: null,
+    cluster_id: null,
+    cluster_site_id: null,
+    cluster_name: null,
     kontikki_id: null,
     kiln_use: null,
     tractor_number: null,
@@ -843,6 +847,10 @@ async function ensureBiomassCollectionExists(id: string) {
 
 export async function updateBiomassCollectionLocal(id: string, patch: BiomassCollectionUpdate) {
   await ensureBiomassCollectionExists(id);
+  const current = await getBiomassCollection(id);
+  if (current.status === "submitted" || current.status === "synced") {
+    throw new Error(SUBMITTED_RECORD_LOCKED);
+  }
   const db = await getDb();
   const columns: Record<string, unknown> = {};
 
@@ -850,9 +858,9 @@ export async function updateBiomassCollectionLocal(id: string, patch: BiomassCol
   if (patch.farmName !== undefined) columns.farm_name = patch.farmName;
   if (patch.farmFieldId !== undefined) columns.farm_field_id = patch.farmFieldId;
   if (patch.fieldCode !== undefined) columns.field_code = patch.fieldCode;
-  if (patch.zoneId !== undefined) columns.zone_id = patch.zoneId;
-  if (patch.zoneSiteId !== undefined) columns.zone_site_id = patch.zoneSiteId;
-  if (patch.zoneName !== undefined) columns.zone_name = patch.zoneName;
+  if (patch.clusterId !== undefined) columns.cluster_id = patch.clusterId;
+  if (patch.clusterSiteId !== undefined) columns.cluster_site_id = patch.clusterSiteId;
+  if (patch.clusterName !== undefined) columns.cluster_name = patch.clusterName;
   if (patch.kontikkiId !== undefined) columns.kontikki_id = patch.kontikkiId;
   if (patch.kilnUse !== undefined) columns.kiln_use = patch.kilnUse;
   if (patch.tractorNumber !== undefined) columns.tractor_number = patch.tractorNumber;
@@ -969,7 +977,7 @@ export function validateLoadedStep(
 
 export function validateUnloadedStep(view: BiomassCollectionView): string[] {
   const errors: string[] = [];
-  if (!view.zoneSiteId) errors.push("Select the dropping site.");
+  if (!view.clusterSiteId) errors.push("Select the dropping site.");
   if (!view.unloadedPhotoLocalUri && !view.unloadedPhotoUrl) {
     errors.push("Take the photo of the unloaded biomass.");
   }
@@ -1004,31 +1012,7 @@ export async function submitBiomassCollection(id: string) {
     ["submitted", "pending", Date.now(), id],
   );
 
-  const existing = await db.getAllAsync<any>(
-    "SELECT * FROM sync_queue WHERE entity_type = ? AND entity_local_id = ?",
-    ["biomass_collection", id],
-  );
-  const failed = existing.find((item) => item.status === "failed");
-
-  if (failed) {
-    await db.runAsync(
-      "UPDATE sync_queue SET status = ?, retries = ?, error_message = NULL WHERE id = ?",
-      ["pending", 0, failed.id],
-    );
-  } else if (existing.length === 0) {
-    const row = syncQueueItemToRow({
-      entityType: "biomass_collection",
-      entityLocalId: id,
-      operation: "create",
-      status: "pending",
-      retries: 0,
-      errorMessage: null,
-      createdAt: Date.now(),
-    });
-    const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-    await db.runAsync(sql, args);
-  }
-
+  await enqueueSyncItem("biomass_collection", id, "create");
   void triggerBackgroundSync();
 }
 
@@ -1045,7 +1029,7 @@ export async function syncBiomassCollection(row: BiomassCollection) {
   if (!hub && (!view.farmId || !view.farmFieldId)) {
     throw new Error("Select the farmer and the farm plot before sync.");
   }
-  if (!view.zoneId || !view.zoneSiteId) {
+  if (!view.clusterId || !view.clusterSiteId) {
     throw new Error("Select the dropping site before sync.");
   }
   if (!view.unloadedPhotoMetadata) {
@@ -1063,35 +1047,38 @@ export async function syncBiomassCollection(row: BiomassCollection) {
     row.id,
   ]);
 
-  const sources: BiomassCollectionSource[] = [];
-  for (const source of view.sources) {
-    if (!source.farmId || !source.farmFieldId) continue;
-    if (!source.loadedPhotoMetadata) {
-      throw new Error(
-        `The loading photo for ${source.farmName ?? "a farm"} needs its time and GPS before sync.`,
-      );
-    }
-    const url = await uploadBiomassCollectionPhoto(
-      row.id,
-      `loaded-${source.id}`,
-      source.loadedPhotoLocalUri,
-      source.loadedPhotoUrl,
-    );
-    await db.runAsync("UPDATE biomass_collection_sources SET loaded_photo_url = ? WHERE id = ?", [
-      url,
-      source.id,
-    ]);
-    sources.push({
-      farm_id: source.farmId,
-      farm_name: source.farmName,
-      farm_field_id: source.farmFieldId,
-      field_code: source.fieldCode,
-      acres: parseBiomassQuantity(source.acresText) ?? 0,
-      biomass_tonnes: parseBiomassQuantity(source.biomassText),
-      loaded_photo_url: url,
-      loaded_photo_metadata: source.loadedPhotoMetadata,
-    });
-  }
+  const sources = (
+    await Promise.all(
+      view.sources.map(async (source) => {
+        if (!source.farmId || !source.farmFieldId) return null;
+        if (!source.loadedPhotoMetadata) {
+          throw new Error(
+            `The loading photo for ${source.farmName ?? "a farm"} needs its time and GPS before sync.`,
+          );
+        }
+        const url = await uploadBiomassCollectionPhoto(
+          row.id,
+          `loaded-${source.id}`,
+          source.loadedPhotoLocalUri,
+          source.loadedPhotoUrl,
+        );
+        await db.runAsync("UPDATE biomass_collection_sources SET loaded_photo_url = ? WHERE id = ?", [
+          url,
+          source.id,
+        ]);
+        return {
+          farm_id: source.farmId,
+          farm_name: source.farmName,
+          farm_field_id: source.farmFieldId,
+          field_code: source.fieldCode,
+          acres: parseBiomassQuantity(source.acresText) ?? 0,
+          biomass_tonnes: parseBiomassQuantity(source.biomassText),
+          loaded_photo_url: url,
+          loaded_photo_metadata: source.loadedPhotoMetadata,
+        };
+      }),
+    )
+  ).filter((source) => source != null) as BiomassCollectionSource[];
 
   const primary = sources[0];
   const loadedUrl =
@@ -1117,9 +1104,9 @@ export async function syncBiomassCollection(row: BiomassCollection) {
     farm_field_id: hub ? null : view.farmFieldId,
     field_code: hub ? null : view.fieldCode,
     sources: hub ? [] : sources,
-    zone_id: view.zoneId,
-    zone_site_id: view.zoneSiteId,
-    zone_name: view.zoneName,
+    cluster_id: view.clusterId,
+    cluster_site_id: view.clusterSiteId,
+    cluster_name: view.clusterName,
     kontikki_id: view.kontikkiId,
     kiln_use: view.kilnUse,
     tractor_number: view.tractorNumber,

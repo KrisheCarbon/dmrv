@@ -68,7 +68,7 @@ function moistureSummary(proof: RainbowRunProof): string {
         : "This feedstock";
   const mean =
     proof.moisture_mean != null ? `${proof.moisture_mean.toFixed(1)}%` : "not calculated";
-  const rule = `${kind} needs all moisture photos before loading: at least ${proof.required_moisture_count} for a 1,000-1,099 L kiln, a mean at or below ${limit}, and no reading above 25%.`;
+  const rule = `${kind} needs all moisture photos before loading: at least ${proof.required_moisture_count} readings, and 1 per 100 kg, a mean at or below ${limit}, and no reading above 25%.`;
   if (proof.moisture.length === 0) {
     return `${rule} None are uploaded.`;
   }
@@ -177,9 +177,10 @@ export default function RainbowRunProofView({
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="text-sm font-semibold text-neutral-950">Pyrolysis layers</h3>
         <p className="mt-1 text-sm text-neutral-900">
-          {proof.last_layer_confirmed
-            ? "Every layer is photographed and the last layer is marked."
-            : "The last layer is not marked yet."}
+          {proof.layers.filter((layer) => layer.photo_url).length >= 5 &&
+          proof.flame_curtain_photo_url
+            ? "At least 5 layers are photographed, then the flame curtain after the last layer."
+            : "Photograph at least 5 layers, then the flame curtain after the last layer."}
         </p>
         <div className="mt-3 grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -207,7 +208,7 @@ export default function RainbowRunProofView({
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
         <p className="mt-1 text-sm text-neutral-900">
-          This photo is the pile for the kiln run: the biochar surface, taken before quenching. Enter how full the kiln is under the photo. The quantity is that fill times the kontikki capacity times its dry bulk density.
+          Photo of the biochar surface, then the volume in liters and the kilograms from this kiln run.
         </p>
         <div className="mt-3 grid gap-3">
           <ProofPhoto
@@ -217,6 +218,11 @@ export default function RainbowRunProofView({
             capturedAt={proof.volume_level_captured_at ?? null}
             photoLayout={photoLayout}
           />
+          <p className="text-sm text-neutral-900">
+            Volume: {proof.biochar_volume_liters != null ? `${proof.biochar_volume_liters} L` : "Not recorded"}
+            {" · "}
+            Mass: {proof.biochar_mass_kg != null ? `${proof.biochar_mass_kg} kg` : "Not recorded"}
+          </p>
           {fill}
         </div>
       </section>

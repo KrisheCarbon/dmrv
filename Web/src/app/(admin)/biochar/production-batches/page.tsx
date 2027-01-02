@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   BULK_DENSITY_MAX_KG_M3,
   BULK_DENSITY_MIN_KG_M3,
   RAINBOW_LAB_BATCH_MONTHS,
   RAINBOW_LAB_BATCH_TONNES,
+  RAINBOW_YIELD_RUNS_REQUIRED,
   boundaryPointsToGeojson,
   conservativeDryBulkDensity,
   parseBoundaryGeojson,
@@ -17,19 +19,19 @@ import DataTable from "@/components/table/DataTable";
 import LocationPicker from "@/components/maps/Locationpicker";
 import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import { browserData } from "@/lib/awsDataBrowser";
-import type { AffiliationFields, FeedstockDetail, LocationValue, ZoneDetail } from "@/types";
+import type { AffiliationFields, FeedstockDetail, LocationValue, ClusterDetail } from "@/types";
 import {
-  affiliationFromZone,
+  affiliationFromCluster,
   affiliationToDb,
   affiliationToSelectValue,
   EMPTY_AFFILIATION,
   isAffiliationComplete,
   selectValueToAffiliation,
-} from "../../network/zones/zoneLib";
+} from "../../network/clusters/clusterLib";
 import { listKontikkis } from "../../network/kontikkis/actions";
 import { feedstockOptionLabel } from "../feedstock/feedstockLib";
 import { listFeedstocks } from "../feedstock/actions";
-import { listZones } from "../../network/zones/actions";
+import { listClusters } from "../../network/clusters/actions";
 import {
   addProductionBatchSite,
   assignProductionBatchKiln,
@@ -64,14 +66,14 @@ const cardClass = "space-y-4 rounded-2xl border border-border bg-white p-4 sm:p-
 function fetchPageData() {
   return Promise.all([
     listProductionBatches(),
-    listZones(),
+    listClusters(),
     listFeedstocks().catch(() => [] as FeedstockDetail[]),
   ]);
 }
 
 export default function ProductionBatchesPage() {
   const [rows, setRows] = useState<ProductionBatchSummary[]>([]);
-  const [zones, setZones] = useState<ZoneDetail[]>([]);
+  const [clusters, setClusters] = useState<ClusterDetail[]>([]);
   const [feedstocks, setFeedstocks] = useState<FeedstockDetail[]>([]);
   const [view, setView] = useState<"list" | "create" | "detail">("list");
   const [detail, setDetail] = useState<ProductionBatchDetail | null>(null);
@@ -83,14 +85,14 @@ export default function ProductionBatchesPage() {
     return fetchPageData().then(apply);
   }
 
-  function apply([batches, zoneResult, feedstockRows]: Awaited<ReturnType<typeof fetchPageData>>) {
+  function apply([batches, clusterResult, feedstockRows]: Awaited<ReturnType<typeof fetchPageData>>) {
     if (batches.error || !batches.data) {
       setError(batches.error || "Could not load production batches.");
       setRows([]);
     } else {
       setRows(batches.data);
     }
-    setZones((zoneResult.data ?? []).filter((zone) => zone.registry === "rainbow" || zone.registry === "both"));
+    setClusters((clusterResult.data ?? []).filter((cluster) => cluster.registry === "rainbow" || cluster.registry === "both"));
     setFeedstocks(feedstockRows);
     setLoading(false);
   }
@@ -130,7 +132,7 @@ export default function ProductionBatchesPage() {
   if (view === "create") {
     return (
       <CreateBatch
-        zones={zones}
+        clusters={clusters}
         feedstocks={feedstocks}
         onCancel={() => setView("list")}
         onCreated={(id, message) => {
@@ -172,7 +174,7 @@ export default function ProductionBatchesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Production batches"
-        description="A production batch is one zone and one feedstock. Its hub sites, kontikkis, and density runs are entered on the batch."
+        description="A production batch is one cluster and one feedstock. Its hub sites, kontikkis, and density runs are entered on the batch."
         action={
           <button type="button" onClick={() => setView("create")} className={primaryButton}>
             New production batch
@@ -207,8 +209,12 @@ export default function ProductionBatchesPage() {
         onRowClick={(row) => void open(String(row.id))}
         columns={[
           { key: "batch_code", label: "Batch" },
-          { key: "zone_name", label: "Zone" },
+          { key: "cluster_name", label: "Cluster" },
           { key: "feedstock_name", label: "Feedstock" },
+          { key: "feedstock_class", label: "Woody or other" },
+          { key: "biomass_kg", label: "Weighed biomass (kg)" },
+          { key: "backtracked_biomass_kg", label: "Backtracked biomass (kg)" },
+          { key: "biochar_mass_kg", label: "Biochar (kg)" },
           { key: "model", label: "Operating model" },
           { key: "started_on", label: "Started" },
           { key: "day", label: "Day" },
@@ -220,8 +226,13 @@ export default function ProductionBatchesPage() {
         rows={rows.map((row) => ({
           id: row.id,
           batch_code: row.batch_code,
-          zone_name: row.zone_name,
+          cluster_name: row.cluster_name,
           feedstock_name: row.feedstock_name || "—",
+          feedstock_class:
+            row.feedstock_class === "woody" ? "Woody" : row.feedstock_class === "other" ? "Other" : "Not set",
+          biomass_kg: formatKg(row.biomass_kg),
+          backtracked_biomass_kg: row.yield_ready ? formatKg(row.backtracked_biomass_kg) : "—",
+          biochar_mass_kg: formatKg(row.biochar_mass_kg),
           model: row.operation_model ? modelLabel(row.operation_model) : "Not set",
           started_on: formatDate(row.started_on),
           day: row.days,
@@ -247,12 +258,12 @@ export default function ProductionBatchesPage() {
   );
 }
 
-type ZoneKiln = { id: string; code: string; name: string; use: "hub" | "mobile" };
+type ClusterKiln = { id: string; code: string; name: string; use: "hub" | "mobile" };
 type AssignedKiln = { id: string };
 
 const MODEL_OPTIONS: Array<{ value: Model; title: string; detail: string }> = [
   { value: "hub", title: "Hub", detail: "Fixed sites, then a kontikki on each site." },
-  { value: "mobile", title: "Mobile", detail: "A mobile line. Climapreneurs in this zone can run every kontikki." },
+  { value: "mobile", title: "Mobile", detail: "A mobile line. Climapreneurs in this cluster can run every kontikki." },
   { value: "both", title: "Hub + Mobile", detail: "Hub sites and a mobile line." },
 ];
 
@@ -380,34 +391,34 @@ function runsFromKiln(kiln: ProductionBatchKiln): RunsDraft {
 }
 
 function CreateBatch({
-  zones,
+  clusters,
   feedstocks,
   onCancel,
   onCreated,
 }: {
-  zones: ZoneDetail[];
+  clusters: ClusterDetail[];
   feedstocks: FeedstockDetail[];
   onCancel: () => void;
   onCreated: (id: string, message: string | null) => void;
 }) {
-  const [zoneId, setZoneId] = useState("");
+  const [clusterId, setClusterId] = useState("");
   const [feedstockId, setFeedstockId] = useState("");
   const [startedOn, setStartedOn] = useState("");
   const [model, setModel] = useState<"" | Model>("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [kilns, setKilns] = useState<ZoneKiln[]>([]);
+  const [kilns, setKilns] = useState<ClusterKiln[]>([]);
   const [drafts, setDrafts] = useState<DraftSite[]>([]);
   const [mobileKilns, setMobileKilns] = useState<AssignedKiln[]>([]);
   const [runs, setRuns] = useState<Record<string, RunsDraft>>({});
 
   useEffect(() => {
-    if (!zoneId) {
+    if (!clusterId) {
       setKilns([]);
       return;
     }
     let ignore = false;
-    listKontikkis(zoneId)
+    listKontikkis(clusterId)
       .then((rows) => {
         if (ignore) return;
         setKilns(
@@ -425,7 +436,7 @@ function CreateBatch({
     return () => {
       ignore = true;
     };
-  }, [zoneId]);
+  }, [clusterId]);
 
   const hasHub = model === "hub" || model === "both";
   const hasMobile = model === "mobile" || model === "both";
@@ -435,12 +446,12 @@ function CreateBatch({
   ];
   const chosen = chosenIds
     .map((id) => kilns.find((kiln) => kiln.id === id))
-    .filter((kiln): kiln is ZoneKiln => Boolean(kiln));
+    .filter((kiln): kiln is ClusterKiln => Boolean(kiln));
   const startedSites = drafts.filter(draftStarted);
   const withRuns = chosen.filter((kiln) => runsStarted(runs[kiln.id]));
 
-  function changeZone(next: string) {
-    setZoneId(next);
+  function changeCluster(next: string) {
+    setClusterId(next);
     setDrafts((current) => current.map((draft) => ({ ...draft, kilns: [] })));
     setMobileKilns([]);
     setRuns({});
@@ -459,8 +470,13 @@ function CreateBatch({
 
   async function save() {
     setError("");
-    if (!zoneId || !feedstockId || !startedOn || !model) {
-      setError("Choose the zone, feedstock, operating model, and start date.");
+    if (!clusterId || !feedstockId || !startedOn || !model) {
+      setError("Choose the cluster, feedstock, operating model, and start date.");
+      return;
+    }
+    const chosenFeedstock = feedstocks.find((item) => item.id === feedstockId);
+    if (chosenFeedstock?.feedstock_class !== "woody" && chosenFeedstock?.feedstock_class !== "other") {
+      setError("Set woody or other on this feedstock first.");
       return;
     }
     for (const [index, draft] of drafts.entries()) {
@@ -483,7 +499,7 @@ function CreateBatch({
     let current: ProductionBatchDetail;
     try {
       current = await createProductionBatch({
-        zone_id: zoneId,
+        cluster_id: clusterId,
         feedstock_id: feedstockId,
         started_on: startedOn,
         operation_model: model,
@@ -536,7 +552,7 @@ function CreateBatch({
       </button>
       <PageHeader
         title="New production batch"
-        description="Choose the zone, feedstock, and operating model. Hub sites and mobile kontikkis open underneath the model you pick."
+        description="Choose the cluster, feedstock, and operating model. Hub sites and mobile kontikkis open underneath the model you pick."
       />
       <form
         className="space-y-6"
@@ -549,12 +565,12 @@ function CreateBatch({
           <h2 className="text-lg font-medium text-brand-dark">Batch details</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block space-y-1">
-              <span className="text-sm font-medium text-brand-dark">Zone</span>
-              <select required className={inputClass} value={zoneId} onChange={(event) => changeZone(event.target.value)}>
-                <option value="">Select a Rainbow zone</option>
-                {zones.map((zone) => (
-                  <option key={zone.id} value={zone.id}>
-                    {zone.name}
+              <span className="text-sm font-medium text-brand-dark">Cluster</span>
+              <select required className={inputClass} value={clusterId} onChange={(event) => changeCluster(event.target.value)}>
+                <option value="">Select a Rainbow cluster</option>
+                {clusters.map((cluster) => (
+                  <option key={cluster.id} value={cluster.id}>
+                    {cluster.name}
                   </option>
                 ))}
               </select>
@@ -574,6 +590,15 @@ function CreateBatch({
                   </option>
                 ))}
               </select>
+              {feedstockId ? (
+                <p className="text-xs text-text-secondary">
+                  {feedstocks.find((item) => item.id === feedstockId)?.feedstock_class === "woody"
+                    ? "Woody · mean moisture 20%"
+                    : feedstocks.find((item) => item.id === feedstockId)?.feedstock_class === "other"
+                      ? "Other · mean moisture 15%"
+                      : "Set woody or other on this feedstock first."}
+                </p>
+              ) : null}
             </label>
             <label className="block space-y-1 md:col-span-2">
               <span className="text-sm font-medium text-brand-dark">Start date</span>
@@ -630,7 +655,7 @@ function CreateBatch({
                     onChange={(next) => patchDraft(draft.key, { kilns: next })}
                     runs={runs}
                     onRunsChange={(kilnId, next) => setRuns((current) => ({ ...current, [kilnId]: next }))}
-                    emptyText={zoneId ? "No hub kontikkis on this zone yet." : "Choose the zone to list its kontikkis."}
+                    emptyText={clusterId ? "No hub kontikkis on this cluster yet." : "Choose the cluster to list its kontikkis."}
                   />
                 </div>
               );
@@ -649,7 +674,7 @@ function CreateBatch({
           <section className={cardClass}>
             <div className="space-y-1">
               <h2 className="text-lg font-medium text-brand-dark">Mobile kontikkis</h2>
-              <p className="text-sm text-text-secondary">Add a kontikki. Climapreneurs on clusters in this zone can run it.</p>
+              <p className="text-sm text-text-secondary">Add a kontikki. Climapreneurs on clusters in this cluster can run it.</p>
             </div>
             <KontikkiAssign
               kilns={kilns.filter((kiln) => kiln.use === "mobile")}
@@ -657,7 +682,7 @@ function CreateBatch({
               onChange={setMobileKilns}
               runs={runs}
               onRunsChange={(kilnId, next) => setRuns((current) => ({ ...current, [kilnId]: next }))}
-              emptyText={zoneId ? "No mobile kontikkis on this zone yet." : "Choose the zone to list its kontikkis."}
+              emptyText={clusterId ? "No mobile kontikkis on this cluster yet." : "Choose the cluster to list its kontikkis."}
             />
           </section>
         ) : null}
@@ -714,8 +739,8 @@ function BatchDetail({
   const hubKilns = hubPlaces.reduce((sum, place) => sum + place.kilns.length, 0);
   const runsDone = allKilns.filter((kiln) => kiln.biochar_bulk_density_kg_m3 != null).length;
   const hasHub = detail.operation_model === "hub" || detail.operation_model === "both";
-  const onBatch = new Set(hubPlaces.map((place) => place.zone_site_id).filter(Boolean) as string[]);
-  const otherSites = detail.zone_sites.filter((site) => !onBatch.has(site.id));
+  const onBatch = new Set(hubPlaces.map((place) => place.cluster_site_id).filter(Boolean) as string[]);
+  const otherSites = detail.cluster_sites.filter((site) => !onBatch.has(site.id));
   const selected = detail.places.find((place) => place.id === placeId) ?? null;
 
   async function run(action: () => Promise<ProductionBatchDetail>, fallback: string) {
@@ -747,8 +772,18 @@ function BatchDetail({
           </span>
         </div>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label="Zone" value={detail.zone_name} />
+          <Fact label="Cluster" value={detail.cluster_name} />
           <Fact label="Feedstock" value={detail.feedstock_name || "Not set"} />
+          <Fact
+            label="Woody or other"
+            value={
+              detail.feedstock_class === "woody"
+                ? "Woody · 20%"
+                : detail.feedstock_class === "other"
+                  ? "Other · 15%"
+                  : "Not set"
+            }
+          />
           <Fact label="Operating model" value={detail.operation_model ? modelLabel(detail.operation_model) : "Not set"} />
           <Fact label="Start date" value={formatDate(detail.started_on)} />
         </dl>
@@ -759,6 +794,34 @@ function BatchDetail({
           label="Dry biochar"
           value={`${formatTonnes(detail.dry_biochar_tonnes)} t`}
           hint={`Closes at ${RAINBOW_LAB_BATCH_TONNES} t`}
+        />
+        <OverviewStatCard
+          label="Weighed biomass"
+          value={`${formatKg(detail.biomass_kg)} kg`}
+          hint="Sum of kiln-run biomass"
+        />
+        <OverviewStatCard
+          label="Biochar produced"
+          value={`${formatKg(detail.biochar_mass_kg)} kg`}
+          hint={`${formatKg(detail.biochar_volume_liters)} L from kiln runs`}
+        />
+        <OverviewStatCard
+          label="Yield ratio"
+          value={yieldRatioLabel(detail.yield_ratio)}
+          hint={
+            (detail.yield_run_count ?? 0) > 0
+              ? `Average of ${detail.yield_run_count} kiln run${detail.yield_run_count === 1 ? "" : "s"}`
+              : "Need biomass kg and biochar kg on kiln runs"
+          }
+        />
+        <OverviewStatCard
+          label="Backtracked biomass"
+          value={detail.yield_ready ? `${formatKg(detail.backtracked_biomass_kg)} kg` : "—"}
+          hint={
+            detail.yield_ready
+              ? "Biochar kg ÷ yield ratio"
+              : "Set the yield ratio on this feedstock"
+          }
         />
         <OverviewStatCard label="Day" value={detail.days} hint={`Closes at ${RAINBOW_LAB_BATCH_MONTHS} months`} />
         <OverviewStatCard
@@ -777,6 +840,25 @@ function BatchDetail({
           hint="Kontikkis with all three runs"
         />
       </div>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-medium text-brand-dark">Feedstock backtracking</h2>
+        <p className="text-sm text-text-secondary">
+          Kiln runs record biochar produced. Feedstock quantity is backtracked as biochar kg divided by the yield ratio saved on this feedstock. Rainbow also allows measuring that ratio across at least {RAINBOW_YIELD_RUNS_REQUIRED} representative kiln runs when no feedstock ratio is saved.
+        </p>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Fact label="Yield ratio" value={yieldRatioLabel(detail.yield_ratio)} />
+          <Fact
+            label="Backtracked biomass"
+            value={detail.yield_ready ? `${formatKg(detail.backtracked_biomass_kg)} kg` : "Set yield on feedstock"}
+          />
+          <Fact label="Biochar produced" value={`${formatKg(detail.biochar_mass_kg)} kg`} />
+          <Fact
+            label="Measured runs"
+            value={`${detail.yield_run_count ?? 0} kiln run${(detail.yield_run_count ?? 0) === 1 ? "" : "s"} with both weights`}
+          />
+        </dl>
+      </section>
 
       {notice ? (
         <p className="rounded-2xl border border-status-warning bg-status-warning-bg px-4 py-3 text-sm text-status-warning">
@@ -813,6 +895,18 @@ function BatchDetail({
             Save feedstock
           </button>
         </div>
+        <p className="text-sm text-text-secondary">
+          Woody or other comes from the feedstock
+          {detail.feedstock_id ? (
+            <>
+              {" "}
+              <Link href={`/biochar/feedstock/${detail.feedstock_id}/edit`} className="font-medium text-brand-dark underline">
+                Edit feedstock
+              </Link>
+            </>
+          ) : null}
+          . Corn cobs are other.
+        </p>
         <div className="space-y-2.5">
           <p className="text-sm font-medium text-brand-dark">Operating model</p>
           <ModelChoices
@@ -846,7 +940,7 @@ function BatchDetail({
               { key: "runs", label: "Density runs saved" },
             ]}
             rows={hubPlaces.map((place) => {
-              const site = detail.zone_sites.find((item) => item.id === place.zone_site_id) ?? null;
+              const site = detail.cluster_sites.find((item) => item.id === place.cluster_site_id) ?? null;
               return {
                 id: place.id,
                 site: place.site_name,
@@ -874,7 +968,7 @@ function BatchDetail({
           />
           {otherSites.length > 0 ? (
             <div className="space-y-2.5 rounded-2xl border border-border p-4">
-              <p className="text-sm font-medium text-brand-dark">Other sites on this zone</p>
+              <p className="text-sm font-medium text-brand-dark">Other sites on this cluster</p>
               {otherSites.map((site) => (
                 <label key={site.id} className="flex min-h-12 items-start gap-3 py-1 text-sm text-brand-dark">
                   <input
@@ -983,7 +1077,7 @@ function PlacePanel({
   onChanged: (next: ProductionBatchDetail) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const site = detail.zone_sites.find((item) => item.id === place.zone_site_id) ?? null;
+  const site = detail.cluster_sites.find((item) => item.id === place.cluster_site_id) ?? null;
   const line = place.kind === "mobile" ? "mobile" : "hub";
 
   return (
@@ -1070,6 +1164,10 @@ function KilnCard({
             {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code ? ` · ${kiln.kontikki_name}` : ""}
           </h4>
           <p className="text-sm text-text-secondary">Feedstock: {kiln.feedstock_name || "Not set"}</p>
+          <p className="text-sm text-text-secondary">
+            {kiln.run_count} kiln run{kiln.run_count === 1 ? "" : "s"} · biomass {formatKg(kiln.biomass_kg)} kg · biochar{" "}
+            {formatKg(kiln.biochar_mass_kg)} kg · {formatKg(kiln.biochar_volume_liters)} L
+          </p>
           <p className={`text-sm font-medium ${done ? "text-status-success" : "text-brand-dark"}`}>
             {done
               ? `✓ Runs saved · density used ${kiln.biochar_bulk_density_kg_m3} kg/m³`
@@ -1243,7 +1341,7 @@ function KontikkiAssign({
   onRunsChange,
   emptyText,
 }: {
-  kilns: ZoneKiln[];
+  kilns: ClusterKiln[];
   saved: AssignedKiln[];
   onChange: (next: AssignedKiln[]) => void;
   runs: Record<string, RunsDraft>;
@@ -1409,7 +1507,7 @@ function siteToDraft(site: BatchSite): DraftSite {
     managerName: site.site_manager_name ?? "",
     managerEmail: site.site_manager_email ?? "",
     managerMobile: site.site_manager_mobile ?? "",
-    affiliation: affiliationFromZone(site),
+    affiliation: affiliationFromCluster(site),
     kilns: [],
   };
 }
@@ -1535,7 +1633,7 @@ function AssignKiln({
           disabled={disabled || saving}
           onChange={(event) => setKontikkiId(event.target.value)}
         >
-          <option value="">{kilns.length ? "Select a kontikki" : "No unassigned kontikki on this zone"}</option>
+          <option value="">{kilns.length ? "Select a kontikki" : "No unassigned kontikki on this cluster"}</option>
           {kilns.map((kiln) => (
             <option key={kiln.id} value={kiln.id}>
               {kiln.kontikki_name && kiln.kontikki_name !== kiln.kontikki_code
@@ -1699,6 +1797,16 @@ function siteLocationLabel(site: BatchSite | undefined | null): string {
 
 function formatTonnes(value: number): string {
   return value.toLocaleString("en-IN", { maximumFractionDigits: 1 });
+}
+
+function formatKg(value: number | null | undefined): string {
+  return Number(value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 });
+}
+
+function yieldRatioLabel(ratio: number | null | undefined): string {
+  const value = Number(ratio);
+  if (!(value > 0)) return "—";
+  return `${(value * 100).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
 }
 
 function formatDate(value: string): string {

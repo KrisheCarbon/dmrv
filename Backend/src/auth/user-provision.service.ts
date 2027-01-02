@@ -10,7 +10,9 @@ import { ConfigService } from '@nestjs/config';
 import {
   AdminCreateUserCommand,
   AdminDeleteUserCommand,
+  AdminGetUserCommand,
   AdminSetUserPasswordCommand,
+  AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
@@ -156,7 +158,7 @@ export class UserProvisionService {
         'This user is disabled. Re-enable them before setting a password.',
       );
     }
-    await this.applyPassword(user.email, password);
+    await this.applyPassword(user.id, user.email, password);
     if (user.status === 'pending_auth') {
       const updated = await this.db
         .from('users')
@@ -237,7 +239,7 @@ export class UserProvisionService {
       );
     }
 
-    await this.applyPassword(loginEmail, password);
+    await this.applyPassword(row.id, loginEmail, password);
     if (row.status === 'pending_auth') {
       const updated = await this.db
         .from('users')
@@ -247,6 +249,26 @@ export class UserProvisionService {
       if (updated.error) throw new BadRequestException(updated.error.message);
     }
     return { ok: true };
+  }
+
+  /**
+   * Active portal users must already have a Cognito login before password
+   * or email-code sign-in. Older profiles can be missing that login.
+   */
+  async ensureLoginForSignIn(email: string): Promise<void> {
+    const loginEmail = this.loginEmail(email);
+    if (!loginEmail) return;
+
+    const { data, error } = await this.db
+      .from('users')
+      .select('id, email, status')
+      .ilike('email', loginEmail)
+      .maybeSingle();
+    if (error || !data) return;
+
+    const row = data as { id?: string; email?: string | null; status?: string };
+    if (!row.id || row.status !== 'active') return;
+    await this.ensureCognitoLogin(row.id, this.loginEmail(row.email) || loginEmail);
   }
 
   /** Removes a user created moments ago when the setup email could not be sent. */
@@ -363,21 +385,26 @@ export class UserProvisionService {
     loginEmail: string,
     password: string,
     permanentPassword: boolean,
+    legacyId?: string,
   ): Promise<string> {
     const client = this.client();
     const poolId = this.poolId();
     let createdUser = false;
     try {
+      const attributes = [
+        { Name: 'email', Value: loginEmail },
+        { Name: 'email_verified', Value: 'true' },
+      ];
+      if (legacyId) {
+        attributes.push({ Name: 'custom:legacy_id', Value: legacyId });
+      }
       const created = await client.send(
         new AdminCreateUserCommand({
           UserPoolId: poolId,
           Username: loginEmail,
           TemporaryPassword: password,
           MessageAction: 'SUPPRESS',
-          UserAttributes: [
-            { Name: 'email', Value: loginEmail },
-            { Name: 'email_verified', Value: 'true' },
-          ],
+          UserAttributes: attributes,
         }),
       );
       createdUser = true;
@@ -385,6 +412,9 @@ export class UserProvisionService {
         created.User?.Attributes?.find((item) => item.Name === 'sub')?.Value?.trim() ?? '';
       if (!/^[0-9a-f-]{36}$/i.test(subject)) {
         throw new BadRequestException('Cognito did not return an account id.');
+      }
+      if (!legacyId) {
+        await this.writeLegacyId(loginEmail, subject);
       }
       if (permanentPassword) {
         await client.send(
@@ -422,7 +452,12 @@ export class UserProvisionService {
     if (plain.error) throw new BadRequestException(plain.error.message);
   }
 
-  private async applyPassword(loginEmail: string, password: string): Promise<void> {
+  private async applyPassword(
+    profileId: string,
+    loginEmail: string,
+    password: string,
+  ): Promise<void> {
+    await this.ensureCognitoLogin(profileId, loginEmail);
     try {
       await this.client().send(
         new AdminSetUserPasswordCommand({
@@ -435,6 +470,63 @@ export class UserProvisionService {
     } catch (error) {
       throw this.cognitoError(error);
     }
+  }
+
+  /** Creates the Cognito login when a portal profile exists without one. */
+  private async ensureCognitoLogin(profileId: string, loginEmail: string): Promise<void> {
+    try {
+      const existing = await this.client().send(
+        new AdminGetUserCommand({
+          UserPoolId: this.poolId(),
+          Username: loginEmail,
+        }),
+      );
+      const attrs = existing.UserAttributes ?? [];
+      const verified = attrs.find((item) => item.Name === 'email_verified')?.Value;
+      const legacy = attrs.find((item) => item.Name === 'custom:legacy_id')?.Value;
+      const subject = attrs.find((item) => item.Name === 'sub')?.Value;
+      const updates: Array<{ Name: string; Value: string }> = [];
+      if (verified !== 'true') {
+        updates.push({ Name: 'email_verified', Value: 'true' });
+      }
+      if (!legacy && subject !== profileId) {
+        updates.push({ Name: 'custom:legacy_id', Value: profileId });
+      }
+      if (updates.length > 0) {
+        await this.client().send(
+          new AdminUpdateUserAttributesCommand({
+            UserPoolId: this.poolId(),
+            Username: loginEmail,
+            UserAttributes: updates,
+          }),
+        );
+      }
+      return;
+    } catch (error) {
+      if (this.awsName(error) !== 'UserNotFoundException') {
+        throw this.cognitoError(error);
+      }
+    }
+
+    try {
+      await this.createLogin(loginEmail, this.temporaryPassword(), true, profileId);
+    } catch (error) {
+      if (this.awsName(error) === 'UsernameExistsException') return;
+      if (error instanceof BadRequestException && /already used/i.test(error.message)) {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  private async writeLegacyId(loginEmail: string, legacyId: string): Promise<void> {
+    await this.client().send(
+      new AdminUpdateUserAttributesCommand({
+        UserPoolId: this.poolId(),
+        Username: loginEmail,
+        UserAttributes: [{ Name: 'custom:legacy_id', Value: legacyId }],
+      }),
+    );
   }
 
   private signLink(userId: string, loginEmail: string, purpose: PasswordLinkPurpose): string {

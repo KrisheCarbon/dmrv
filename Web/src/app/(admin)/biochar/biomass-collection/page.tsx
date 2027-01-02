@@ -73,8 +73,8 @@ export default function BiomassCollectionPage() {
             farm_id: record.farm_id,
             field_code: record.field_code ?? "—",
             farm_acres: formatApplicationAcres(record.farm_area_acres),
-            zone_name: record.zone_name ?? "—",
-            zone_site_id: record.zone_site_id ?? "",
+            cluster_name: record.cluster_name ?? "—",
+            cluster_site_id: record.cluster_site_id ?? "",
             site_name: record.site_name ?? "—",
             tractor_number: record.tractor_number?.trim() || "—",
             operator_name: record.operator_name ?? "Unknown",
@@ -104,29 +104,29 @@ export default function BiomassCollectionPage() {
   }, [load]);
 
   const siteOptions = useMemo(() => {
-    const byZone = new Map<string, Map<string, string>>();
-    const addSite = (zoneName: string, siteId: string, siteName: string) => {
+    const byCluster = new Map<string, Map<string, string>>();
+    const addSite = (clusterName: string, siteId: string, siteName: string) => {
       const name = siteName.trim();
       if (!siteId || !name || name === "—") return;
-      const zone = zoneName.trim() && zoneName.trim() !== "—"
-        ? zoneName.trim()
-        : "Zone";
-      const sites = byZone.get(zone) ?? new Map<string, string>();
+      const cluster = clusterName.trim() && clusterName.trim() !== "—"
+        ? clusterName.trim()
+        : "Cluster";
+      const sites = byCluster.get(cluster) ?? new Map<string, string>();
       sites.set(siteId, name);
-      byZone.set(zone, sites);
+      byCluster.set(cluster, sites);
     };
     for (const site of dropSites) {
-      addSite(site.zone_name ?? "", site.id, site.site_name);
+      addSite(site.cluster_name ?? "", site.id, site.site_name);
     }
     for (const row of rows) {
-      addSite(row.zone_name, row.zone_site_id, row.site_name);
+      addSite(row.cluster_name, row.cluster_site_id, row.site_name);
     }
-    return [...byZone.entries()]
+    return [...byCluster.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .flatMap(([zone, sites]) =>
+      .flatMap(([cluster, sites]) =>
         [...sites.entries()]
           .sort((a, b) => a[1].localeCompare(b[1]))
-          .map(([value, label]) => ({ value, label, group: zone })),
+          .map(([value, label]) => ({ value, label, group: cluster })),
       );
   }, [dropSites, rows]);
 
@@ -134,7 +134,7 @@ export default function BiomassCollectionPage() {
     () =>
       rows.filter(
         (row) =>
-          (!siteFilter || row.zone_site_id === siteFilter) &&
+          (!siteFilter || row.cluster_site_id === siteFilter) &&
           matchesAllSearchTerms(searchFilters, row.search_index),
       ),
     [rows, searchFilters, siteFilter],
@@ -221,8 +221,8 @@ export default function BiomassCollectionPage() {
             label: "Production site",
             render: (_value, row) => (
               <div className="min-w-0">
-                {row.zone_name !== "—" ? (
-                  <div className="text-xs text-neutral-500">{row.zone_name}</div>
+                {row.cluster_name !== "—" ? (
+                  <div className="text-xs text-neutral-500">{row.cluster_name}</div>
                 ) : null}
                 <div>{row.site_name}</div>
               </div>

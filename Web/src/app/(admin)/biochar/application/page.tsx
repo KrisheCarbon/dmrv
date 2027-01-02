@@ -82,7 +82,7 @@ function applicationSheets(entries: ApplicationEntryDetail[]): ExcelSheet<any>[]
         { label: "Farm", value: (row) => row.entry.farm_name ?? null },
         { label: "Batch", value: (row) => formatLinkedBatchLabel(row.link) },
         { label: "Kontikki", value: (row) => row.link.kontikki_code ?? null },
-        { label: "Zone", value: (row) => row.link.zone_name ?? null },
+        { label: "Cluster", value: (row) => row.link.cluster_name ?? null },
       ],
       rows: links,
     },

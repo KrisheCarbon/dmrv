@@ -16,8 +16,8 @@ export interface ClusterVillageRecord {
   mandal?: string | null;
   district?: string | null;
   state?: string | null;
-  /** Registry of the zone linked to this cluster, when one is assigned. */
-  zone_registry?: string | null;
+  /** Registry of this cluster, when one is set. */
+  cluster_registry?: string | null;
 }
 
 export function villagePlaceLine(village: {

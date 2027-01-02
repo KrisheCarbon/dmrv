@@ -9,7 +9,15 @@ import {
   type SensorReadingRow,
 } from "../sensor-data/liveActions";
 
-const LOOKBACK_MS = 2 * 60 * 60 * 1000;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function todayStartIso() {
+  const now = Date.now();
+  const ist = new Date(now + IST_OFFSET_MS);
+  const start =
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - IST_OFFSET_MS;
+  return new Date(start).toISOString();
+}
 
 export interface HardwareTestLoad {
   device_id: string | null;
@@ -60,7 +68,10 @@ export async function listHardwareImeis(): Promise<
   return [...byImei.values()].sort((a, b) => a.imei.localeCompare(b.imei));
 }
 
-export async function loadHardwareTest(hardwareId: string): Promise<HardwareTestLoad> {
+export async function loadHardwareTest(
+  hardwareId: string,
+  options?: { since?: string | null },
+): Promise<HardwareTestLoad> {
   const trimmed = hardwareId.trim();
   if (!trimmed) {
     return { ...empty, error: "Enter a hardware module ID or IMEI." };
@@ -87,29 +98,22 @@ export async function loadHardwareTest(hardwareId: string): Promise<HardwareTest
     };
   }
 
-  const lastMs = known ? Date.parse(known.last_at) : NaN;
-  const firstMs = known ? Date.parse(known.first_at) : NaN;
-  const end = known && !known.live && Number.isFinite(lastMs) ? lastMs : Date.now();
-  const start = Math.max(Number.isFinite(firstMs) ? firstMs : end - LOOKBACK_MS, end - LOOKBACK_MS);
-  const from = new Date(start).toISOString();
-  const to = new Date(end).toISOString();
+  const dayFrom = todayStartIso();
+  const sinceMs = options?.since ? Date.parse(options.since) : NaN;
+  const fromMs = Number.isFinite(sinceMs)
+    ? Math.max(Date.parse(dayFrom), sinceMs - 1000)
+    : Date.parse(dayFrom);
+  const from = new Date(fromMs).toISOString();
+  const to = new Date().toISOString();
 
-  const data = await getLiveSensorReadings(
-    deviceId,
-    {
-      from,
-      to,
-      readingCount: known?.reading_count,
-    },
-    apiUrl,
-  );
+  const data = await getLiveSensorReadings(deviceId, { from, to }, apiUrl);
 
   return {
     device_id: data.device_id || deviceId,
     live: known?.live ?? false,
     stored_count: known?.reading_count ?? data.readings.length,
     last_at: known?.last_at ?? data.readings.at(-1)?.received_at ?? null,
-    window_from: from,
+    window_from: dayFrom,
     window_to: to,
     readings: data.readings,
     error: data.error,

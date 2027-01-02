@@ -1,6 +1,11 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient, FieldPhotoMetadata } from '@krishecarbon/shared';
-import { canAccessMobileApp, canAccessWebPortal } from '@krishecarbon/shared';
+import {
+  canAccessMobileApp,
+  canAccessWebPortal,
+  escapeIlikeExact,
+  normalizeBagQrCode,
+} from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 
@@ -86,7 +91,13 @@ export class KilnCustodyService {
   async createTransport(user: AuthenticatedUser, payload: BagTransportPayload) {
     this.assertAccess(user);
     const destination = payload.destination?.trim();
-    const codes = [...new Set((payload.bag_qr_codes ?? []).map((code) => code.trim()).filter(Boolean))];
+    const codes = [
+      ...new Set(
+        (payload.bag_qr_codes ?? [])
+          .map((code) => normalizeBagQrCode(code))
+          .filter((code): code is string => Boolean(code)),
+      ),
+    ];
     if (!destination || !payload.departed_at || codes.length === 0) {
       throw new BadRequestException('Choose the bags, where they are going, and when they leave.');
     }
@@ -95,7 +106,7 @@ export class KilnCustodyService {
       const { data, error } = await this.db
         .from('packed_biochar_bags')
         .select('id, qr_code, weight_kg')
-        .ilike('qr_code', code)
+        .ilike('qr_code', escapeIlikeExact(code))
         .limit(1);
       if (error) throw new BadRequestException(error.message);
       const bag = data?.[0];

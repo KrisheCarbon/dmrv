@@ -28,7 +28,7 @@ export interface InspectionRecord {
   id: string;
   held_at: string;
   inspector_name: string;
-  zone: { id: string; name: string };
+  cluster: { id: string; name: string };
   created_at: string;
   files: StoredFileRecord[];
 }
@@ -45,8 +45,8 @@ export class InspectionsService {
     const { data, error } = await this.db
       .from('site_inspections')
       .select(
-        `id, held_at, inspector_name, zone_id, created_at,
-         zones(id, name),
+        `id, held_at, inspector_name, cluster_id, created_at,
+         clusters(id, name),
          site_inspection_files(id, kind, bucket, path, file_name, content_type)`,
       )
       .order('held_at', { ascending: false });
@@ -57,14 +57,14 @@ export class InspectionsService {
   async options(user: AuthenticatedUser) {
     this.assertView(user);
     const { data, error } = await this.db
-      .from('zones')
+      .from('clusters')
       .select('id, name')
       .order('name', { ascending: true });
     if (error) throw new BadRequestException(error.message);
     return {
-      zones: (data ?? []).map((row) => ({
+      clusters: (data ?? []).map((row) => ({
         id: row.id as string,
-        name: ((row.name as string | null) ?? '').trim() || 'Zone',
+        name: ((row.name as string | null) ?? '').trim() || 'Cluster',
       })),
     };
   }
@@ -74,15 +74,15 @@ export class InspectionsService {
     body: {
       held_at?: unknown;
       inspector_name?: unknown;
-      zone_id?: unknown;
+      cluster_id?: unknown;
       files?: StoredFileInput[];
     },
   ) {
     this.assertManage(user);
     const heldAt = parseHeldAt(body.held_at);
     const inspectorName = requiredName(body.inspector_name, 'Enter the inspector’s name.');
-    const zoneId = typeof body.zone_id === 'string' ? body.zone_id : '';
-    if (!zoneId) throw new BadRequestException('Select one zone.');
+    const clusterId = typeof body.cluster_id === 'string' ? body.cluster_id : '';
+    if (!clusterId) throw new BadRequestException('Select one cluster.');
     const files = assertFiles({
       files: Array.isArray(body.files) ? body.files : [],
       userId: user.id,
@@ -96,19 +96,19 @@ export class InspectionsService {
       exactlyOne: ['report'],
     });
 
-    const { data: zone, error: zoneError } = await this.db
-      .from('zones')
+    const { data: cluster, error: clusterError } = await this.db
+      .from('clusters')
       .select('id')
-      .eq('id', zoneId)
+      .eq('id', clusterId)
       .maybeSingle();
-    if (zoneError) throw new BadRequestException(zoneError.message);
-    if (!zone) throw new BadRequestException('That zone was not found.');
+    if (clusterError) throw new BadRequestException(clusterError.message);
+    if (!cluster) throw new BadRequestException('That cluster was not found.');
 
     const { data, error } = await this.db
       .from('site_inspections')
       .insert({
         held_at: heldAt,
-        zone_id: zoneId,
+        cluster_id: clusterId,
         inspector_name: inspectorName,
         created_by: user.id,
       })
@@ -140,7 +140,7 @@ export class InspectionsService {
   }
 
   private async shape(row: Record<string, unknown>): Promise<InspectionRecord> {
-    const zone = first(row.zones);
+    const cluster = first(row.clusters);
     const files = asArray(row.site_inspection_files);
     const signed = await Promise.all(
       files.map(async (file) => {
@@ -162,9 +162,9 @@ export class InspectionsService {
       id: String(row.id),
       held_at: String(row.held_at),
       inspector_name: String(row.inspector_name),
-      zone: {
-        id: (zone?.id as string) || String(row.zone_id),
-        name: ((zone?.name as string) || '').trim() || 'Zone',
+      cluster: {
+        id: (cluster?.id as string) || String(row.cluster_id),
+        name: ((cluster?.name as string) || '').trim() || 'Cluster',
       },
       created_at: String(row.created_at),
       files: signed,

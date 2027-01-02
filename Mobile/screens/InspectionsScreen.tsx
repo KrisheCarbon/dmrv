@@ -30,7 +30,7 @@ import {
   pickVideos,
   uploadPicked,
   type InspectionRecord,
-  type OpsZone,
+  type OpsCluster,
   type PickedFile,
 } from "../services/fieldOperations";
 
@@ -86,7 +86,7 @@ export default function InspectionsScreen({ navigation }) {
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <ScreenHeader title="Inspections" />
-        <Text style={styles.caption}>One zone per visit</Text>
+        <Text style={styles.caption}>One cluster per visit</Text>
         {mode === "form" ? (
           <InspectionForm
             onCancel={() => setMode("list")}
@@ -106,7 +106,7 @@ export default function InspectionsScreen({ navigation }) {
                 <Pressable key={row.id} style={styles.card} onPress={() => setOpenId(open ? null : row.id)}>
                   <Text style={styles.cardTitle}>{row.inspector_name}</Text>
                   <Text style={styles.caption}>
-                    {formatWhen(row.held_at)} · {row.zone.name}
+                    {formatWhen(row.held_at)} · {row.cluster.name}
                   </Text>
                   {open
                     ? row.files.map((file) => (
@@ -134,10 +134,10 @@ export default function InspectionsScreen({ navigation }) {
 }
 
 function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
-  const [zones, setZones] = useState<OpsZone[]>([]);
+  const [clusters, setClusters] = useState<OpsCluster[]>([]);
   const [heldAt, setHeldAt] = useState(new Date());
   const [inspector, setInspector] = useState("");
-  const [zoneId, setZoneId] = useState("");
+  const [clusterId, setClusterId] = useState("");
   const [report, setReport] = useState<PickedFile | null>(null);
   const [photos, setPhotos] = useState<PickedFile[]>([]);
   const [videos, setVideos] = useState<PickedFile[]>([]);
@@ -147,15 +147,15 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
   useFocusEffect(
     useCallback(() => {
       void inspectionOptions()
-        .then((options) => setZones(options.zones))
-        .catch((err) => setError(err instanceof Error ? err.message : "Could not load zones."));
+        .then((options) => setClusters(options.clusters))
+        .catch((err) => setError(err instanceof Error ? err.message : "Could not load clusters."));
     }, []),
   );
 
   async function save() {
     setError("");
     if (!inspector.trim()) return setError("Enter the inspector’s name.");
-    if (!zoneId) return setError("Select one zone.");
+    if (!clusterId) return setError("Select one cluster.");
     if (!report) return setError("Upload the inspection report.");
     if (photos.length === 0) return setError("Upload at least one photo.");
     setSaving(true);
@@ -168,7 +168,7 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
       await createInspection({
         held_at: heldAt.toISOString(),
         inspector_name: inspector.trim(),
-        zone_id: zoneId,
+        cluster_id: clusterId,
         files,
       });
       onSaved();
@@ -183,11 +183,11 @@ function InspectionForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: 
     <View style={styles.form}>
       <FormDateTimeField label="Date and time" value={heldAt} onChange={setHeldAt} />
       <FormPicker
-        label="Zone"
-        placeholder="Select one zone"
-        value={zoneId}
-        options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
-        onValueChange={setZoneId}
+        label="Cluster"
+        placeholder="Select one cluster"
+        value={clusterId}
+        options={clusters.map((cluster) => ({ value: cluster.id, label: cluster.name }))}
+        onValueChange={setClusterId}
         searchable
       />
       <FormInput label="Inspector name" value={inspector} onChangeText={setInspector} />

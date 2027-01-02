@@ -6,7 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { DatabaseClient } from '@krishecarbon/shared';
-import { canManageZones, isDmrvViewer, nextFeedstockName } from '@krishecarbon/shared';
+import {
+  canManageZones,
+  feedstockOptionLabel,
+  isDmrvViewer,
+  nextFeedstockName,
+} from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import { columnMissingFrom, selectOmittingMissing } from '../database/missing-column';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -26,7 +31,9 @@ export interface FeedstockRecord {
   /** Shown wherever this feedstock is chosen, such as cotton - 1. */
   name?: string | null;
   biomass_type: string;
-  zone_id: string;
+  cluster_id: string;
+  feedstock_class?: 'woody' | 'other' | null;
+  yield_ratio?: number | null;
   biochar_bulk_density_kg_m3?: number | null;
   carbon_content_percent: number;
   hc_ratio: number;
@@ -43,16 +50,14 @@ export interface FeedstockRecord {
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-  zone?:
+  cluster?:
     | {
         id: string;
         name?: string;
-        zone_code?: string | null;
       }
     | {
         id: string;
         name?: string;
-        zone_code?: string | null;
       }[]
     | null;
 }
@@ -60,7 +65,9 @@ export interface FeedstockRecord {
 export interface CreateFeedstockPayload {
   name?: string | null;
   biomass_type: string;
-  zone_id: string;
+  cluster_id: string;
+  feedstock_class?: 'woody' | 'other' | null;
+  yield_ratio?: number | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus;
@@ -80,27 +87,27 @@ const FEEDSTOCK_LIST_SELECT = `
   id,
   name,
   biomass_type,
-  zone_id,
+  cluster_id,
+  feedstock_class,
+  yield_ratio,
   carbon_content_percent,
   hc_ratio,
   lab_status,
   lab_submission_date,
   lab_analysis_date,
   methane_compensation_strategy,
-  zone:zones (
+  cluster:clusters (
     id,
     name,
-    zone_code,
     registry
   )
 `;
 
 const FEEDSTOCK_DETAIL_SELECT = `
   *,
-  zone:zones (
+  cluster:clusters (
     id,
     name,
-    zone_code,
     registry
   )
 `;
@@ -165,7 +172,7 @@ export class FeedstocksService {
     payload: CreateFeedstockPayload,
   ): Promise<FeedstockRecord> {
     this.assertCanManage(user);
-    const registry = await this.registryFor(payload.zone_id);
+    const registry = await this.registryFor(payload.cluster_id);
     this.validatePayload(payload, false, registry);
     const name = await this.resolveName(payload.biomass_type, payload.name);
 
@@ -209,7 +216,7 @@ export class FeedstocksService {
     const existing = await this.findById(user, id);
 
     if (Object.keys(payload).length > 0) {
-      const registry = await this.registryFor(existing.zone_id);
+      const registry = await this.registryFor(existing.cluster_id);
       const next = this.withoutDensity(payload);
       if (payload.name !== undefined || payload.biomass_type !== undefined) {
         next.name = await this.resolveName(
@@ -242,6 +249,13 @@ export class FeedstocksService {
       if (error) {
         throw new BadRequestException(error.message);
       }
+
+      if (payload.name !== undefined || payload.biomass_type !== undefined) {
+        await this.propagateFeedstockLabel(id);
+      }
+      if (payload.feedstock_class !== undefined) {
+        await this.propagateFeedstockClass(id);
+      }
     }
 
     return this.findById(user, id);
@@ -263,6 +277,63 @@ export class FeedstocksService {
     if (error) {
       throw new BadRequestException(error.message);
     }
+  }
+
+  /** Keep production batches and kiln runs on the name saved in the admin portal. */
+  private async propagateFeedstockLabel(id: string): Promise<void> {
+    const feed = await selectOmittingMissing<{
+      id: string;
+      name?: string | null;
+      biomass_type?: string | null;
+    }>('id, name, biomass_type', (select) =>
+      this.db.from('feedstocks').select(select).eq('id', id).maybeSingle(),
+    );
+    const label = feedstockOptionLabel(feed ?? {});
+    if (!label || label === 'Feedstock') return;
+
+    const updates = await Promise.all([
+      this.db.from('rainbow_production_batches').update({ feedstock_name: label }).eq('feedstock_id', id),
+      this.db.from('rainbow_pyrolysis_batches').update({ feedstock_name: label }).eq('feedstock_id', id),
+      this.db.from('csi_pyrolysis_batches').update({ feedstock_name: label }).eq('feedstock_id', id),
+    ]);
+    for (const result of updates) {
+      if (result.error) throw new BadRequestException(result.error.message);
+    }
+  }
+
+  /** Copy woody or other from the feedstock onto every production batch that uses it. */
+  private async propagateFeedstockClass(id: string): Promise<void> {
+    const feed = await selectOmittingMissing<{
+      id: string;
+      feedstock_class?: string | null;
+    }>('id, feedstock_class', (select) =>
+      this.db.from('feedstocks').select(select).eq('id', id).maybeSingle(),
+    );
+    const feedstockClass =
+      feed?.feedstock_class === 'woody' || feed?.feedstock_class === 'other'
+        ? feed.feedstock_class
+        : null;
+    if (!feedstockClass) return;
+
+    const { data: batches, error } = await this.db
+      .from('rainbow_production_batches')
+      .select('id')
+      .eq('feedstock_id', id);
+    if (error) throw new BadRequestException(error.message);
+    const batchIds = (batches ?? []).map((row) => row.id as string);
+    if (!batchIds.length) return;
+
+    const { error: batchError } = await this.db
+      .from('rainbow_production_batches')
+      .update({ feedstock_class: feedstockClass })
+      .in('id', batchIds);
+    if (batchError) throw new BadRequestException(batchError.message);
+
+    const { error: runError } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .update({ feedstock_class: feedstockClass })
+      .in('production_batch_id', batchIds);
+    if (runError) throw new BadRequestException(runError.message);
   }
 
   private withoutDensity<T extends CreateFeedstockPayload | UpdateFeedstockPayload>(
@@ -313,12 +384,12 @@ export class FeedstocksService {
     return name;
   }
 
-  private async registryFor(zoneId?: string | null): Promise<string | null> {
-    if (!zoneId) return null;
+  private async registryFor(clusterId?: string | null): Promise<string | null> {
+    if (!clusterId) return null;
     const { data, error } = await this.db
-      .from('zones')
+      .from('clusters')
       .select('registry')
-      .eq('id', zoneId)
+      .eq('id', clusterId)
       .maybeSingle();
     if (error) throw new BadRequestException(error.message);
     return (data?.registry as string | undefined) ?? null;
@@ -340,10 +411,40 @@ export class FeedstocksService {
       throw new BadRequestException('Feedstock name must be 80 characters or fewer.');
     }
 
-    if (!partial || payload.zone_id !== undefined) {
-      if (!payload.zone_id) {
-        throw new BadRequestException('Zone is required.');
+    if (!partial || payload.cluster_id !== undefined) {
+      if (!payload.cluster_id) {
+        throw new BadRequestException('Cluster is required.');
       }
+    }
+
+    if (payload.feedstock_class !== undefined && payload.feedstock_class != null) {
+      if (payload.feedstock_class !== 'woody' && payload.feedstock_class !== 'other') {
+        throw new BadRequestException('Choose woody or other for this feedstock.');
+      }
+    }
+
+    if (
+      (registry === 'rainbow' || registry === 'both') &&
+      (!partial || payload.feedstock_class !== undefined) &&
+      payload.feedstock_class !== 'woody' &&
+      payload.feedstock_class !== 'other'
+    ) {
+      throw new BadRequestException('Choose woody or other for this feedstock.');
+    }
+
+    if (payload.yield_ratio !== undefined && payload.yield_ratio != null) {
+      const ratio = Number(payload.yield_ratio);
+      if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 1) {
+        throw new BadRequestException('Yield ratio must be greater than 0 and at most 1.');
+      }
+    }
+
+    if (
+      (registry === 'rainbow' || registry === 'both') &&
+      (!partial || payload.yield_ratio !== undefined) &&
+      (payload.yield_ratio == null || Number(payload.yield_ratio) <= 0)
+    ) {
+      throw new BadRequestException('Enter the biochar yield ratio for this feedstock.');
     }
 
     if (

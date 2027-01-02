@@ -77,12 +77,12 @@ export interface SiteCompositeSampleRecord {
 export interface SiteCompositeBatchCard {
   production_batch_id: string;
   batch_code: string;
-  zone_site_id: string | null;
-  /** `zone_site_id`, or `unassigned` when the kiln runs have no site. */
+  cluster_site_id: string | null;
+  /** `cluster_site_id`, or `unassigned` when the kiln runs have no site. */
   site_key: string;
   site_name: string;
   feedstock_name: string;
-  zone_name: string;
+  cluster_name: string;
   started_on: string;
   ended_on: string;
   dry_biochar_tonnes: number;

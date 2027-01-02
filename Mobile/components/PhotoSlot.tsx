@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   StyleSheet,
@@ -136,7 +137,12 @@ export default function PhotoSlot({
           {hasPhoto ? (
             <PhotoThumb
               uri={photos[0]}
-              onRemove={() => onRemove(photos[0])}
+              onRemove={() =>
+                Alert.alert("Remove this photo?", "The photo will be cleared from this field.", [
+                  { text: "Keep photo", style: "cancel" },
+                  { text: "Remove", style: "destructive", onPress: () => onRemove(photos[0]) },
+                ])
+              }
               onPress={() => setViewerUri(photos[0])}
             />
           ) : (
@@ -204,7 +210,12 @@ export default function PhotoSlot({
                 <PhotoThumb
                   key={uri}
                   uri={uri}
-                  onRemove={() => onRemove(uri)}
+                  onRemove={() =>
+                    Alert.alert("Remove this photo?", "The photo will be cleared from this field.", [
+                      { text: "Keep photo", style: "cancel" },
+                      { text: "Remove", style: "destructive", onPress: () => onRemove(uri) },
+                    ])
+                  }
                   onPress={() => setViewerUri(uri)}
                 />
               ))}

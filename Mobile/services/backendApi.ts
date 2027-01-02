@@ -307,23 +307,29 @@ export interface NetworkPerson {
   role: string;
   email?: string | null;
   phone?: string | null;
+  cluster_ids?: string[];
 }
 
-export interface NetworkZone {
+export interface NetworkVillage {
+  id: string;
+  village_name: string;
+  mandal?: string | null;
+  district?: string | null;
+  state?: string | null;
+}
+
+export interface NetworkCluster {
   id: string;
   name: string;
-  zone_code?: string | null;
-  status?: string | null;
-  contact_name?: string | null;
-  mobile_number?: string | null;
   registry?: string | null;
+  villages?: NetworkVillage[];
 }
 
 export interface NetworkSite {
   id: string;
   site_name: string;
-  zone_id: string;
-  zone_name: string | null;
+  cluster_id: string;
+  cluster_name: string | null;
 }
 
 export interface NetworkKontikki {
@@ -332,9 +338,9 @@ export interface NetworkKontikki {
   module_id?: string | null;
   status: string;
   capacity?: number | null;
-  zone_id?: string | null;
+  cluster_id?: string | null;
   use_model?: "hub" | "mobile" | null;
-  zone?: NetworkZone | null;
+  cluster?: NetworkCluster | null;
   operators?: NetworkPerson[];
 }
 
@@ -343,30 +349,54 @@ export interface NetworkFeedstock {
   name?: string | null;
   biomass_type: string;
   lab_status: string;
-  zone_id: string;
-  zone?: NetworkZone | null;
-}
-
-export interface NetworkFarm {
-  id: string;
-  farmer_name: string;
-  address?: string | null;
-  mobile_number?: string | null;
-  village?: string | null;
-  cluster_name?: string | null;
+  cluster_id: string;
+  cluster?: NetworkCluster | null;
 }
 
 export interface MobileNetworkOverview {
   role: string;
-  zones: NetworkZone[];
+  clusters: NetworkCluster[];
   sites?: NetworkSite[];
   kontikkis: NetworkKontikki[];
   supervisors: NetworkPerson[];
   climapreneurs: NetworkPerson[];
   feedstock: NetworkFeedstock[];
-  farms: NetworkFarm[];
 }
 
-export function fetchMobileNetworkOverview() {
-  return backendFetch<MobileNetworkOverview>("/mobile-network");
+export async function fetchMobileNetworkOverview() {
+  const overview = await backendFetch<
+    MobileNetworkOverview & {
+      zones?: Array<NetworkCluster & { zone_name?: string | null }>;
+      farms?: unknown;
+    }
+  >("/mobile-network");
+  const clusters = Array.isArray(overview.clusters)
+    ? overview.clusters
+    : (overview.zones ?? []).map((zone) => ({
+        id: zone.id,
+        name: zone.name || zone.zone_name || "Cluster",
+        registry: zone.registry ?? null,
+        villages: zone.villages ?? [],
+      }));
+  const kontikkis = (overview.kontikkis ?? []).map((kontikki) => {
+    const raw = kontikki as NetworkKontikki & {
+      zone_id?: string | null;
+      zone?: NetworkCluster | null;
+    };
+    return {
+      ...kontikki,
+      cluster_id: kontikki.cluster_id ?? raw.zone_id ?? kontikki.cluster?.id ?? raw.zone?.id ?? null,
+      cluster: kontikki.cluster ?? raw.zone ?? null,
+    };
+  });
+  const { farms: _farms, zones: _zones, ...rest } = overview;
+  return {
+    ...rest,
+    clusters,
+    sites: overview.sites ?? [],
+    kontikkis,
+    supervisors: overview.supervisors ?? [],
+    climapreneurs: overview.climapreneurs ?? [],
+    feedstock: overview.feedstock ?? [],
+  };
 }

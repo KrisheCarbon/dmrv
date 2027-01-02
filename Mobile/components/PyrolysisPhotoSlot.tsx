@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   StyleSheet,
@@ -61,7 +62,15 @@ export default function PyrolysisPhotoSlot({
         {hasPhoto ? (
           <PhotoThumb
             uri={previewUri!}
-            onRemove={onRemove}
+            onRemove={
+              onRemove
+                ? () =>
+                    Alert.alert("Remove this photo?", "The photo will be cleared from this field.", [
+                      { text: "Keep photo", style: "cancel" },
+                      { text: "Remove", style: "destructive", onPress: onRemove },
+                    ])
+                : undefined
+            }
             onPress={() => setViewerOpen(true)}
           />
         ) : (

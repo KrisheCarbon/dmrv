@@ -31,7 +31,7 @@ export interface LocalProductionBatchSample {
   productionBatchId: string;
   sampleId: string | null;
   batchCode: string;
-  zoneName: string;
+  clusterName: string;
   singleSite: boolean;
   collectedAt: string;
   latitude: number;
@@ -88,7 +88,7 @@ export async function saveProductionBatchSample(input: {
     productionBatchId: input.summary.production_batch_id,
     sampleId: null,
     batchCode: input.summary.batch_code,
-    zoneName: input.summary.zone_name,
+    clusterName: input.summary.cluster_name,
     singleSite: input.summary.single_site,
     collectedAt: samplePhoto.metadata.captured_at,
     latitude: samplePhoto.metadata.latitude,
@@ -116,7 +116,7 @@ export async function saveProductionBatchDispatch(input: {
     productionBatchId: input.summary.production_batch_id,
     sampleId: input.summary.sample_id,
     batchCode: input.summary.batch_code,
-    zoneName: input.summary.zone_name,
+    clusterName: input.summary.cluster_name,
     singleSite: input.summary.single_site,
     collectedAt: input.photo.metadata.captured_at,
     latitude: input.photo.metadata.latitude,
@@ -156,10 +156,12 @@ export async function syncPendingProductionBatchSamples(): Promise<{ synced: num
   const rows = await db.getAllAsync<{ production_batch_id: string }>(
     "SELECT production_batch_id FROM production_batch_samples WHERE sync_status IN ('pending', 'failed')",
   );
+  const results = await Promise.all(
+    rows.map((row) => syncProductionBatchSample(row.production_batch_id).catch(() => null)),
+  );
   let synced = 0;
   let failed = 0;
-  for (const row of rows) {
-    const result = await syncProductionBatchSample(row.production_batch_id).catch(() => null);
+  for (const result of results) {
     if (!result) {
       failed += 1;
       continue;
@@ -225,16 +227,17 @@ async function uploadPhotos(
   userId: string,
   current: LocalProductionBatchSample,
 ): Promise<ProductionBatchSamplePhotoInput[]> {
-  const photos: ProductionBatchSamplePhotoInput[] = [];
-  const nextPhotos: LocalProductionBatchPhoto[] = [];
-  for (const photo of current.photos) {
-    const path = photo.path ?? `${userId}/${current.id}/${photo.step}.jpg`;
-    if (!photo.path) {
-      await uploadStorageObject(PRODUCTION_BATCH_SAMPLE_BUCKET, path, photo.uri, "image/jpeg");
-    }
-    nextPhotos.push({ ...photo, path });
-    photos.push(photoInput(photo, path));
-  }
+  const uploadedPhotos = await Promise.all(
+    current.photos.map(async (photo) => {
+      const path = photo.path ?? `${userId}/${current.id}/${photo.step}.jpg`;
+      if (!photo.path) {
+        await uploadStorageObject(PRODUCTION_BATCH_SAMPLE_BUCKET, path, photo.uri, "image/jpeg");
+      }
+      return { next: { ...photo, path }, input: photoInput(photo, path) };
+    }),
+  );
+  const photos = uploadedPhotos.map((photo) => photo.input);
+  const nextPhotos = uploadedPhotos.map((photo) => photo.next);
   await writeLocal({ ...current, photos: nextPhotos });
   return photos;
 }

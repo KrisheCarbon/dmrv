@@ -50,6 +50,8 @@ export {
   toDmrvViewerField,
   withoutPeopleForDmrvViewer,
   canManageUsers,
+  FIELD_DEVICE_RECOVERY_ROLES,
+  canRecoverFieldDevices,
   UPDATE_SEND_ROLES,
   canSendUpdates,
   ONLINE_TRAINING_MANAGE_ROLES,
@@ -489,20 +491,30 @@ export {
   isSamplePacketRecorded,
 } from "./pyrolysis";
 export {
-  ZONE_REGISTRIES,
-  ASSIGNABLE_ZONE_REGISTRIES,
+  SAMPLE_QR_MAX_LENGTH,
+  escapeIlikeExact,
+  qrLookupValues,
+  sampleQrCodesMatch,
+} from "./qrCode";
+export {
+  CLUSTER_REGISTRIES,
+  ASSIGNABLE_CLUSTER_REGISTRIES,
   PYROLYSIS_PROTOCOLS,
-  isZoneRegistry,
-  isAssignableZoneRegistry,
+  isClusterRegistry,
+  isAssignableClusterRegistry,
   pyrolysisProtocolForRegistry,
-  zoneRegistryLabel,
-} from "./zoneRegistry";
-export type { ZoneRegistry, AssignableZoneRegistry, PyrolysisProtocol } from "./zoneRegistry";
+  clusterRegistryLabel,
+} from "./clusterRegistry";
+export type { ClusterRegistry, AssignableClusterRegistry, PyrolysisProtocol } from "./clusterRegistry";
 export {
   RAINBOW_MOISTURE_READING_COUNT,
   RAINBOW_CORN_MOISTURE_READING_COUNT,
   RAINBOW_KG_PER_MOISTURE_READING,
   RAINBOW_KONTIKKI_SECTIONS,
+  RAINBOW_MIN_LAYER_COUNT,
+  RAINBOW_YIELD_RUNS_REQUIRED,
+  rainbowRunYieldRatio,
+  rainbowYieldBacktrack,
   emptyRainbowMoistureReadings,
   rainbowRequiredMoistureCount,
   rainbowMoistureMeanLimit,
@@ -628,10 +640,13 @@ export type {
   RainbowBiomassLoad,
   RainbowFeedstockClass,
   RainbowProcessProof,
+  RainbowSectionInput,
   RainbowQuenchPhoto,
   RainbowSampleSpot,
   RainbowPyrolysisBatchRecord,
   RainbowWorkflowFlags,
+  RainbowYieldRun,
+  RainbowYieldBacktrack,
 } from "./rainbowPyrolysis";
 export {
   kontikkiDataToFlatRow,
@@ -762,6 +777,7 @@ export type {
 export {
   normalizeBagQrCode,
   packedBagWeightKg,
+  packedBagExtraQrCodes,
   isPackedBagComplete,
 } from "./packedBags";
 export type { PackedBagRecord, CreatePackedBagPayload } from "./packedBags";

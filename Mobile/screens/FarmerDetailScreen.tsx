@@ -18,6 +18,7 @@ import {
 import { ScreenShell } from "../components/ScreenHeader";
 import { farmerToFormData } from "../services/farmerService";
 import { ensureFarmerDetails } from "../services/phoneDirectory";
+import { subscribeSyncEvents } from "../services/syncService";
 import { pullSoilNetworkFromServer } from "../services/farmerNetworkSync";
 import {
   consentExpiryLabel,
@@ -33,10 +34,10 @@ import {
   listCollectedBiomassFarmIds,
 } from "../services/biomassCollectionService";
 import { useResolvedFileUri } from "../services/objectStorage";
-import { isFarmerSyncing } from "../services/syncService";
 import { colors, fonts, spacing, radius } from "../constants/theme";
 import ChecklistItem from "../components/ChecklistItem";
 import SoilSampleTracker from "../components/SoilSampleTracker";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 
 const TABS = [
   { key: "fields", label: "Farms" },
@@ -109,21 +110,20 @@ export default function FarmerDetailScreen({ route, navigation }) {
   }, [farmerId, navigation]);
 
   useEffect(() => {
-    loadFarmer();
     const unsubscribe = navigation.addListener("focus", loadFarmer);
     return unsubscribe;
   }, [navigation, loadFarmer]);
 
-  async function handleEdit() {
-    if (await isFarmerSyncing(farmerId)) {
-      Alert.alert(
-        "Sync in progress",
-        "This farmer is currently syncing. You can edit after sync completes.",
-      );
-      return;
-    }
-    navigation.navigate("EditFarmer", { farmerId });
-  }
+  useEffect(() => {
+    const unsubscribe = subscribeSyncEvents((event) => {
+      if (event.type === "syncEnd" || event.type === "farmerSyncComplete") {
+        void loadFarmer();
+      }
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [loadFarmer]);
 
   async function markInactive(id: string) {
     Alert.alert(
@@ -166,6 +166,14 @@ export default function FarmerDetailScreen({ route, navigation }) {
           {" · "}
           {latestConsentLabel}
         </Text>
+        <View style={styles.syncRow}>
+          <SyncStatusBadge
+            state={syncBadgeState({
+              submitted: true,
+              uploadStatus: farmer.sync_status,
+            })}
+          />
+        </View>
         <View style={styles.checkRow}>
           <ChecklistItem
             tone={isFarmerProfileComplete(farmer) ? "ok" : "warn"}
@@ -220,9 +228,6 @@ export default function FarmerDetailScreen({ route, navigation }) {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Farmer info</Text>
-            <Pressable onPress={handleEdit}>
-              <Text style={styles.link}>Edit</Text>
-            </Pressable>
           </View>
           {photoUri ? (
             <Image
@@ -339,16 +344,6 @@ export default function FarmerDetailScreen({ route, navigation }) {
                     }
                   />
                   <View style={styles.inlineActions}>
-                    <Pressable
-                      onPress={() =>
-                        navigation.navigate("FieldForm", {
-                          farmerId,
-                          fieldId: field.id,
-                        })
-                      }
-                    >
-                      <Text style={styles.link}>Edit</Text>
-                    </Pressable>
                     {field.status === "active" ? (
                       <Pressable onPress={() => markInactive(field.id)}>
                         <Text style={styles.linkMuted}>Mark inactive</Text>
@@ -428,7 +423,7 @@ export default function FarmerDetailScreen({ route, navigation }) {
               ))
             ) : (
               <Text style={styles.emptyText}>
-                Reports appear here after a supervisor uploads the lab PDF or a photo of the results.
+                No soil reports yet.
               </Text>
             )}
           </View>
@@ -505,8 +500,11 @@ const styles = StyleSheet.create({
   pageSubtitle: {
     fontSize: 13,
     fontFamily: fonts.regular,
-    color: colors.smoke,
-    marginTop: 6,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+  syncRow: {
+    marginTop: spacing.sm,
   },
   checkRow: {
     flexDirection: "row",

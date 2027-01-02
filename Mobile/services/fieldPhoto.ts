@@ -169,9 +169,14 @@ async function preciseLocationForCapture(): Promise<
   };
 }
 
-export async function captureFieldPhotoFromCamera(options?: {
-  preciseLocation?: boolean;
-}): Promise<CapturedFieldPhoto | null> {
+export async function captureCameraImage(options?: {
+  highQuality?: boolean;
+  includeBase64?: boolean;
+}): Promise<{
+  uri: string;
+  exif: Record<string, unknown> | null;
+  base64: string | null;
+} | null> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (permission.status !== "granted") {
     throw new Error(
@@ -186,14 +191,28 @@ export async function captureFieldPhotoFromCamera(options?: {
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ["images"],
-    quality: 0.85,
+    quality: options?.highQuality ? 1 : 0.85,
+    base64: options?.includeBase64 ?? false,
     exif: true,
     allowsEditing: false,
   });
 
   if (result.canceled || !result.assets[0]) return null;
-
   const asset = result.assets[0];
+  return {
+    uri: asset.uri,
+    exif: asset.exif ? (asset.exif as Record<string, unknown>) : null,
+    base64: asset.base64 ?? null,
+  };
+}
+
+export async function attachFieldPhotoMetadata(
+  uri: string,
+  options?: {
+    preciseLocation?: boolean;
+    exif?: Record<string, unknown> | null;
+  },
+): Promise<CapturedFieldPhoto> {
   const precise = options?.preciseLocation ? await preciseLocationForCapture() : null;
   // Always confirm the live fix. A cached point from before Flying GPS was
   // switched on must not be written onto the photo.
@@ -212,14 +231,26 @@ export async function captureFieldPhotoFromCamera(options?: {
     longitude: location.lng,
     address: location.address ?? null,
     device_time_iso: clock.device_time_iso,
-    exif: asset.exif ? toPostgresJson(asset.exif as Record<string, unknown>) : null,
+    exif: options?.exif ? toPostgresJson(options.exif) : null,
     accuracy_m: precise?.accuracy ?? null,
     time_source: clock.time_source,
     clock_skew_detected: clock.clock_skew_detected,
     device_clock_offset_ms: clock.device_clock_offset_ms,
   };
 
-  return { uri: asset.uri, metadata };
+  return { uri, metadata };
+}
+
+export async function captureFieldPhotoFromCamera(options?: {
+  preciseLocation?: boolean;
+  highQuality?: boolean;
+}): Promise<CapturedFieldPhoto | null> {
+  const captured = await captureCameraImage({ highQuality: options?.highQuality });
+  if (!captured) return null;
+  return attachFieldPhotoMetadata(captured.uri, {
+    preciseLocation: options?.preciseLocation,
+    exif: captured.exif,
+  });
 }
 
 export async function captureApplicationVideo(options?: {

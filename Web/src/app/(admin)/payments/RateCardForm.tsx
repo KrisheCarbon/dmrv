@@ -22,9 +22,9 @@ interface RateCardFormProps {
 
 export default function RateCardForm({ options, card, onCancel, onSaved }: RateCardFormProps) {
   const [name, setName] = useState(card?.name ?? "");
-  const [allSites, setAllSites] = useState(card?.scope === "all_zones");
-  const [zoneIds, setZoneIds] = useState<string[]>(
-    card && card.scope !== "all_zones" ? card.zone_ids : [],
+  const [allSites, setAllSites] = useState(card?.scope === "all_clusters");
+  const [clusterIds, setClusterIds] = useState<string[]>(
+    card && card.scope !== "all_clusters" ? card.cluster_ids : [],
   );
   const [villageIds, setVillageIds] = useState<string[]>(
     card?.scope === "villages" ? card.village_ids : [],
@@ -66,16 +66,16 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
       setError("Enter an amount for at least one activity.");
       return;
     }
-    if (!allSites && zoneIds.length === 0 && villageIds.length === 0) {
-      setError("Choose all sites, or tick at least one zone or village.");
+    if (!allSites && clusterIds.length === 0 && villageIds.length === 0) {
+      setError("Choose all sites, or tick at least one cluster or village.");
       return;
     }
 
     const scope: PaymentScope = allSites
-      ? "all_zones"
+      ? "all_clusters"
       : villageIds.length > 0
         ? "villages"
-        : "zones";
+        : "clusters";
 
     setSaving(true);
     try {
@@ -83,7 +83,7 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
         {
           name: name.trim(),
           scope,
-          zone_ids: allSites ? [] : zoneIds,
+          cluster_ids: allSites ? [] : clusterIds,
           village_ids: scope === "villages" ? villageIds : [],
           effective_from: effectiveFrom,
           effective_to: effectiveTo || null,
@@ -107,9 +107,9 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
           {card ? "Edit rate card" : "New rate card"}
         </h2>
         <p className="mt-1 text-sm text-neutral-500">
-          Tick all sites, or open a zone and tick that site or only some of its villages. A
+          Tick all sites, or open a cluster and tick that site or only some of its villages. A
           later card for the same place replaces the earlier one from its start date. Checking a
-          zone pays every village there, including pyrolysis at that site. Checking only
+          cluster pays every village there, including pyrolysis at that site. Checking only
           villages pays those villages, and does not pay pyrolysis.
         </p>
       </div>
@@ -132,12 +132,12 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
       </label>
 
       <PlacePicker
-        zones={options.zones}
+        clusters={options.clusters}
         allSites={allSites}
-        zoneIds={zoneIds}
+        clusterIds={clusterIds}
         villageIds={villageIds}
         onAllSites={setAllSites}
-        onZoneIds={setZoneIds}
+        onClusterIds={setClusterIds}
         onVillageIds={setVillageIds}
       />
 
@@ -170,7 +170,7 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
           Leave an activity blank if it is not paid under this card. A village rate overrides a
           site rate, and a site rate overrides the all-sites rate, for work done inside the dates.
           Farmer, farm, soil, mixing, biomass, and application entries use the farmer’s village.
-          A pyrolysis batch uses the zone site, so a village-only card does not pay it.
+          A pyrolysis batch uses the cluster site, so a village-only card does not pay it.
         </p>
         {options.activities.map((activity) => (
           <div key={activity.activity} className="grid gap-2 sm:grid-cols-[1fr_10rem]">
@@ -242,64 +242,64 @@ export default function RateCardForm({ options, card, onCancel, onSaved }: RateC
 }
 
 function PlacePicker({
-  zones,
+  clusters,
   allSites,
-  zoneIds,
+  clusterIds,
   villageIds,
   onAllSites,
-  onZoneIds,
+  onClusterIds,
   onVillageIds,
 }: {
-  zones: PaymentOptions["zones"];
+  clusters: PaymentOptions["clusters"];
   allSites: boolean;
-  zoneIds: string[];
+  clusterIds: string[];
   villageIds: string[];
   onAllSites: (value: boolean) => void;
-  onZoneIds: (value: string[]) => void;
+  onClusterIds: (value: string[]) => void;
   onVillageIds: (value: string[]) => void;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string[]>(() =>
-    zones
-      .filter((zone) => zone.villages.some((village) => villageIds.includes(village.id)))
-      .map((zone) => zone.id),
+    clusters
+      .filter((cluster) => cluster.villages.some((village) => villageIds.includes(village.id)))
+      .map((cluster) => cluster.id),
   );
   const needle = query.trim().toLowerCase();
-  const visible = zones.filter((zone) => {
+  const visible = clusters.filter((cluster) => {
     if (!needle) return true;
-    if (zone.name.toLowerCase().includes(needle)) return true;
-    return zone.villages.some((village) => village.name.toLowerCase().includes(needle));
+    if (cluster.name.toLowerCase().includes(needle)) return true;
+    return cluster.villages.some((village) => village.name.toLowerCase().includes(needle));
   });
 
-  function toggleZone(zoneId: string) {
+  function toggleCluster(clusterId: string) {
     if (allSites) onAllSites(false);
-    const zone = zones.find((item) => item.id === zoneId);
-    const ownVillageIds = new Set(zone?.villages.map((village) => village.id) ?? []);
-    if (zoneIds.includes(zoneId)) {
-      onZoneIds(zoneIds.filter((id) => id !== zoneId));
+    const cluster = clusters.find((item) => item.id === clusterId);
+    const ownVillageIds = new Set(cluster?.villages.map((village) => village.id) ?? []);
+    if (clusterIds.includes(clusterId)) {
+      onClusterIds(clusterIds.filter((id) => id !== clusterId));
       return;
     }
-    onZoneIds([...zoneIds, zoneId]);
+    onClusterIds([...clusterIds, clusterId]);
     onVillageIds(
       villageIds.filter((id) => {
         if (!ownVillageIds.has(id)) return true;
-        return zones.some(
+        return clusters.some(
           (other) =>
-            other.id !== zoneId &&
-            !zoneIds.includes(other.id) &&
-            other.id !== zoneId &&
+            other.id !== clusterId &&
+            !clusterIds.includes(other.id) &&
+            other.id !== clusterId &&
             other.villages.some((village) => village.id === id),
         );
       }),
     );
   }
 
-  function toggleVillage(zoneId: string, villageId: string) {
+  function toggleVillage(clusterId: string, villageId: string) {
     if (allSites) onAllSites(false);
-    const zone = zones.find((item) => item.id === zoneId);
-    const siblingIds = zone?.villages.map((village) => village.id) ?? [];
-    if (zoneIds.includes(zoneId)) {
-      onZoneIds(zoneIds.filter((id) => id !== zoneId));
+    const cluster = clusters.find((item) => item.id === clusterId);
+    const siblingIds = cluster?.villages.map((village) => village.id) ?? [];
+    if (clusterIds.includes(clusterId)) {
+      onClusterIds(clusterIds.filter((id) => id !== clusterId));
       onVillageIds([
         ...villageIds.filter((id) => !siblingIds.includes(id)),
         ...siblingIds.filter((id) => id !== villageId),
@@ -313,7 +313,7 @@ function PlacePicker({
     const next = [...villageIds, villageId];
     const allSiblings = siblingIds.length > 0 && siblingIds.every((id) => next.includes(id));
     if (allSiblings) {
-      onZoneIds([...zoneIds, zoneId]);
+      onClusterIds([...clusterIds, clusterId]);
       onVillageIds(next.filter((id) => !siblingIds.includes(id)));
       return;
     }
@@ -331,17 +331,17 @@ function PlacePicker({
           onChange={(event) => {
             onAllSites(event.target.checked);
             if (event.target.checked) {
-              onZoneIds([]);
+              onClusterIds([]);
               onVillageIds([]);
             }
           }}
         />
-        All zone sites
+        All cluster sites
       </label>
       <input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search a zone or village"
+        placeholder="Search a cluster or village"
         disabled={allSites}
         className="min-h-12 w-full rounded-xl border border-neutral-300 px-3 text-base disabled:opacity-50"
       />
@@ -351,53 +351,53 @@ function PlacePicker({
         }`}
       >
         {visible.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-neutral-500">No zones match.</p>
+          <p className="px-2 py-3 text-sm text-neutral-500">No clusters match.</p>
         ) : (
-          visible.map((zone) => {
-            const expanded = open.includes(zone.id) || needle.length > 0;
-            const zoneOn = zoneIds.includes(zone.id);
+          visible.map((cluster) => {
+            const expanded = open.includes(cluster.id) || needle.length > 0;
+            const clusterOn = clusterIds.includes(cluster.id);
             return (
-              <div key={zone.id}>
+              <div key={cluster.id}>
                 <div className="flex min-h-12 items-center gap-2 rounded-xl px-2">
                   <input
                     type="checkbox"
                     className="h-5 w-5"
-                    checked={zoneOn}
-                    onChange={() => toggleZone(zone.id)}
-                    aria-label={zone.name}
+                    checked={clusterOn}
+                    onChange={() => toggleCluster(cluster.id)}
+                    aria-label={cluster.name}
                   />
-                  <span className="flex-1 text-sm text-neutral-950">{zone.name}</span>
-                  {zone.villages.length > 0 ? (
+                  <span className="flex-1 text-sm text-neutral-950">{cluster.name}</span>
+                  {cluster.villages.length > 0 ? (
                     <button
                       type="button"
                       className="min-h-12 px-2 text-sm font-medium text-brand-dark"
                       onClick={() =>
                         setOpen((current) =>
-                          current.includes(zone.id)
-                            ? current.filter((id) => id !== zone.id)
-                            : [...current, zone.id],
+                          current.includes(cluster.id)
+                            ? current.filter((id) => id !== cluster.id)
+                            : [...current, cluster.id],
                         )
                       }
                     >
-                      {expanded ? "Hide villages" : `Villages (${zone.villages.length})`}
+                      {expanded ? "Hide villages" : `Villages (${cluster.villages.length})`}
                     </button>
                   ) : (
                     <span className="text-sm text-neutral-500">No villages linked</span>
                   )}
                 </div>
                 {expanded
-                  ? zone.villages
-                      .filter((village) => !needle || village.name.toLowerCase().includes(needle) || zone.name.toLowerCase().includes(needle))
+                  ? cluster.villages
+                      .filter((village) => !needle || village.name.toLowerCase().includes(needle) || cluster.name.toLowerCase().includes(needle))
                       .map((village) => (
                         <label
-                          key={`${zone.id}-${village.id}`}
+                          key={`${cluster.id}-${village.id}`}
                           className="ml-8 flex min-h-12 items-center gap-3 rounded-xl px-2 text-sm text-neutral-800"
                         >
                           <input
                             type="checkbox"
                             className="h-5 w-5"
-                            checked={zoneOn || villageIds.includes(village.id)}
-                            onChange={() => toggleVillage(zone.id, village.id)}
+                            checked={clusterOn || villageIds.includes(village.id)}
+                            onChange={() => toggleVillage(cluster.id, village.id)}
                           />
                           {village.name}
                         </label>

@@ -10,9 +10,11 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
+  isRainbowInfoComplete,
   isRainbowMoistureComplete,
   isRainbowProductionComplete,
   isSamplePacketRecorded,
+  escapeIlikeExact,
   normalizeSampleQrCode,
   pyrolysisProtocolForRegistry,
   rainbowRequiredMoistureCount,
@@ -110,7 +112,19 @@ const BATCH_UPDATABLE_FIELDS = [
 
 export type UpdatePyrolysisBatchPayload = Partial<
   Pick<PyrolysisBatchRecord, (typeof BATCH_UPDATABLE_FIELDS)[number]>
->;
+> & {
+  /** One-time field rescue: accept a submitted run that is still missing photos or a sample QR. */
+  incomplete_rescue?: boolean;
+};
+
+function isIncompleteRescue(payload: { incomplete_rescue?: unknown }): boolean {
+  return payload.incomplete_rescue === true;
+}
+
+/** Submitted kiln runs cannot be edited. */
+const ALLOW_EDIT_SUBMITTED_KILN_RUNS = false;
+/** Cluster peers can view submitted kiln runs. They cannot edit them. */
+const ALLOW_EDIT_CLUSTER_KILN_RUNS = false;
 
 @Injectable()
 export class PyrolysisSessionsService {
@@ -160,13 +174,10 @@ export class PyrolysisSessionsService {
     const allowed = await this.getAllowedKontikkiIds(user);
     const unauthorized = kontikkiIds.filter((id) => !allowed.has(id));
     if (unauthorized.length > 0) {
-      throw new ForbiddenException('One or more kontikkis are not in your zone.');
+      throw new ForbiddenException('One or more kontikkis are not in your cluster.');
     }
 
-    const resumed = await this.resumeOrClearActiveKontikkiUse(user, kontikkiIds);
-    if (resumed) {
-      return resumed;
-    }
+    // Each start is a new session. An earlier run on the same kiln stays as its own record.
 
     const { data: kontikkis, error: kontikkiError } = await this.db
       .from('kontikkis')
@@ -176,8 +187,8 @@ export class PyrolysisSessionsService {
         kontikki_code,
         status,
         use_model,
-        zone_id,
-        zone:zones ( registry, name )
+        cluster_id,
+        cluster:clusters ( registry, name )
       `,
       )
       .in('id', kontikkiIds);
@@ -204,20 +215,20 @@ export class PyrolysisSessionsService {
     const csiRows = [];
     const rainbowRows = [];
     for (const row of kontikkis ?? []) {
-      const zoneRaw = row.zone as
+      const clusterRaw = row.cluster as
         | { registry?: string | null; name?: string | null }
         | { registry?: string | null; name?: string | null }[]
         | null;
-      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
-      const protocol = pyrolysisProtocolForRegistry(zone?.registry);
+      const cluster = Array.isArray(clusterRaw) ? clusterRaw[0] : clusterRaw;
+      const protocol = pyrolysisProtocolForRegistry(cluster?.registry);
       const kilnUse = row.use_model === 'mobile' ? 'mobile' : 'hub';
       if (protocol === 'rainbow') {
         rainbowRows.push({
           session_id: sessionId,
           kontikki_id: row.id,
           kontikki_code: row.kontikki_code,
-          zone_id: row.zone_id,
-          zone_name: zone?.name ?? null,
+          cluster_id: row.cluster_id,
+          cluster_name: cluster?.name ?? null,
           kiln_use: kilnUse,
         });
       } else {
@@ -348,23 +359,25 @@ export class PyrolysisSessionsService {
     const session = await this.getSession(user, sessionId);
     const existing = session.batches.find((row) => row.id === batchId);
     if (!existing) throw new NotFoundException('Batch not found in this session.');
-    if (existing.submission_status === 'submitted') {
+    if (!ALLOW_EDIT_SUBMITTED_KILN_RUNS && existing.submission_status === 'submitted') {
       throw new ConflictException('This kiln run is uploaded and can no longer be changed.');
     }
 
     const kilnPhoto =
       payload.kiln_photo_url !== undefined ? payload.kiln_photo_url : existing.kiln_photo_url;
-    if ((payload.info_completed || payload.submission_status === 'submitted') && !kilnPhoto) {
+    if (
+      !isIncompleteRescue(payload) &&
+      (payload.info_completed || payload.submission_status === 'submitted') &&
+      !kilnPhoto
+    ) {
       throw new BadRequestException(
         'Take a photo of the kontikki before completing this batch.',
       );
     }
     const batchUpdates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
+      uploaded_at: new Date().toISOString(),
     };
-    if (payload.submission_status === 'submitted') {
-      batchUpdates.uploaded_at = new Date().toISOString();
-    }
 
     for (const field of BATCH_UPDATABLE_FIELDS) {
       if (payload[field] !== undefined) batchUpdates[field] = payload[field];
@@ -456,6 +469,8 @@ export class PyrolysisSessionsService {
       batch_id: string;
       review_status: string;
       reviewer_notes: string | null;
+      kiln_run_code?: string | null;
+      generated_batch_code?: string | null;
     }>
   > {
     this.assertMobileAccess(user);
@@ -478,7 +493,14 @@ export class PyrolysisSessionsService {
 
     if (error) throw new BadRequestException(error.message);
 
-    return (data ?? []).map((row) => {
+    const { data: rainbow, error: rainbowError } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select('id, kiln_run_code, generated_batch_code, rainbow_pyrolysis_batch_status ( status, reviewer_notes )')
+      .in('session_id', sessionIds)
+      .eq('submission_status', 'submitted');
+    if (rainbowError) throw new BadRequestException(rainbowError.message);
+
+    const csi = (data ?? []).map((row) => {
       const statusRow = this.unwrapRecord(row.csi_pyrolysis_batch_status);
       return {
         batch_id: row.id as string,
@@ -486,6 +508,20 @@ export class PyrolysisSessionsService {
         reviewer_notes: (statusRow?.reviewer_notes as string | null | undefined) ?? null,
       };
     });
+
+    return [
+      ...csi,
+      ...(rainbow ?? []).filter((row) => row.kiln_run_code).map((row) => {
+        const statusRow = this.unwrapRecord(row.rainbow_pyrolysis_batch_status);
+        return {
+          batch_id: row.id as string,
+          review_status: (statusRow?.status as string | undefined) ?? 'pending',
+          reviewer_notes: (statusRow?.reviewer_notes as string | null | undefined) ?? null,
+          kiln_run_code: row.kiln_run_code as string,
+          generated_batch_code: (row.generated_batch_code as string) ?? null,
+        };
+      }),
+    ];
   }
 
   private async loadBatchesForSession(sessionId: string): Promise<PyrolysisBatchRecord[]> {
@@ -714,6 +750,9 @@ export class PyrolysisSessionsService {
     user: AuthenticatedUser,
     kontikkiIds: string[],
   ): Promise<PyrolysisSessionRecord | null> {
+    // Temporary field rescue: the same kontikki can be started in another session.
+    return null;
+
     // Only draft (not-yet-submitted) batches keep a kontikki reserved —
     // once an entry is submitted it no longer blocks starting a new batch
     // for that kontikki, even while the rest of its session is still active.
@@ -726,7 +765,7 @@ export class PyrolysisSessionsService {
       .eq('submission_status', 'draft')
       .eq('csi_pyrolysis_sessions.status', 'active');
 
-    if (activeError) throw new BadRequestException(activeError.message);
+    if (activeError) throw new BadRequestException(activeError?.message ?? 'Could not check kiln use.');
 
     const { data: rainbowUse, error: rainbowActiveError } = await this.db
       .from('rainbow_pyrolysis_batches')
@@ -737,7 +776,7 @@ export class PyrolysisSessionsService {
       .eq('submission_status', 'draft')
       .eq('rainbow_pyrolysis_sessions.status', 'active');
 
-    if (rainbowActiveError) throw new BadRequestException(rainbowActiveError.message);
+    if (rainbowActiveError) throw new BadRequestException(rainbowActiveError?.message ?? 'Could not check kiln use.');
 
     const activeUse = [
       ...(csiUse ?? []).map((row) => ({
@@ -817,7 +856,7 @@ export class PyrolysisSessionsService {
       .eq('submission_status', 'draft')
       .eq('csi_pyrolysis_sessions.status', 'active');
 
-    if (lockedError) throw new BadRequestException(lockedError.message);
+    if (lockedError) throw new BadRequestException(lockedError?.message ?? 'Could not check kiln use.');
 
     const { data: rainbowLocked, error: rainbowLockedError } = await this.db
       .from('rainbow_pyrolysis_batches')
@@ -826,7 +865,7 @@ export class PyrolysisSessionsService {
       .eq('submission_status', 'draft')
       .eq('rainbow_pyrolysis_sessions.status', 'active');
 
-    if (rainbowLockedError) throw new BadRequestException(rainbowLockedError.message);
+    if (rainbowLockedError) throw new BadRequestException(rainbowLockedError?.message ?? 'Could not check kiln use.');
     const lockedRows = [...(stillLocked ?? []), ...(rainbowLocked ?? [])];
     if (lockedRows.length) {
       const codes = [
@@ -851,7 +890,7 @@ export class PyrolysisSessionsService {
   ): Promise<RainbowPyrolysisBatchRecord[]> {
     const { data: batches, error } = await this.db
       .from('rainbow_pyrolysis_batches')
-      .select('*')
+      .select('*, rainbow_pyrolysis_batch_status ( status, reviewer_notes )')
       .eq('session_id', sessionId)
       .order('kontikki_code', { ascending: true });
 
@@ -890,16 +929,20 @@ export class PyrolysisSessionsService {
       const numeric = (value: unknown) => (value != null ? Number(value) : null);
       const moistureRows = moistureByBatch.get(row.id as string) ?? [];
       const loadRows = loadsByBatch.get(row.id as string) ?? [];
+      const batchStatus = this.unwrapRecord(row.rainbow_pyrolysis_batch_status);
       return {
+        review_status: (batchStatus?.status as string | undefined) ?? 'pending',
+        reviewer_notes: (batchStatus?.reviewer_notes as string | null | undefined) ?? null,
         id: row.id as string,
         session_id: row.session_id as string,
         kontikki_id: row.kontikki_id as string,
         kontikki_code: row.kontikki_code as string,
-        zone_id: (row.zone_id as string) ?? null,
-        zone_name: (row.zone_name as string) ?? null,
+        cluster_id: (row.cluster_id as string) ?? null,
+        cluster_name: (row.cluster_name as string) ?? null,
         protocol: 'rainbow' as const,
         batch_number: (row.batch_number as string) ?? null,
       generated_batch_code: (row.generated_batch_code as string) ?? null,
+        kiln_run_code: (row.kiln_run_code as string) ?? null,
         feedstock_quantity: numeric(row.feedstock_quantity),
         avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
         feedstock_id: (row.feedstock_id as string) ?? null,
@@ -933,7 +976,10 @@ export class PyrolysisSessionsService {
           null,
         moisture: Array.from({
           length: Math.max(
-            rainbowRequiredMoistureCount((row.feedstock_name as string) ?? null),
+            rainbowRequiredMoistureCount(
+              (row.feedstock_name as string) ?? null,
+              numeric(row.feedstock_quantity),
+            ),
             moistureRows.reduce((max, item) => Math.max(max, Number(item.slot) || 0), 0),
           ),
         }, (_, index) => {
@@ -1011,6 +1057,8 @@ export class PyrolysisSessionsService {
           row.volume_percent != null && Number.isFinite(Number(row.volume_percent))
             ? Number(row.volume_percent)
             : null,
+        biochar_volume_liters: numeric(row.biochar_volume_liters),
+        biochar_mass_kg: numeric(row.biochar_mass_kg),
         quench_start_photo_url: (row.quench_start_photo_url as string) ?? null,
         quench_start_photo_metadata:
           (row.quench_start_photo_metadata as RainbowPyrolysisBatchRecord['quench_start_photo_metadata']) ??
@@ -1033,7 +1081,7 @@ export class PyrolysisSessionsService {
     user: AuthenticatedUser,
     sessionId: string,
     batchId: string,
-    payload: Partial<RainbowPyrolysisBatchRecord>,
+    payload: Partial<RainbowPyrolysisBatchRecord> & { incomplete_rescue?: boolean },
   ): Promise<PyrolysisSessionRecord> {
     await this.assertCanChangeSession(user, sessionId);
     const session = await this.getSession(user, sessionId);
@@ -1085,6 +1133,12 @@ export class PyrolysisSessionsService {
       'sample_packet_photo_metadata',
       'sample_drum_photo_url',
       'sample_drum_photo_metadata',
+      'sample_spots',
+      'sample_pile_photo_url',
+      'sample_pile_photo_metadata',
+      'volume_percent',
+      'biochar_volume_liters',
+      'biochar_mass_kg',
       'last_layer_confirmed',
       'flame_curtain_photo_url',
       'flame_curtain_photo_metadata',
@@ -1108,7 +1162,7 @@ export class PyrolysisSessionsService {
 
     const existing = (session.rainbow_batches ?? []).find((row) => row.id === batchId);
     if (!existing) throw new NotFoundException('Rainbow batch not found in this session.');
-    if (existing.submission_status === 'submitted') {
+    if (!ALLOW_EDIT_SUBMITTED_KILN_RUNS && existing.submission_status === 'submitted') {
       throw new ConflictException('This kiln run is uploaded and can no longer be changed.');
     }
     const kilnPhoto =
@@ -1116,6 +1170,7 @@ export class PyrolysisSessionsService {
         ? payload.kiln_photo_url
         : existing?.kiln_photo_url;
     if (
+      !isIncompleteRescue(payload) &&
       (payload.info_completed || payload.submission_status === 'submitted') &&
       !kilnPhoto
     ) {
@@ -1123,19 +1178,70 @@ export class PyrolysisSessionsService {
         'A Rainbow kiln run needs a photo of the kiln, showing the permanent mark and the cone, before it can be completed.',
       );
     }
-    if (payload.moisture_completed && payload.moisture) {
+    const assignedFeedstock = await this.productionBatches.feedstockForKiln(existing.kontikki_id);
+    const batchClass =
+      assignedFeedstock?.feedstock_class ??
+      (payload.feedstock_class !== undefined ? payload.feedstock_class : existing.feedstock_class);
+    if (
+      !isIncompleteRescue(payload) &&
+      (payload.info_completed || payload.submission_status === 'submitted')
+    ) {
+      const infoOk = isRainbowInfoComplete({
+        batchNumber:
+          payload.batch_number !== undefined ? payload.batch_number : existing.batch_number,
+        feedstockId:
+          payload.feedstock_id !== undefined ? payload.feedstock_id : existing.feedstock_id,
+        feedstockName:
+          payload.feedstock_name !== undefined
+            ? payload.feedstock_name
+            : existing.feedstock_name,
+        feedstockClass: batchClass,
+        feedstockPhoto:
+          payload.feedstock_photo_url !== undefined
+            ? payload.feedstock_photo_url
+            : existing.feedstock_photo_url,
+        kilnPhoto,
+        requireSourceFarm: Boolean(
+          (payload.source_farm_id !== undefined
+            ? payload.source_farm_id
+            : existing.source_farm_id) ||
+            (payload.source_farm_field_id !== undefined
+              ? payload.source_farm_field_id
+              : existing.source_farm_field_id),
+        ),
+        sourceFarmId:
+          payload.source_farm_id !== undefined
+            ? payload.source_farm_id
+            : existing.source_farm_id,
+        sourceFarmFieldId:
+          payload.source_farm_field_id !== undefined
+            ? payload.source_farm_field_id
+            : existing.source_farm_field_id,
+      });
+      if (!infoOk) {
+        throw new BadRequestException(
+          'Record the batch number, feedstock, and feedstock photo before this kiln run can be completed.',
+        );
+      }
+    }
+    if (!isIncompleteRescue(payload) && payload.moisture_completed && payload.moisture) {
       const feedstockName =
         payload.feedstock_name !== undefined
           ? payload.feedstock_name
           : existing.feedstock_name;
+      const feedstockKg =
+        payload.feedstock_quantity !== undefined
+          ? payload.feedstock_quantity
+          : existing.feedstock_quantity;
       const ok = isRainbowMoistureComplete(
         payload.moisture,
         feedstockName,
-        payload.feedstock_class,
+        batchClass,
+        feedstockKg,
       );
       if (!ok) {
         throw new BadRequestException(
-          'Take all moisture photos before loading the kiln. On a 1,000-1,099 L kiln cotton needs at least 10 and corn cobs at least 12. The mean must stay within the feedstock limit, and no reading may be above 25%.',
+          'Take all moisture photos before loading the kiln. At least 10 readings are required, and 1 per 100 kg. The mean must stay within the feedstock limit, and no reading may be above 25%.',
         );
       }
     }
@@ -1148,7 +1254,21 @@ export class PyrolysisSessionsService {
       }
       payload.volume_percent = value;
     }
-    if (payload.production_completed) {
+    if (payload.biochar_volume_liters != null) {
+      const value = Number(payload.biochar_volume_liters);
+      if (!Number.isFinite(value) || value <= 0) {
+        throw new BadRequestException('Biochar volume must be greater than 0 liters.');
+      }
+      payload.biochar_volume_liters = value;
+    }
+    if (payload.biochar_mass_kg != null) {
+      const value = Number(payload.biochar_mass_kg);
+      if (!Number.isFinite(value) || value <= 0) {
+        throw new BadRequestException('Biochar mass must be greater than 0 kg.');
+      }
+      payload.biochar_mass_kg = value;
+    }
+    if (!isIncompleteRescue(payload) && payload.production_completed) {
       const photos = payload.quench_photos ?? [];
       const filled = photos.filter((photo) => photo.photo_url);
       const feedstockName =
@@ -1175,14 +1295,25 @@ export class PyrolysisSessionsService {
             payload.volume_percent !== undefined
               ? payload.volume_percent
               : existing.volume_percent,
+          biocharVolumeLiters:
+            payload.biochar_volume_liters !== undefined
+              ? payload.biochar_volume_liters
+              : existing.biochar_volume_liters,
+          biocharMassKg:
+            payload.biochar_mass_kg !== undefined
+              ? payload.biochar_mass_kg
+              : existing.biochar_mass_kg,
         },
         payload.moisture,
         feedstockName,
-        payload.feedstock_class,
+        batchClass,
+        payload.feedstock_quantity !== undefined
+          ? payload.feedstock_quantity
+          : existing.feedstock_quantity,
       );
       if (!ok) {
         throw new BadRequestException(
-          'Finish the moisture photos first, then photograph every layer. After the last layer, photograph the flame curtain, then the biochar level, then record quenching.',
+          'Finish the moisture photos first, then photograph at least 5 layers. After the last layer, photograph the flame curtain, then record the biochar level, volume, and kilograms, then record quenching.',
         );
       }
     }
@@ -1190,7 +1321,7 @@ export class PyrolysisSessionsService {
     for (const field of headerFields) {
       if (payload[field] !== undefined) header[field] = payload[field];
     }
-    await this.lockBatchFeedstock(existing.kontikki_id, payload, header);
+    await this.lockBatchFeedstock(existing.kontikki_id, payload, header, isIncompleteRescue(payload));
     this.applyScannedSampleId(header);
     const bagNotUsed =
       payload.sample_bag_not_used !== undefined
@@ -1205,20 +1336,24 @@ export class PyrolysisSessionsService {
       header.sample_bag_not_used = bagNotUsed;
     }
     const finishingSample =
-      payload.sample_completed === true || payload.submission_status === 'submitted';
+      !isIncompleteRescue(payload) &&
+      (payload.sample_completed === true || payload.submission_status === 'submitted');
     if (finishingSample) {
       const recorded = isSamplePacketRecorded({
-        sample_qr_code: (header.sample_qr_code as string | null | undefined) ?? existing.sample_qr_code,
+        sample_qr_code:
+          (header.sample_qr_code as string | null | undefined) ?? existing.sample_qr_code,
         sample_qr_photo_url:
           (header.sample_qr_photo_url as string | null | undefined) ?? existing.sample_qr_photo_url,
         sample_packet_photo_url:
-          (header.sample_packet_photo_url as string | null | undefined) ?? existing.sample_packet_photo_url,
+          (header.sample_packet_photo_url as string | null | undefined) ??
+          existing.sample_packet_photo_url,
         sample_drum_photo_url:
-          (header.sample_drum_photo_url as string | null | undefined) ?? existing.sample_drum_photo_url,
+          (header.sample_drum_photo_url as string | null | undefined) ??
+          existing.sample_drum_photo_url,
       });
       if (!recorded) {
         throw new BadRequestException(
-          'Scan the QR on the sample packet, then photograph the packet and the packet in the drum.',
+          'Scan the sample QR, store the ID, then photograph the sample with the QR.',
         );
       }
     }
@@ -1229,9 +1364,7 @@ export class PyrolysisSessionsService {
     if (!bagNotUsed && bagCode?.trim()) {
       await this.assertSampleBagFree(bagCode.trim(), batchId);
     }
-    if (payload.submission_status === 'submitted') {
-      header.uploaded_at = new Date().toISOString();
-    }
+    header.uploaded_at = new Date().toISOString();
 
     const { error } = await this.db
       .from('rainbow_pyrolysis_batches')
@@ -1350,12 +1483,12 @@ export class PyrolysisSessionsService {
   }
 
   private async assertSampleQrFree(code: string, exceptBatchId: string): Promise<void> {
-    if (/[%_]/.test(code)) return;
+    const pattern = escapeIlikeExact(code);
     for (const table of ['csi_pyrolysis_batches', 'rainbow_pyrolysis_batches'] as const) {
       const { data, error } = await this.db
         .from(table)
         .select('id')
-        .ilike('sample_qr_code', code)
+        .ilike('sample_qr_code', pattern)
         .neq('id', exceptBatchId)
         .limit(1);
       if (error) throw new BadRequestException(error.message);
@@ -1366,12 +1499,11 @@ export class PyrolysisSessionsService {
   }
 
   private async assertSampleBagFree(code: string, exceptBatchId: string): Promise<void> {
-    if (/[%_]/.test(code)) return;
     const { data, error } = await this.db
       .from('rainbow_pyrolysis_batches')
       .select('id')
       .eq('sample_bag_not_used', false)
-      .ilike('sample_bag_code', code)
+      .ilike('sample_bag_code', escapeIlikeExact(code))
       .neq('id', exceptBatchId)
       .limit(1);
     if (error) throw new BadRequestException(error.message);
@@ -1402,6 +1534,7 @@ export class PyrolysisSessionsService {
     kontikkiId: string,
     payload: Partial<RainbowPyrolysisBatchRecord>,
     header: Record<string, unknown>,
+    incompleteRescue = false,
   ): Promise<void> {
     const touchesFeedstock =
       payload.feedstock_id !== undefined ||
@@ -1414,12 +1547,14 @@ export class PyrolysisSessionsService {
     if (!touchesFeedstock) return;
     const assigned = await this.productionBatches.feedstockForKiln(kontikkiId);
     if (!assigned) {
+      if (incompleteRescue || payload.submission_status !== 'submitted') return;
       throw new BadRequestException(
         'Assign this kiln to a production batch before recording its feedstock.',
       );
     }
     header.feedstock_id = assigned.feedstock_id;
     header.feedstock_name = assigned.feedstock_name;
+    if (assigned.feedstock_class) header.feedstock_class = assigned.feedstock_class;
   }
 
   private async assignGeneratedBatchCode(
@@ -1467,11 +1602,25 @@ export class PyrolysisSessionsService {
     const data = await this.readSessionRow(sessionId);
     if (!data) throw new NotFoundException('Pyrolysis session not found.');
     if (data.operator_id !== user.id) {
-      throw new ForbiddenException(
-        'Only the person who started this kiln run can change it.',
+      if (!ALLOW_EDIT_CLUSTER_KILN_RUNS || !ALLOW_EDIT_SUBMITTED_KILN_RUNS) {
+        throw new ForbiddenException(
+          'Only the person who started this kiln run can change it.',
+        );
+      }
+      const peers = await clusterPeerIds(this.db, user);
+      const operatorId = String(data.operator_id ?? '');
+      if (peers !== null && !peers.includes(operatorId)) {
+        throw new ForbiddenException(
+          'Only the person who started this kiln run can change it.',
+        );
+      }
+    }
+    if (data.status === 'cancelled') {
+      throw new ConflictException(
+        'This kiln run is submitted and can no longer be changed.',
       );
     }
-    if (data.status === 'completed' || data.status === 'cancelled') {
+    if (!ALLOW_EDIT_SUBMITTED_KILN_RUNS && data.status === 'completed') {
       throw new ConflictException(
         'This kiln run is submitted and can no longer be changed.',
       );

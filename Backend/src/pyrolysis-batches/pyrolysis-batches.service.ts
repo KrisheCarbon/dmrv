@@ -41,6 +41,7 @@ export interface PyrolysisBatchListItem {
   id: string;
   batch_number?: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   kontikki_id: string;
   kontikki_code: string;
   kiln_use: 'hub' | 'mobile' | null;
@@ -48,8 +49,8 @@ export interface PyrolysisBatchListItem {
   session_status: PyrolysisSessionStatus;
   operator_id: string;
   operator_name: string;
-  zone_id?: string | null;
-  zone_name: string;
+  cluster_id?: string | null;
+  cluster_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -135,6 +136,8 @@ export interface RainbowRunProof {
   flame_curtain_captured_at: string | null;
   volume_level_photo_url: string | null;
   volume_level_captured_at: string | null;
+  biochar_volume_liters: number | null;
+  biochar_mass_kg: number | null;
   quench_start_photo_url: string | null;
   quench_start_captured_at: string | null;
   quench_end_photo_url: string | null;
@@ -155,8 +158,8 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   session_completed_at?: string | null;
   operator_id: string;
   operator_name: string;
-  zone_id?: string | null;
-  zone_name: string;
+  cluster_id?: string | null;
+  cluster_name: string;
   protocol: 'csi' | 'rainbow';
   kiln_use: 'hub' | 'mobile' | null;
   kiln_photo_url?: string | null;
@@ -236,8 +239,8 @@ const BATCH_LIST_SELECT = `
   kontikkis (
     id,
     use_model,
-    zone_id,
-    zone:zones (
+    cluster_id,
+    cluster:clusters (
       id,
       name
     )
@@ -271,8 +274,8 @@ const BATCH_DETAIL_SELECT = `
     id,
     use_model,
     module_id,
-    zone_id,
-    zone:zones (
+    cluster_id,
+    cluster:clusters (
       id,
       name
     )
@@ -375,6 +378,37 @@ export class PyrolysisBatchesService {
     return this.findRainbowById(id);
   }
 
+  async remove(user: AuthenticatedUser, id: string): Promise<void> {
+    if (user.role !== 'admin') {
+      throw new ForbiddenException('Only an admin can delete a kiln run.');
+    }
+
+    const { data, error } = await this.db.rpc('admin_delete_kiln_run', {
+      p_batch_id: id,
+    });
+    if (error) throw new BadRequestException(error.message);
+    const registry: unknown = data;
+    if (registry !== 'csi' && registry !== 'rainbow') {
+      throw new BadRequestException('This kiln run no longer exists.');
+    }
+
+    this.logger.warn(`Kiln run ${registry} ${id} deleted by admin ${user.id}`);
+
+    try {
+      await this.fingerprints.clearRun(registry, id);
+    } catch (clearError) {
+      const message = clearError instanceof Error ? clearError.message : 'unknown error';
+      this.logger.warn(`Photo duplicate cleanup skipped for ${registry} ${id}: ${message}`);
+    }
+
+    if (registry === 'rainbow') {
+      const { error: refreshError } = await this.db.rpc('refresh_due_rainbow_production_batches');
+      if (refreshError) {
+        this.logger.warn(`Biochar tonne refresh skipped: ${refreshError.message}`);
+      }
+    }
+  }
+
   async submitBatchStatus(
     user: AuthenticatedUser,
     batchId: string,
@@ -382,11 +416,7 @@ export class PyrolysisBatchesService {
   ): Promise<PyrolysisBatchDetail> {
     this.assertCanReview(user);
     const existing = await this.findById(user, batchId);
-    if (existing.protocol === 'rainbow') {
-      throw new BadRequestException(
-        'Rainbow kiln photos are evidence on the batch. This review form is for CSI batches.',
-      );
-    }
+    const registry = existing.protocol === 'rainbow' ? 'rainbow' : 'csi';
     if (existing.temperature_flagged) {
       throw new BadRequestException(
         existing.temperature_block_message ??
@@ -398,7 +428,7 @@ export class PyrolysisBatchesService {
     const now = new Date().toISOString();
 
     const { data: batchStatus, error: statusError } = await this.db
-      .from('csi_pyrolysis_batch_status')
+      .from(`${registry}_pyrolysis_batch_status`)
       .upsert(
         {
           batch_id: batchId,
@@ -418,14 +448,15 @@ export class PyrolysisBatchesService {
     const batchStatusId = batchStatus.id as string;
 
     const { error: deleteError } = await this.db
-      .from('csi_pyrolysis_batch_status_flags')
+      .from(`${registry}_pyrolysis_batch_status_flags`)
       .delete()
       .eq('batch_status_id', batchStatusId);
 
     if (deleteError) throw new BadRequestException(deleteError.message);
 
-    if (payload.flags.length > 0) {
-      const flagRows = payload.flags.map((flag) => ({
+    const flags = payload.flags ?? [];
+    if (flags.length > 0) {
+      const flagRows = flags.map((flag) => ({
         batch_status_id: batchStatusId,
         target_type: flag.target_type,
         target_key: flag.target_key,
@@ -434,7 +465,7 @@ export class PyrolysisBatchesService {
       }));
 
       const { error: insertError } = await this.db
-        .from('csi_pyrolysis_batch_status_flags')
+        .from(`${registry}_pyrolysis_batch_status_flags`)
         .insert(flagRows);
 
       if (insertError) throw new BadRequestException(insertError.message);
@@ -535,6 +566,7 @@ export class PyrolysisBatchesService {
         id,
         batch_number,
         generated_batch_code,
+        kiln_run_code,
         kontikki_id,
         kontikki_code,
         session_id,
@@ -550,7 +582,7 @@ export class PyrolysisBatchesService {
         location_lng,
         location_address,
         comment,
-        zone_name,
+        cluster_name,
         created_at,
         updated_at,
         uploaded_at,
@@ -577,14 +609,24 @@ export class PyrolysisBatchesService {
         kontikkis (
           id,
           use_model,
-          zone_id,
-          zone:zones (
+          cluster_id,
+          cluster:clusters (
             id,
             name
           )
+        ),
+        rainbow_pyrolysis_batch_status (
+          id,
+          status,
+          reviewed_at,
+          reviewer_notes,
+          rainbow_pyrolysis_batch_status_flags (
+            target_type,
+            target_key,
+            notes
+          )
         )
       `)
-      .eq('submission_status', 'submitted')
       .order('updated_at', { ascending: false });
 
     if (error) throw new BadRequestException(error.message);
@@ -593,12 +635,15 @@ export class PyrolysisBatchesService {
       const session = this.unwrap(row.rainbow_pyrolysis_sessions);
       const operator = this.unwrap(session?.users);
       const kontikki = this.unwrap(row.kontikkis);
-      const zone = this.unwrap(kontikki?.zone);
+      const cluster = this.unwrap(kontikki?.cluster);
       const numeric = (value: unknown) => (value != null ? Number(value) : null);
+      const batchStatus = this.unwrap(row.rainbow_pyrolysis_batch_status);
+      const flags = this.unwrapArray(batchStatus?.rainbow_pyrolysis_batch_status_flags);
       const item: PyrolysisBatchListItem = {
         id: row.id as string,
         batch_number: (row.batch_number as string) ?? null,
         generated_batch_code: (row.generated_batch_code as string) ?? null,
+        kiln_run_code: (row.kiln_run_code as string) ?? null,
         kontikki_id: row.kontikki_id as string,
         kontikki_code: row.kontikki_code as string,
         kiln_use: this.kilnUse(kontikki?.use_model),
@@ -609,14 +654,14 @@ export class PyrolysisBatchesService {
         entered_by_name: entryPersonName(operator as { first_name?: string | null; last_name?: string | null; full_name?: string | null }),
         entered_at: (row.info_saved_at as string) ?? (row.created_at as string) ?? null,
         uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
-        zone_id: (kontikki?.zone_id as string) ?? null,
-        zone_name:
-          (zone?.name as string) ?? (row.zone_name as string) ?? '—',
+        cluster_id: (kontikki?.cluster_id as string) ?? null,
+        cluster_name:
+          (cluster?.name as string) ?? (row.cluster_name as string) ?? '—',
         yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
         volume_percent: row.volume_percent != null ? Number(row.volume_percent) : null,
         pyrolysis_completed: Boolean(row.production_completed),
-        review_status: 'pending' as PyrolysisBatchStatusValue,
-        reviewed_at: null,
+        review_status: (batchStatus?.status as PyrolysisBatchStatusValue) ?? 'pending',
+        reviewed_at: (batchStatus?.reviewed_at as string) ?? null,
         feedstock_name: (row.feedstock_name as string) ?? null,
         feedstock_id: (row.feedstock_id as string) ?? null,
         feedstock_quantity: numeric(row.feedstock_quantity),
@@ -626,8 +671,13 @@ export class PyrolysisBatchesService {
         location_lng: numeric(row.location_lng),
         location_address: (row.location_address as string) ?? null,
         comment: (row.comment as string) ?? null,
-        reviewer_notes: null,
-        review_flag_text: ['Rainbow'],
+        reviewer_notes: (batchStatus?.reviewer_notes as string) ?? null,
+        review_flag_text: [
+          'Rainbow',
+          ...flags.flatMap((flag) =>
+            [flag.target_type, flag.target_key, flag.notes].filter(Boolean).map(String),
+          ),
+        ],
         moisture_readings: [],
         created_at: row.created_at as string | undefined,
         updated_at: row.updated_at as string | undefined,
@@ -657,10 +707,31 @@ export class PyrolysisBatchesService {
           capacity,
           biochar_bulk_density_kg_m3,
           module_id,
-          zone_id,
-          zone:zones (
+          cluster_id,
+          cluster:clusters (
             id,
             name
+          )
+        ),
+        rainbow_pyrolysis_batch_status (
+          id,
+          batch_id,
+          status,
+          reviewer_notes,
+          reviewed_by,
+          reviewed_at,
+          created_at,
+          updated_at,
+          reviewer:reviewed_by (
+            id,
+            full_name
+          ),
+          rainbow_pyrolysis_batch_status_flags (
+            id,
+            target_type,
+            target_key,
+            status,
+            notes
           )
         )
       `)
@@ -673,7 +744,7 @@ export class PyrolysisBatchesService {
     const session = this.unwrap(data.rainbow_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(data.kontikkis);
-    const zone = this.unwrap(kontikki?.zone);
+    const cluster = this.unwrap(kontikki?.cluster);
     const batch = this.mapBatch(data);
     const sensor_logs = await this.sensorLogsForPyrolysis(data.kontikki_id as string, data);
     const run_proof = await this.rainbowRunProof(id, data);
@@ -692,8 +763,8 @@ export class PyrolysisBatchesService {
       session_completed_at: (session?.completed_at as string) ?? null,
       operator_id: session?.operator_id as string,
       operator_name: (operator?.full_name as string) ?? '—',
-      zone_id: (kontikki?.zone_id as string) ?? (data.zone_id as string) ?? null,
-      zone_name: (zone?.name as string) ?? (data.zone_name as string) ?? '—',
+      cluster_id: (kontikki?.cluster_id as string) ?? (data.cluster_id as string) ?? null,
+      cluster_name: (cluster?.name as string) ?? (data.cluster_name as string) ?? '—',
       protocol: 'rainbow',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
@@ -721,7 +792,7 @@ export class PyrolysisBatchesService {
       feedstock_photo_url: (data.feedstock_photo_url as string) ?? null,
       feedstock_size_photo_url: (data.feedstock_size_photo_url as string) ?? null,
       sample_photo_url: (data.sample_photo_url as string) ?? null,
-      batch_status: null,
+      batch_status: this.mapBatchStatus(data.rainbow_pyrolysis_batch_status, 'rainbow'),
       mixing_entries: [],
       photo_matches: await this.photoMatches('rainbow', id),
       ...this.temperatureCreditFields(sensor_logs),
@@ -761,7 +832,7 @@ export class PyrolysisBatchesService {
     const session = this.unwrap(row.csi_pyrolysis_sessions);
     const operator = this.unwrap(session?.users);
     const kontikki = this.unwrap(row.kontikkis);
-    const zone = this.unwrap(kontikki?.zone);
+    const cluster = this.unwrap(kontikki?.cluster);
     const batchStatus = this.unwrap(row.csi_pyrolysis_batch_status);
     const flags = this.unwrapArray(batchStatus?.csi_pyrolysis_batch_status_flags);
     const numeric = (value: unknown) => (value != null ? Number(value) : null);
@@ -780,8 +851,8 @@ export class PyrolysisBatchesService {
       entered_by_name: entryPersonName(operator as { first_name?: string | null; last_name?: string | null; full_name?: string | null }),
       entered_at: (row.info_saved_at as string) ?? (row.created_at as string) ?? null,
       uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
-      zone_id: (kontikki?.zone_id as string) ?? null,
-      zone_name: (zone?.name as string) ?? '—',
+      cluster_id: (kontikki?.cluster_id as string) ?? null,
+      cluster_name: (cluster?.name as string) ?? '—',
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       pyrolysis_completed: Boolean(row.pyrolysis_completed),
       review_status: (batchStatus?.status as PyrolysisBatchStatusValue) ?? 'pending',
@@ -807,18 +878,10 @@ export class PyrolysisBatchesService {
     };
   }
 
-  private mapDetail(
-    row: Record<string, unknown>,
-  ): Omit<PyrolysisBatchDetail, 'mixing_entries' | 'photo_matches'> {
-    const session = this.unwrap(row.csi_pyrolysis_sessions);
-    const operator = this.unwrap(session?.users);
-    const kontikki = this.unwrap(row.kontikkis);
-    const zone = this.unwrap(kontikki?.zone);
-    const batchStatusRow = this.unwrap(row.csi_pyrolysis_batch_status);
-    const flags = this.unwrapArray(batchStatusRow?.csi_pyrolysis_batch_status_flags);
-
-    const batch = this.mapBatch(row);
-    const batch_status: PyrolysisBatchStatusRecord | null = batchStatusRow
+  private mapBatchStatus(value: unknown, registry: 'csi' | 'rainbow'): PyrolysisBatchStatusRecord | null {
+    const batchStatusRow = this.unwrap(value);
+    const flags = this.unwrapArray(batchStatusRow?.[`${registry}_pyrolysis_batch_status_flags`]);
+    return batchStatusRow
       ? {
           id: batchStatusRow.id as string,
           batch_id: batchStatusRow.batch_id as string,
@@ -840,6 +903,17 @@ export class PyrolysisBatchesService {
           ),
         }
       : null;
+  }
+
+  private mapDetail(
+    row: Record<string, unknown>,
+  ): Omit<PyrolysisBatchDetail, 'mixing_entries' | 'photo_matches'> {
+    const session = this.unwrap(row.csi_pyrolysis_sessions);
+    const operator = this.unwrap(session?.users);
+    const kontikki = this.unwrap(row.kontikkis);
+    const cluster = this.unwrap(kontikki?.cluster);
+    const batch = this.mapBatch(row);
+    const batch_status = this.mapBatchStatus(row.csi_pyrolysis_batch_status, 'csi');
 
     return {
       ...batch,
@@ -847,8 +921,8 @@ export class PyrolysisBatchesService {
       session_completed_at: (session?.completed_at as string) ?? null,
       operator_id: session?.operator_id as string,
       operator_name: (operator?.full_name as string) ?? '—',
-      zone_id: (kontikki?.zone_id as string) ?? null,
-      zone_name: (zone?.name as string) ?? '—',
+      cluster_id: (kontikki?.cluster_id as string) ?? null,
+      cluster_name: (cluster?.name as string) ?? '—',
       protocol: 'csi',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: null,
@@ -871,6 +945,7 @@ export class PyrolysisBatchesService {
       submission_status: ((row.submission_status as string) ?? 'draft') as PyrolysisBatchRecord['submission_status'],
       batch_number: (row.batch_number as string) ?? null,
       generated_batch_code: (row.generated_batch_code as string) ?? null,
+      kiln_run_code: (row.kiln_run_code as string) ?? null,
       feedstock_quantity: numeric(row.feedstock_quantity),
       avg_feedstock_size_cm: numeric(row.avg_feedstock_size_cm),
       feedstock_id: (row.feedstock_id as string) ?? null,
@@ -1075,6 +1150,7 @@ export class PyrolysisBatchesService {
       feedstock_class: feedstockClass,
       required_moisture_count: rainbowRequiredMoistureCount(
         (row.feedstock_name as string) ?? null,
+        row.feedstock_quantity != null ? Number(row.feedstock_quantity) : null,
       ),
       moisture_mean: mean,
       moisture_mean_limit: rainbowMoistureMeanLimit(feedstockClass),
@@ -1086,6 +1162,7 @@ export class PyrolysisBatchesService {
         })),
         (row.feedstock_name as string) ?? null,
         feedstockClass,
+        row.feedstock_quantity != null ? Number(row.feedstock_quantity) : null,
       ),
       moisture,
       layers: (loadRows ?? []).map((item) => ({
@@ -1098,6 +1175,8 @@ export class PyrolysisBatchesService {
       flame_curtain_captured_at: this.capturedAt(row.flame_curtain_photo_metadata),
       volume_level_photo_url: (row.volume_level_photo_url as string) ?? null,
       volume_level_captured_at: this.capturedAt(row.volume_level_photo_metadata),
+      biochar_volume_liters: row.biochar_volume_liters != null ? Number(row.biochar_volume_liters) : null,
+      biochar_mass_kg: row.biochar_mass_kg != null ? Number(row.biochar_mass_kg) : null,
       quench_start_photo_url: (row.quench_start_photo_url as string) ?? null,
       quench_start_captured_at: this.capturedAt(row.quench_start_photo_metadata),
       quench_end_photo_url: (row.quench_end_photo_url as string) ?? null,

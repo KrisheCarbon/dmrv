@@ -76,6 +76,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "DMRV needs camera access to scan sample QR codes and capture field photos.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-media-library",
         {
           "photosPermission": "DMRV needs access to save photos to your gallery.",

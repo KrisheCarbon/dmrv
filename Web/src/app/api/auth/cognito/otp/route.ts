@@ -7,6 +7,7 @@ import {
 } from "@krishecarbon/shared";
 import { CognitoRequestError, sendEmailOtp, verifyEmailOtp } from "@/lib/cognitoApi";
 import { attachPortalSession } from "@/lib/cognitoCookies";
+import { notifyPortalLogin } from "@/lib/portalLoginAlert";
 import { accountCanSignIn, sessionIsActive } from "@/lib/signInGate";
 
 export async function POST(request: Request) {
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
     }
     const response = NextResponse.json({ ok: true });
     attachPortalSession(response, session);
+    await notifyPortalLogin(session.idToken, { method: "Email code", request });
     return response;
   } catch (error) {
     const message =

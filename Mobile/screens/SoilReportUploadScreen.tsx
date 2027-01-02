@@ -229,7 +229,6 @@ export default function SoilReportUploadScreen({ route, navigation }) {
               ? "Retake photo of results"
               : "Take photo of results"
           }
-          hint="Photograph the lab sheet, or upload a PDF above."
         />
 
         <PrimaryButton

@@ -97,6 +97,11 @@ export default function PyrolysisBatchDetailView({
     <div className="space-y-3">
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <dl>
+          {data.protocol === "rainbow" ? (
+            <DetailRow label="Kiln run ID">
+              {data.kiln_run_code?.trim() ? data.kiln_run_code : "—"}
+            </DetailRow>
+          ) : null}
           <DetailRow label="Field batch">
             {data.batch_number?.trim() ? data.batch_number : "—"}
           </DetailRow>
@@ -108,16 +113,16 @@ export default function PyrolysisBatchDetailView({
           <DetailRow label="Line">
             {data.kiln_use === "mobile" ? "Mobile" : data.kiln_use === "hub" ? "Hub" : "—"}
           </DetailRow>
-          <DetailRow label="Zone">
-            {data.zone_id ? (
+          <DetailRow label="Cluster">
+            {data.cluster_id ? (
               <Link
-                href={`/network/zones/${data.zone_id}`}
+                href={`/network/clusters/${data.cluster_id}`}
                 className="font-medium text-brand-dark hover:underline"
               >
-                {data.zone_name}
+                {data.cluster_name}
               </Link>
             ) : (
-              data.zone_name
+              data.cluster_name
             )}
           </DetailRow>
           <DetailRow label="Operator">{data.operator_name}</DetailRow>
@@ -162,7 +167,12 @@ export default function PyrolysisBatchDetailView({
       {PYROLYSIS_BATCH_STATUS_SECTION_KEYS.map((section) => {
         if (data.protocol === "rainbow" && CSI_ONLY_SECTIONS.has(section)) return null;
         const savedSectionFlag = savedFlags.get(`section:${section}`);
-        const photoKeys = photosForBatchStatusSection(section);
+        const photoKeys = [
+          ...photosForBatchStatusSection(section),
+          ...(section === "info" && data.feedstock_size_photo_url
+            ? (["feedstock_size_photo"] as const)
+            : []),
+        ];
 
         return (
           <div key={section} className="space-y-3">
@@ -227,11 +237,25 @@ export default function PyrolysisBatchDetailView({
                     ? `${workflow.feedstock_quantity} kg`
                     : "—"}
                 </DetailRow>
-                <DetailRow label="Avg. size">
-                  {workflow.avg_feedstock_size_cm != null
-                    ? `${workflow.avg_feedstock_size_cm} cm`
-                    : "—"}
-                </DetailRow>
+                {data.protocol === "rainbow" ? (
+                  <>
+                    <DetailRow label="Biochar volume">
+                      {data.run_proof?.biochar_volume_liters != null
+                        ? `${data.run_proof.biochar_volume_liters} L`
+                        : "—"}
+                    </DetailRow>
+                    <DetailRow label="Biochar produced">
+                      {data.run_proof?.biochar_mass_kg != null
+                        ? `${data.run_proof.biochar_mass_kg} kg`
+                        : "—"}
+                    </DetailRow>
+                  </>
+                ) : null}
+                {workflow.avg_feedstock_size_cm != null ? (
+                  <DetailRow label="Avg. size">
+                    {`${workflow.avg_feedstock_size_cm} cm`}
+                  </DetailRow>
+                ) : null}
                 <DetailRow label="Location">
                   {workflow.location?.address ??
                     (workflow.location

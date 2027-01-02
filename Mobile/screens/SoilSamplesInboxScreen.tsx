@@ -13,6 +13,7 @@ import SoilSampleTracker from "../components/SoilSampleTracker";
 import FormPicker from "../components/FormPicker";
 import AddEntryButton from "../components/AddEntryButton";
 import DraftEntryCard from "../components/DraftEntryCard";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 import { NETWORK_FORM_DRAFTS, clearFormDraft, readFormDraft } from "../utils/formDrafts";
 import { listAllSoilTests } from "../services/farmersNetworkService";
 import { getFarmerByIdLocal } from "../services/farmerService";
@@ -30,7 +31,7 @@ type Row = {
   status: string | null;
   stage: SoilSampleStage;
   collector: string | null;
-  pendingUpload: boolean;
+  uploadStatus: string | null;
 };
 
 type Filter = "all" | "waiting_pickup" | "ready_to_test" | "tested";
@@ -83,7 +84,7 @@ export default function SoilSamplesInboxScreen({ navigation }) {
           status: test.status,
           stage: soilSampleStage(test.status),
           collector: test.collectedByName,
-          pendingUpload: test.uploadStatus !== "synced",
+          uploadStatus: test.uploadStatus,
         };
       }),
     );
@@ -192,7 +193,12 @@ export default function SoilSamplesInboxScreen({ navigation }) {
           >
             <View style={styles.cardTop}>
               <Text style={styles.code}>{item.sampleCode || "Number pending"}</Text>
-              {item.pendingUpload ? <Text style={styles.pending}>Not uploaded</Text> : null}
+              <SyncStatusBadge
+                state={syncBadgeState({
+                  submitted: true,
+                  uploadStatus: item.uploadStatus,
+                })}
+              />
             </View>
             <Text style={styles.name}>
               {item.farmerName}
@@ -267,11 +273,6 @@ const styles = StyleSheet.create({
     color: colors.brunswick,
     fontSize: typeScale.body,
     letterSpacing: 0.5,
-  },
-  pending: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.label,
-    color: colors.warning,
   },
   name: {
     fontFamily: fonts.medium,

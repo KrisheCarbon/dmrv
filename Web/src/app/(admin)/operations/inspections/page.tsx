@@ -22,7 +22,7 @@ import {
   listInspections,
   type InspectionRecord,
 } from "./actions";
-import type { OpsZone } from "../trainings/actions";
+import type { OpsCluster } from "../trainings/actions";
 
 function formatWhen(value: string): string {
   const date = new Date(value);
@@ -49,7 +49,7 @@ export default function OperationsInspectionsPage() {
   const adding = searchParams.get("new") === "1";
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<InspectionRecord[]>([]);
-  const [zones, setZones] = useState<OpsZone[]>([]);
+  const [clusters, setClusters] = useState<OpsCluster[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export default function OperationsInspectionsPage() {
         getInspectionOptions(),
       ]);
       setRows(inspections);
-      setZones(options.zones);
+      setClusters(options.clusters);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load inspections.");
     } finally {
@@ -88,7 +88,7 @@ export default function OperationsInspectionsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Inspections</h1>
           <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            One zone per visit, with the report and photos.
+            One cluster per visit, with the report and photos.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -98,13 +98,13 @@ export default function OperationsInspectionsPage() {
             columns={[
               { label: "Date and time", key: "when" },
               { label: "Inspector", key: "inspector" },
-              { label: "Zone", key: "zone" },
+              { label: "Cluster", key: "cluster" },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               inspector: row.inspector_name,
-              zone: row.zone.name,
+              cluster: row.cluster.name,
             }))}
           />
           {canManage && !adding ? (
@@ -130,7 +130,7 @@ export default function OperationsInspectionsPage() {
 
       {adding ? (
         <InspectionForm
-          zones={zones}
+          clusters={clusters}
           onCancel={() => router.back()}
           onSaved={() => {
             router.back();
@@ -147,20 +147,20 @@ export default function OperationsInspectionsPage() {
             columns={[
               { key: "when", label: "Date and time" },
               { key: "inspector", label: "Inspector", filterable: true },
-              { key: "zone", label: "Zone", filterable: true },
+              { key: "cluster", label: "Cluster", filterable: true },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               inspector: row.inspector_name,
-              zone: row.zone.name,
+              cluster: row.cluster.name,
             }))}
           />
           {selected ? (
             <section className="rounded-2xl border border-neutral-200 bg-white p-4">
               <h2 className="text-lg font-medium text-neutral-950">{selected.inspector_name}</h2>
               <p className="mt-1 text-sm text-neutral-500">
-                {formatWhen(selected.held_at)} · {selected.zone.name}
+                {formatWhen(selected.held_at)} · {selected.cluster.name}
               </p>
               <FileGroups files={selected.files} />
             </section>
@@ -172,17 +172,17 @@ export default function OperationsInspectionsPage() {
 }
 
 function InspectionForm({
-  zones,
+  clusters,
   onCancel,
   onSaved,
 }: {
-  zones: OpsZone[];
+  clusters: OpsCluster[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [heldAt, setHeldAt] = useState(localNow);
   const [inspector, setInspector] = useState("");
-  const [zoneId, setZoneId] = useState("");
+  const [clusterId, setClusterId] = useState("");
   const [report, setReport] = useState<File | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const [videos, setVideos] = useState<File[]>([]);
@@ -195,8 +195,8 @@ function InspectionForm({
       setError("Enter the inspector’s name.");
       return;
     }
-    if (!zoneId) {
-      setError("Select one zone.");
+    if (!clusterId) {
+      setError("Select one cluster.");
       return;
     }
     if (!report) {
@@ -217,7 +217,7 @@ function InspectionForm({
       await createInspection({
         held_at: new Date(heldAt).toISOString(),
         inspector_name: inspector.trim(),
-        zone_id: zoneId,
+        cluster_id: clusterId,
         files,
       });
       onSaved();
@@ -241,16 +241,16 @@ function InspectionForm({
         />
       </label>
       <label className="block max-w-md space-y-1">
-        <span className="text-xs font-medium text-neutral-700">Zone</span>
+        <span className="text-xs font-medium text-neutral-700">Cluster</span>
         <select
-          value={zoneId}
-          onChange={(event) => setZoneId(event.target.value)}
+          value={clusterId}
+          onChange={(event) => setClusterId(event.target.value)}
           className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-3 text-base"
         >
-          <option value="">Select one zone</option>
-          {zones.map((zone) => (
-            <option key={zone.id} value={zone.id}>
-              {zone.name}
+          <option value="">Select one cluster</option>
+          {clusters.map((cluster) => (
+            <option key={cluster.id} value={cluster.id}>
+              {cluster.name}
             </option>
           ))}
         </select>

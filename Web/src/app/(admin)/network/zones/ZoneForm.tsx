@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import LocationPicker from "@/components/maps/Locationpicker";
-import SiteBoundaryMap from "@/components/maps/SiteBoundaryMap";
 import SignedStorageLink from "@/components/SignedStorageLink";
 import { ZONE_DOCS_BUCKET, ORGANIZATION_DOCUMENT_ACCEPT } from "@/lib/privateStorage";
-import { browserData } from "@/lib/awsDataBrowser";
 import {
   deleteZoneDoc,
   fileNameFromZoneDocPath,
@@ -14,37 +12,11 @@ import {
   uploadZoneOtherDoc,
   type ZoneDocType,
 } from "@/lib/uploadZoneDocs";
-import { createZone, listZoneClusterClaims, updateZone } from "./actions";
-import { listClusters, listClusterVillages } from "../clusters/actions";
+import { createZone, updateZone } from "./actions";
 import { unwrapQuery } from "@/lib/queryResult";
-import {
-  affiliationFromZone,
-  affiliationToSelectValue,
-  buildZoneSavePayload,
-  createEmptySiteDraft,
-  EMPTY_AFFILIATION,
-  extractSupervisorIds,
-  splitClusterAssignments,
-  validateZoneClusters,
-  isSiteComplete,
-  resolveSiteAffiliation,
-  selectValueToAffiliation,
-  siteToDraft,
-  validateZoneCore,
-  normalizeOtherDocumentPaths,
-} from "./zoneLib";
+import { buildZoneSavePayload, validateZoneCore, normalizeOtherDocumentPaths } from "./zoneLib";
 import type { ZoneSavePayload } from "./zoneLib";
-import type { ClusterVillageRecord } from "@krishecarbon/shared";
-import type {
-  AffiliationFields,
-  ZoneClass,
-  ZoneDetail,
-  ZoneStatus,
-  LocationValue,
-  ZoneRegistry,
-  ZoneSiteDraft,
-  ZoneSiteModel,
-} from "@/types";
+import type { ZoneClass, ZoneDetail, ZoneStatus, LocationValue } from "@/types";
 
 interface ZoneFormProps {
   mode: "create" | "edit";
@@ -58,32 +30,6 @@ const inputClass =
 const labelClass = "text-sm font-medium text-neutral-800";
 const sectionEyebrowClass =
   "text-xs font-medium uppercase tracking-[0.18em] text-neutral-500";
-const operationModelOptions: Array<{
-  value: ZoneSiteModel;
-  title: string;
-  description: string;
-  detail: string;
-}> = [
-  {
-    value: "hub",
-    title: "Hub",
-    description: "Zone works from fixed project sites.",
-    detail: "Next, choose the hub clusters, then register the sites.",
-  },
-  {
-    value: "mobile",
-    title: "Mobile",
-    description: "Zone operates without fixed project sites.",
-    detail: "Next, choose the clusters this mobile zone covers.",
-  },
-  {
-    value: "both",
-    title: "Hub + Mobile",
-    description: "Zone has fixed sites and mobile operations.",
-    detail: "Next, say which clusters are hub and which are mobile.",
-  },
-];
-
 type ZoneDocState = {
   pendingFile: File | null;
   existingUrl: string | null;
@@ -212,15 +158,10 @@ export default function ZoneForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [zoneId, setZoneId] = useState<string | null>(data?.id ?? null);
-  const [generatedZoneCode, setGeneratedZoneCode] = useState(
-    data?.zone_code ?? null,
-  );
+  const zoneId = data?.id ?? null;
+  const generatedZoneCode = data?.zone_code ?? null;
   const [registryZoneId, setRegistryZoneId] = useState(
     data?.registry_zone_id ?? "",
-  );
-  const [registry, setRegistry] = useState<ZoneRegistry | "">(
-    data?.registry ?? "",
   );
   const [name, setName] = useState(data?.name ?? "");
   const [zoneClass, setZoneClass] = useState<ZoneClass>(
@@ -234,33 +175,6 @@ export default function ZoneForm({
   const [contactName, setContactName] = useState(data?.contact_name ?? "");
   const [email, setEmail] = useState(data?.email ?? "");
   const [mobileNumber, setMobileNumber] = useState(data?.mobile_number ?? "");
-  const [productionStartedOn, setProductionStartedOn] = useState(
-    data?.production_started_on?.slice(0, 10) ?? "",
-  );
-  const [affiliation, setAffiliation] = useState(
-    data ? affiliationFromZone(data) : EMPTY_AFFILIATION,
-  );
-  const [operationModel, setOperationModel] = useState<ZoneSiteModel | "">(
-    data?.operation_model ?? "",
-  );
-  const [confirmedSites, setConfirmedSites] = useState<ZoneSiteDraft[]>(
-    () => (data?.zone_sites ?? []).map(siteToDraft),
-  );
-  const [draftSites, setDraftSites] = useState<ZoneSiteDraft[]>([]);
-  const [supervisorIds, setSupervisorIds] = useState<string[]>(() =>
-    extractSupervisorIds(data?.zone_supervisors),
-  );
-  const initialClusters = splitClusterAssignments(
-    data?.zone_clusters,
-    data?.operation_model,
-  );
-  const [hubClusterIds, setHubClusterIds] = useState<string[]>(
-    initialClusters.hub,
-  );
-  const [mobileClusterIds, setMobileClusterIds] = useState<string[]>(
-    initialClusters.mobile,
-  );
-  const [villages, setVillages] = useState<ClusterVillageRecord[]>([]);
   const [contractDoc, setContractDoc] = useState(() =>
     createDocState(data?.contract_url),
   );
@@ -277,92 +191,12 @@ export default function ZoneForm({
     string[]
   >([]);
   const saveInFlight = useRef(false);
-  const operationModelSectionRef = useRef<HTMLElement>(null);
-  const previousOperationModel = useRef(operationModel);
-
-  const usesHub = operationModel === "hub" || operationModel === "both";
-  const sitesRequired = usesHub && hubClusterIds.length > 0;
-  const selectedOperationModel = operationModelOptions.find(
-    (option) => option.value === operationModel,
-  );
-
-  useEffect(() => {
-    void listClusterVillages()
-      .then((result) => {
-        setVillages(unwrapQuery(result, "Failed to load villages"));
-      })
-      .catch(() => setVillages([]));
-  }, []);
-
-  useEffect(() => {
-    const ready = sitesRequired && hubClusterIds.length > 0;
-    if (ready && draftSites.length === 0) {
-      setDraftSites([createEmptySiteDraft()]);
-    }
-    if (!sitesRequired) {
-      setDraftSites([]);
-      if (!isEdit) setConfirmedSites([]);
-    }
-  }, [sitesRequired, hubClusterIds.length, draftSites.length, isEdit]);
-
-  useEffect(() => {
-    if (previousOperationModel.current === operationModel) return;
-    previousOperationModel.current = operationModel;
-    if (!operationModel) return;
-
-    const main = document.getElementById("admin-main-scroll");
-    if (!main) return;
-
-    requestAnimationFrame(() => {
-      const maxScroll = Math.max(0, main.scrollHeight - main.clientHeight);
-      if (main.scrollTop > maxScroll) {
-        main.scrollTop = maxScroll;
-      }
-
-      operationModelSectionRef.current?.scrollIntoView({
-        block: "nearest",
-        behavior: "auto",
-      });
-    });
-  }, [operationModel]);
-
-  function handleOperationModelChange(model: ZoneSiteModel) {
-    if (model === operationModel) return;
-    setOperationModel(model);
-    setError(null);
-    if (model === "hub") setMobileClusterIds([]);
-    if (model === "mobile") setHubClusterIds([]);
-  }
-
-  function hubVillageIds() {
-    const hub = new Set(hubClusterIds);
-    return new Set(
-      villages
-        .filter((village) => hub.has(village.cluster_id))
-        .map((village) => village.id),
-    );
-  }
-
-  function pruneSiteVillages(sites: ZoneSiteDraft[]) {
-    const allowed = hubVillageIds();
-    return sites.map((site) => ({
-      ...site,
-      villageIds: site.villageIds.filter((id) => allowed.has(id)),
-    }));
-  }
 
   async function handleSave() {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
     setSaving(true);
     setError(null);
-
-    if (!registry) {
-      setError("Select a registry: CSI or Rainbow.");
-      setSaving(false);
-      saveInFlight.current = false;
-      return;
-    }
 
     if (!zoneLocation) {
       setError("Zone location is required.");
@@ -377,8 +211,6 @@ export default function ZoneForm({
       email,
       mobileNumber,
       zoneLocation,
-      affiliation,
-      registry,
     });
     if (coreError) {
       setError(coreError);
@@ -387,33 +219,9 @@ export default function ZoneForm({
       return;
     }
 
-    const modelForClusters: ZoneSiteModel | "" =
-      hubClusterIds.length > 0 && mobileClusterIds.length > 0
-        ? "both"
-        : hubClusterIds.length > 0
-          ? "hub"
-          : mobileClusterIds.length > 0
-            ? "mobile"
-            : "";
-
-    if (modelForClusters) {
-      const clusterError = validateZoneClusters(
-        modelForClusters,
-        hubClusterIds,
-        mobileClusterIds,
-      );
-      if (clusterError) {
-        setError(clusterError);
-        setSaving(false);
-        saveInFlight.current = false;
-        return;
-      }
-    }
-
     try {
       const payload = buildZoneSavePayload({
         registryZoneId,
-        registry,
         name,
         zoneClass,
         status,
@@ -421,12 +229,6 @@ export default function ZoneForm({
         contactName,
         email,
         mobileNumber,
-        affiliation,
-        operationModel: modelForClusters,
-        confirmedSites: [],
-        supervisorIds,
-        hubClusterIds,
-        mobileClusterIds,
         contractUrl: data?.contract_url,
         trainingCertUrl: data?.training_cert_url,
         otherDocumentUrls: normalizeOtherDocumentPaths(data ?? {}),
@@ -511,29 +313,6 @@ export default function ZoneForm({
         )}
 
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1">
-            <label className={labelClass}>Registry *</label>
-            <select
-              className={`${inputClass} ${data?.registry ? "bg-neutral-50 text-neutral-700" : ""}`}
-              value={registry}
-              disabled={Boolean(data?.registry)}
-              onChange={(e) =>
-                setRegistry(e.target.value as ZoneRegistry | "")
-              }
-            >
-              <option value="">Select registry</option>
-              <option value="csi">CSI</option>
-              <option value="rainbow">Rainbow</option>
-              {registry === "both" ? (
-                <option value="both">CSI + Rainbow (legacy)</option>
-              ) : null}
-            </select>
-            <p className="text-xs text-neutral-500">
-              {data?.registry
-                ? "Locked. CSI and Rainbow use different production tables, so this cannot be changed after registration."
-                : "Choose CSI or Rainbow now. This cannot be changed later because the two registries store different production data."}
-            </p>
-          </div>
           <input
             placeholder="Registry zone ID (optional)"
             className={inputClass}
@@ -573,16 +352,16 @@ export default function ZoneForm({
 
       <section className={`${sectionClass}`}>
         <div>
-          <p className={sectionEyebrowClass}>Contact</p>
+          <p className={sectionEyebrowClass}>Zone head</p>
           <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Contact details
+            Zone head
           </h3>
           <p className="mt-1 text-sm text-neutral-500">
-            The main contact and operating location for this zone.
+            The person who heads this zone and where the zone is.
           </p>
         </div>
         <input
-          placeholder="Contact name *"
+          placeholder="Zone head name *"
           className={inputClass}
           value={contactName}
           onChange={(e) => setContactName(e.target.value)}
@@ -602,12 +381,6 @@ export default function ZoneForm({
             onChange={(e) => setMobileNumber(e.target.value)}
           />
         </div>
-        <AffiliationSelect
-          label="Affiliation"
-          required
-          value={affiliation}
-          onChange={setAffiliation}
-        />
         <div className="space-y-2">
           <label className={labelClass}>Zone location *</label>
           <LocationPicker
@@ -616,17 +389,6 @@ export default function ZoneForm({
           />
         </div>
       </section>
-
-      <ClusterAssignmentSection
-        zoneId={zoneId}
-        model="both"
-        hubIds={hubClusterIds}
-        mobileIds={mobileClusterIds}
-        onHubChange={setHubClusterIds}
-        onMobileChange={setMobileClusterIds}
-      />
-
-      <SupervisorSection ids={supervisorIds} onChange={setSupervisorIds} />
 
       <section className={`${sectionClass}`}>
         <div>
@@ -734,66 +496,6 @@ export default function ZoneForm({
 }
 
 // --- Inline sub-components ---
-
-function AffiliationSelect({
-  value,
-  onChange,
-  label = "Affiliation",
-  required = false,
-}: {
-  value: AffiliationFields;
-  onChange: (value: AffiliationFields) => void;
-  label?: string;
-  required?: boolean;
-}) {
-  const [partners, setPartners] = useState<
-    Array<{ id: string; org_name: string }>
-  >([]);
-
-  useEffect(() => {
-    let ignore = false;
-    browserData()
-      .then((db) =>
-        db
-          .from("partner_organizations")
-          .select("id, org_name")
-          .is("deleted_at", null)
-          .order("org_name"),
-      )
-      .then(({ data }) => {
-        if (!ignore) setPartners(data ?? []);
-      })
-      .catch(() => {
-        if (!ignore) setPartners([]);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  return (
-    <div className="space-y-1">
-      <label className={labelClass}>
-        {label}
-        {required ? " *" : ""}
-      </label>
-      <select
-        className={inputClass}
-        value={affiliationToSelectValue(value)}
-        onChange={(e) => onChange(selectValueToAffiliation(e.target.value))}
-      >
-        <option value="">Select affiliation</option>
-        <option value="individual">Individual contributor</option>
-        <option value="krishe">From Krishe</option>
-        {partners.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.org_name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 function MultiDocumentUpload({
   label,
@@ -982,652 +684,5 @@ function DocumentUpload({
         />
       </label>
     </div>
-  );
-}
-
-function ClusterAssignmentSection({
-  zoneId,
-  model,
-  hubIds,
-  mobileIds,
-  onHubChange,
-  onMobileChange,
-}: {
-  zoneId?: string | null;
-  model: ZoneSiteModel;
-  hubIds: string[];
-  mobileIds: string[];
-  onHubChange: (ids: string[]) => void;
-  onMobileChange: (ids: string[]) => void;
-}) {
-  const [clusters, setClusters] = useState<Array<{ id: string; name: string }>>(
-    [],
-  );
-  const [taken, setTaken] = useState<Map<string, string>>(new Map());
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const [clusterResult, claimResult] = await Promise.all([
-          listClusters(),
-          listZoneClusterClaims(),
-        ]);
-        const clusterRows = unwrapQuery(clusterResult, "Failed to load clusters");
-        const claims = unwrapQuery(
-          claimResult,
-          "Failed to load cluster assignments",
-        );
-        setClusters(
-          clusterRows.map((cluster) => ({
-            id: cluster.id,
-            name: cluster.name.trim() || "Unnamed cluster",
-          })),
-        );
-        setTaken(
-          new Map(
-            claims
-              .filter((claim) => claim.zone_id !== zoneId)
-              .map((claim) => [claim.cluster_id, claim.zone_name]),
-          ),
-        );
-      } catch {
-        setClusters([]);
-        setTaken(new Map());
-      } finally {
-        setLoading(false);
-      }
-    }
-    void load();
-  }, [zoneId]);
-
-  const showHub = model === "hub" || model === "both";
-  const showMobile = model === "mobile" || model === "both";
-
-  return (
-    <section className={sectionClass}>
-      <div>
-        <p className={sectionEyebrowClass}>Clusters</p>
-        <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-          Clusters on this zone
-        </h3>
-        <p className="mt-1 text-sm text-neutral-500">
-          A cluster can belong to one zone only. Mark each cluster as hub or
-          mobile. The operating model for a kiln run is chosen on the production
-          batch.
-        </p>
-      </div>
-      {showHub ? (
-        <ClusterPicker
-          label="Hub clusters"
-          help="These clusters sit under the hub for this zone."
-          ids={hubIds}
-          blockedIds={mobileIds}
-          taken={taken}
-          clusters={clusters}
-          loading={loading}
-          onChange={onHubChange}
-        />
-      ) : null}
-      {showMobile ? (
-        <ClusterPicker
-          label="Mobile clusters"
-          help="These clusters sit under mobile for this zone."
-          ids={mobileIds}
-          blockedIds={hubIds}
-          taken={taken}
-          clusters={clusters}
-          loading={loading}
-          onChange={onMobileChange}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-function ClusterPicker({
-  label,
-  help,
-  ids,
-  blockedIds,
-  taken,
-  clusters,
-  loading,
-  onChange,
-}: {
-  label: string;
-  help: string;
-  ids: string[];
-  blockedIds: string[];
-  taken: Map<string, string>;
-  clusters: Array<{ id: string; name: string }>;
-  loading: boolean;
-  onChange: (ids: string[]) => void;
-}) {
-  const blocked = new Set([...blockedIds, ...taken.keys()]);
-  const selected = clusters.filter((cluster) => ids.includes(cluster.id));
-  const available = clusters.filter(
-    (cluster) => !ids.includes(cluster.id) && !blocked.has(cluster.id),
-  );
-
-  return (
-    <div className="space-y-2">
-      <div>
-        <p className={labelClass}>{label} *</p>
-        <p className="text-sm text-neutral-500">{help}</p>
-      </div>
-      <select
-        className={inputClass}
-        value=""
-        disabled={loading || available.length === 0}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (value && !ids.includes(value)) onChange([...ids, value]);
-          event.target.value = "";
-        }}
-      >
-        <option value="">
-          {loading
-            ? "Loading clusters..."
-            : available.length === 0
-              ? "No clusters left to add"
-              : "Add cluster..."}
-        </option>
-        {available.map((cluster) => (
-          <option key={cluster.id} value={cluster.id}>
-            {cluster.name}
-          </option>
-        ))}
-      </select>
-      {selected.length > 0 ? (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {selected.map((cluster) => (
-            <span
-              key={cluster.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-800"
-            >
-              {cluster.name}
-              <button
-                type="button"
-                onClick={() => onChange(ids.filter((id) => id !== cluster.id))}
-                className="ml-0.5 rounded-full px-1 text-neutral-400 transition hover:bg-neutral-200 hover:text-neutral-700"
-                aria-label={`Remove ${cluster.name}`}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm text-neutral-500">No clusters selected yet.</p>
-      )}
-    </div>
-  );
-}
-
-function SupervisorSection({
-  ids,
-  onChange,
-}: {
-  ids: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const [supervisors, setSupervisors] = useState<
-    Array<{ id: string; full_name: string }>
-  >([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchSupervisors() {
-      setLoading(true);
-
-      const db = await browserData();
-      const { data } = await db
-        .from("users")
-        .select("id, full_name")
-        .eq("role", "supervisor")
-        .order("full_name");
-
-      setSupervisors(
-        (data ?? []).map((user) => ({
-          id: user.id,
-          full_name: user.full_name?.trim() || "Unnamed supervisor",
-        })),
-      );
-
-      setLoading(false);
-    }
-
-    fetchSupervisors();
-  }, []);
-
-  const selectedSupervisors = supervisors.filter((supervisor) =>
-    ids.includes(supervisor.id),
-  );
-  const availableSupervisors = supervisors.filter(
-    (supervisor) => !ids.includes(supervisor.id),
-  );
-
-  function addSupervisor(supervisorId: string) {
-    if (!supervisorId || ids.includes(supervisorId)) return;
-    onChange([...ids, supervisorId]);
-  }
-
-  function removeSupervisor(supervisorId: string) {
-    onChange(ids.filter((id) => id !== supervisorId));
-  }
-
-  return (
-    <section className={sectionClass}>
-      <div className="space-y-2">
-        <div>
-          <p className={sectionEyebrowClass}>Team</p>
-          <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Supervisors
-          </h3>
-          <p className="mt-0.5 text-xs text-neutral-500">
-            Select one or more supervisors for this zone. They review the
-            work here. Climapreneurs on clusters in this zone run the kontikkis.
-          </p>
-        </div>
-
-        <select
-          className={inputClass}
-          value=""
-          disabled={loading || availableSupervisors.length === 0}
-          onChange={(e) => {
-            addSupervisor(e.target.value);
-            e.target.value = "";
-          }}
-        >
-          <option value="">
-            {loading
-              ? "Loading supervisors..."
-              : availableSupervisors.length === 0
-                ? selectedSupervisors.length > 0
-                  ? "All supervisors selected"
-                  : "No supervisors available"
-                : "Add supervisor..."}
-          </option>
-          {availableSupervisors.map((supervisor) => (
-            <option key={supervisor.id} value={supervisor.id}>
-              {supervisor.full_name}
-            </option>
-          ))}
-        </select>
-
-        {selectedSupervisors.length > 0 ? (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {selectedSupervisors.map((supervisor) => (
-              <span
-                key={supervisor.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-800"
-              >
-                <span className="text-neutral-500" aria-hidden>
-                  &#9679;
-                </span>
-                {supervisor.full_name}
-                <button
-                  type="button"
-                  onClick={() => removeSupervisor(supervisor.id)}
-                  className="ml-0.5 rounded-full px-1 text-neutral-400 transition hover:bg-neutral-200 hover:text-neutral-700"
-                  aria-label={`Remove ${supervisor.full_name}`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-neutral-500">No supervisors selected yet.</p>
-        )}
-
-        {!loading && supervisors.length === 0 ? (
-          <p className="text-xs text-amber-700">
-            No supervisor accounts found. Add supervisors under Users first.
-          </p>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
-function VillagePicker({
-  villages,
-  ids,
-  onChange,
-}: {
-  villages: ClusterVillageRecord[];
-  ids: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const selected = villages.filter((village) => ids.includes(village.id));
-  const available = villages.filter((village) => !ids.includes(village.id));
-
-  return (
-    <div className="space-y-2">
-      <div>
-        <p className={labelClass}>Villages</p>
-        <p className="text-sm text-neutral-500">
-          Optional. These are the villages in the hub clusters chosen above.
-        </p>
-      </div>
-      <select
-        className={inputClass}
-        value=""
-        disabled={available.length === 0}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (value && !ids.includes(value)) onChange([...ids, value]);
-          event.target.value = "";
-        }}
-      >
-        <option value="">
-          {villages.length === 0
-            ? "No villages in the hub clusters"
-            : available.length === 0
-              ? "All of those villages are added"
-              : "Add a village..."}
-        </option>
-        {available.map((village) => (
-          <option key={village.id} value={village.id}>
-            {village.village_name}
-            {village.cluster_name ? ` · ${village.cluster_name}` : ""}
-          </option>
-        ))}
-      </select>
-      {selected.length > 0 ? (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {selected.map((village) => (
-            <span
-              key={village.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-800"
-            >
-              {village.village_name}
-              <button
-                type="button"
-                onClick={() => onChange(ids.filter((id) => id !== village.id))}
-                className="ml-0.5 rounded-full px-1 text-neutral-400"
-                aria-label={`Remove ${village.village_name}`}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ProjectSitesSection({
-  confirmedSites,
-  onConfirmedChange,
-  draftSites,
-  onDraftChange,
-  required,
-  villages,
-}: {
-  confirmedSites: ZoneSiteDraft[];
-  onConfirmedChange: (sites: ZoneSiteDraft[]) => void;
-  draftSites: ZoneSiteDraft[];
-  onDraftChange: (
-    sites:
-      | ZoneSiteDraft[]
-      | ((current: ZoneSiteDraft[]) => ZoneSiteDraft[]),
-  ) => void;
-  required?: boolean;
-  villages: ClusterVillageRecord[];
-}) {
-  function updateDraft(clientId: string, patch: Partial<ZoneSiteDraft>) {
-    onDraftChange((current) =>
-      current.map((s) =>
-        s.clientId === clientId ? { ...s, ...patch } : s,
-      ),
-    );
-  }
-
-  function confirmSite(clientId: string) {
-    const site = draftSites.find((s) => s.clientId === clientId);
-    if (!site || !isSiteComplete(site)) return;
-    onConfirmedChange([...confirmedSites, site]);
-    const remaining = draftSites.filter((s) => s.clientId !== clientId);
-    onDraftChange(
-      remaining.length > 0 ? remaining : [createEmptySiteDraft()],
-    );
-  }
-
-  function editSite(clientId: string) {
-    const site = confirmedSites.find((s) => s.clientId === clientId);
-    if (!site) return;
-    onConfirmedChange(
-      confirmedSites.filter((s) => s.clientId !== clientId),
-    );
-    const hasEmptyDraft =
-      draftSites.length === 1 &&
-      !draftSites[0].site_name.trim() &&
-      !draftSites[0].site_location &&
-      draftSites[0].boundaryPoints.length === 0;
-    onDraftChange(
-      hasEmptyDraft ? [site] : [site, ...draftSites],
-    );
-  }
-
-  function removeSite(clientId: string) {
-    onConfirmedChange(
-      confirmedSites.filter((s) => s.clientId !== clientId),
-    );
-  }
-
-  function removeDraft(clientId: string) {
-    const remaining = draftSites.filter((s) => s.clientId !== clientId);
-    onDraftChange(
-      remaining.length > 0 ? remaining : [createEmptySiteDraft()],
-    );
-  }
-
-  return (
-    <section className={`${sectionClass}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className={sectionEyebrowClass}>Project sites</p>
-          <h3 className="mt-1 text-lg font-semibold text-neutral-950">
-            Project sites{required ? " *" : ""}
-          </h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Draw each site as a polygon. A kiln run is accepted only inside that boundary. Save each site, then submit the zone once at the bottom.
-          </p>
-        </div>
-        
-        {confirmedSites.length > 0 ? (
-          <span className="rounded-full bg-brand-green/10 px-3 py-1 text-xs font-medium text-brand-dark ring-1 ring-brand-green/30">
-            {confirmedSites.length} ready
-          </span>
-        ) : null}
-      </div>
-
-      {confirmedSites.length > 0 ? (
-        <div className="space-y-2">
-          {confirmedSites.map((site, index) => {
-            const location = site.site_location;
-            return (
-              <div
-                key={site.clientId}
-                className="rounded-xl border border-neutral-200 bg-white p-4 text-sm"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
-                  <p className="font-medium">
-                    Site {index + 1}: {site.site_name}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-brand-green/10 px-2.5 py-1 text-xs font-medium text-brand-dark ring-1 ring-brand-green/30">
-                      Ready
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => editSite(site.clientId)}
-                      className="rounded-full px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeSite(site.clientId)}
-                      className="rounded-full px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-                <p className="text-slate-500">
-                  {resolveSiteAffiliation(site)} · {site.site_manager_name}
-                  {site.villageIds.length
-                    ? ` · ${site.villageIds.length} village${site.villageIds.length === 1 ? "" : "s"}`
-                    : ""}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">
-                  {location?.place_name ??
-                    (location
-                      ? `${location.lat}, ${location.lng}`
-                      : "No location")}
-                  {" · "}
-                  {site.boundaryPoints.length >= 3
-                    ? `${site.boundaryPoints.length} boundary corners`
-                    : "Boundary not drawn"}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      <div className="space-y-4">
-        {draftSites.map((site, index) => {
-          const siteNumber = confirmedSites.length + index + 1;
-          const complete = isSiteComplete(site);
-
-          return (
-            <div
-              key={site.clientId}
-              className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-medium text-slate-700">
-                  Site {siteNumber}
-                </h4>
-                {draftSites.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => removeDraft(site.clientId)}
-                    className="rounded-full px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-
-              <input
-                placeholder="Site name *"
-                className={inputClass}
-                value={site.site_name}
-                onChange={(e) =>
-                  updateDraft(site.clientId, { site_name: e.target.value })
-                }
-              />
-              <VillagePicker
-                villages={villages}
-                ids={site.villageIds}
-                onChange={(villageIds) =>
-                  updateDraft(site.clientId, { villageIds })
-                }
-              />
-              <div className="space-y-1">
-                <label className={labelClass}>Site boundary *</label>
-                <p className="text-sm text-slate-500">
-                  Tap the map to trace the site. The kiln must run inside this polygon.
-                </p>
-                <SiteBoundaryMap
-                  points={site.boundaryPoints}
-                  focus={
-                    site.site_location
-                      ? { lat: site.site_location.lat, lng: site.site_location.lng }
-                      : null
-                  }
-                  onChange={(boundaryPoints) =>
-                    updateDraft(site.clientId, { boundaryPoints })
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <label className={labelClass}>Site location *</label>
-                <LocationPicker
-                  value={site.site_location}
-                  onChange={(loc) =>
-                    updateDraft(site.clientId, { site_location: loc })
-                  }
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <input
-                  placeholder="Site manager name *"
-                  className={inputClass}
-                  value={site.site_manager_name}
-                  onChange={(e) =>
-                    updateDraft(site.clientId, {
-                      site_manager_name: e.target.value,
-                    })
-                  }
-                />
-                <input
-                  type="email"
-                  placeholder="Site manager email *"
-                  className={inputClass}
-                  value={site.site_manager_email}
-                  onChange={(e) =>
-                    updateDraft(site.clientId, {
-                      site_manager_email: e.target.value,
-                    })
-                  }
-                />
-                <input
-                  placeholder="Site manager mobile *"
-                  className={inputClass}
-                  value={site.site_manager_mobile}
-                  onChange={(e) =>
-                    updateDraft(site.clientId, {
-                      site_manager_mobile: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <AffiliationSelect
-                label="Site affiliation"
-                required
-                value={site}
-                onChange={(aff) => updateDraft(site.clientId, aff)}
-              />
-              {complete ? (
-                <button
-                  type="button"
-                  onClick={() => confirmSite(site.clientId)}
-                  className="rounded-lg bg-neutral-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800"
-                >
-                  Save site
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onDraftChange([...draftSites, createEmptySiteDraft()])}
-        className="rounded-lg border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-700 transition hover:border-neutral-400 hover:bg-neutral-50"
-      >
-        + Add site
-      </button>
-    </section>
   );
 }

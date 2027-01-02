@@ -25,15 +25,15 @@ export async function listClusterPyrolysisCards(userId: string): Promise<Cluster
       operator_id: string;
       status: string;
       created_at?: string;
-      batches?: Array<{ kontikki_code?: string | null }>;
-      rainbow_batches?: Array<{ kontikki_code?: string | null }>;
+      batches?: Array<{ kontikki_code?: string | null; kiln_run_code?: string | null }>;
+      rainbow_batches?: Array<{ kontikki_code?: string | null; kiln_run_code?: string | null }>;
     }>
   >("/pyrolysis-sessions");
   return rows
     .filter((row) => row.operator_id !== userId)
     .map((row) => {
       const codes = [...(row.batches ?? []), ...(row.rainbow_batches ?? [])]
-        .map((batch) => batch.kontikki_code?.trim())
+        .map((batch) => batch.kiln_run_code?.trim() || batch.kontikki_code?.trim())
         .filter((code): code is string => Boolean(code));
       return {
         id: row.id,
@@ -93,9 +93,9 @@ export async function listClusterBiomassCards(userId: string): Promise<ClusterRe
     .filter((row) => row.operator_id !== userId)
     .map((row) => ({
       id: row.id,
-      title: row.site_name?.trim() || row.farm_name?.trim() || row.zone_name?.trim() || "Biomass trip",
+      title: row.site_name?.trim() || row.farm_name?.trim() || row.cluster_name?.trim() || "Biomass trip",
       subtitle: [
-        row.site_name?.trim() ? row.farm_name?.trim() : row.zone_name?.trim(),
+        row.site_name?.trim() ? row.farm_name?.trim() : row.cluster_name?.trim(),
         person(row.operator_name),
         "Submitted",
         when(row.loaded_at),

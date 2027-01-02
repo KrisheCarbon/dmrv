@@ -63,6 +63,7 @@ export async function getProductionHardwareReadings(
   hardwareId: string,
   from: string,
   to: string,
+  knownSensors?: Awaited<ReturnType<typeof listLiveSensors>>,
 ): Promise<{
   device_id: string | null;
   readings: SensorReadingRow[];
@@ -79,7 +80,7 @@ export async function getProductionHardwareReadings(
     listed: false,
   };
   try {
-    const listed = await listLiveSensors();
+    const listed = knownSensors ?? (await listLiveSensors());
     const candidates = sensorDeviceCandidates(
       hardwareId,
       listed.sensors.map((sensor) => sensor.device_id),
@@ -326,4 +327,35 @@ export async function getLiveSensorReadings(
       error: err instanceof Error ? err.message : "Failed to load readings",
     };
   }
+}
+
+/** Load a time window for one IMEI, trying each stored device id that belongs to it. */
+export async function getReadingsForSensorModule(
+  deviceIds: string[],
+  range: { from: string; to: string; readingCount?: number },
+  apiUrl = getSensorApiUrl(),
+): Promise<SensorReadingDetail & { error: string | null }> {
+  const ids = [...new Set(deviceIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) {
+    return { device_id: "", total: 0, readings: [], error: "No sensor id for this IMEI." };
+  }
+
+  let lastError: string | null = null;
+  let empty: (SensorReadingDetail & { error: string | null }) | null = null;
+  for (const deviceId of ids) {
+    const data = await getLiveSensorReadings(deviceId, range, apiUrl);
+    if (data.error) {
+      lastError = data.error;
+      continue;
+    }
+    if (data.readings.length > 0) return data;
+    if (!empty) empty = data;
+  }
+  if (empty) return empty;
+  return {
+    device_id: ids[0],
+    total: 0,
+    readings: [],
+    error: lastError,
+  };
 }

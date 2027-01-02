@@ -90,14 +90,14 @@ export default function ProductionBatchSamplePage({
       <PageHeader
         level={embedded ? "section" : "page"}
         title="Final sample"
-        description="One lab sample for each zone batch. It opens when every site sample has a stored QR. Mark it received, then attach the lab report."
+        description="One lab sample for each cluster batch. It opens when every site sample has a stored QR. Mark it received, then attach the lab report."
         action={
           <DownloadExcelButton
             filename="production-batch-samples.xlsx"
             sheet="Batch samples"
             columns={[
               { label: "Batch", key: "batch" },
-              { label: "Zone", key: "zone" },
+              { label: "Cluster", key: "cluster" },
               { label: "Feedstock", key: "feedstock" },
               { label: "Started", key: "started" },
               { label: "Ended", key: "ended" },
@@ -111,7 +111,7 @@ export default function ProductionBatchSamplePage({
             ]}
             rows={rows.map((row) => ({
               batch: row.batch_code,
-              zone: row.zone_name,
+              cluster: row.cluster_name,
               feedstock: row.feedstock_name,
               started: row.started_on.slice(0, 10),
               ended: row.ended_on.slice(0, 10),
@@ -161,7 +161,7 @@ export default function ProductionBatchSamplePage({
               onClick={() => void open(row.production_batch_id)}
               className="flex min-h-12 w-full flex-col items-start gap-1 rounded-2xl border border-border bg-white px-4 py-3 text-left"
             >
-              <span className="text-base font-medium text-brand-dark">{row.zone_name}</span>
+              <span className="text-base font-medium text-brand-dark">{row.cluster_name}</span>
               <span className="text-sm text-text-secondary">
                 {row.feedstock_name} · {row.sites_collected} of {row.site_count} site samples collected ·{" "}
                 {row.dry_biochar_tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t
@@ -199,7 +199,7 @@ function BatchDetail({
         {backToBatch ? "← Batch" : "← All batches"}
       </button>
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
-        <h2 className="text-lg font-medium text-brand-dark">{detail.zone_name}</h2>
+        <h2 className="text-lg font-medium text-brand-dark">{detail.cluster_name}</h2>
         <p className="text-sm text-text-secondary">
           {detail.feedstock_name} · {detail.sites_collected} of {detail.site_count} site samples collected
         </p>

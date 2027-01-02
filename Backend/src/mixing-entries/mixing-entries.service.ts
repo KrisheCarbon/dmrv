@@ -14,7 +14,10 @@ import {
   canReviewMixingEntries,
   isMixingEntryPhotoKey,
   canonicalCode,
+  escapeIlikeExact,
   isRainbowMixVolumeAllowed,
+  normalizeBagQrCode,
+  qrLookupValues,
   MIXING_MATERIAL_TYPES,
   rainbowDeliveryProblems,
   type AvailableMixingPyrolysisBatch,
@@ -114,7 +117,7 @@ function entrySelect(tables: MixTables, portal: boolean): string {
       pyrolysis_batch_id,
       kontikki_code,
       batch_number,
-      zone_name
+      cluster_name
     ),
     ${tables.status} (
       id,
@@ -152,8 +155,8 @@ function availableBatchSelect(sessions: string): string {
     ),
     kontikkis (
       id,
-      zone_id,
-      zone:zones (
+      cluster_id,
+      cluster:clusters (
         id,
         name
       )
@@ -274,20 +277,12 @@ export class MixingEntriesService {
     this.validateCreatePayload(payload);
 
     const batchIdsIn = payload.pyrolysis_batch_ids ?? [];
-    const mobileMix = payload.kiln_use === 'mobile';
-    if (mobileMix) {
-      if (!batchIdsIn.length) {
-        throw new BadRequestException(
-          'Choose a farmer with a finished kiln run that has not been mixed.',
-        );
-      }
-      if (!payload.biochar_photo_url || !payload.substrate_photo_url || !payload.mixing_photo_url) {
-        throw new BadRequestException('Photograph the biochar, the material, and the mix.');
-      }
-    }
+    const mobileMix = payload.kiln_use === 'mobile' && batchIdsIn.length > 0;
 
     const allowedKontikkiIds = await this.getAllowedKontikkiIds(user);
-    const split = await this.assertPyrolysisBatchesAllowed(batchIdsIn, allowedKontikkiIds);
+    const split = batchIdsIn.length
+      ? await this.assertPyrolysisBatchesAllowed(batchIdsIn, allowedKontikkiIds)
+      : { csiIds: [] as string[], rainbowIds: [] as string[] };
     if (split.csiIds.length > 0 && split.rainbowIds.length > 0) {
       throw new BadRequestException(
         'CSI and Rainbow batches are stored separately. Mix them in two entries.',
@@ -404,7 +399,7 @@ export class MixingEntriesService {
         pyrolysis_batch_id: batchId,
         kontikki_code: meta?.kontikki_code ?? null,
         batch_number: meta?.batch_number ?? null,
-        zone_name: meta?.zone_name ?? null,
+        cluster_name: meta?.cluster_name ?? null,
         mobile_claim: mobileMix,
       };
     });
@@ -539,8 +534,8 @@ export class MixingEntriesService {
       throw new BadRequestException('Valid material_type is required.');
     }
 
-    if (!payload.pyrolysis_batch_ids?.length) {
-      throw new BadRequestException('At least one pyrolysis batch must be linked.');
+    if (!payload.biochar_photo_url || !payload.substrate_photo_url || !payload.mixing_photo_url) {
+      throw new BadRequestException('Photograph the biochar, the material, and the mix.');
     }
   }
 
@@ -826,12 +821,12 @@ export class MixingEntriesService {
       await this.assertBagsWithinProduced(scanned, runs, "volume");
     }
 
-    const bagCode = canonicalCode(payload.bag_code);
-    if (bagCode && !scanned.length && !/[%_]/.test(bagCode)) {
+    const bagCode = normalizeBagQrCode(payload.bag_code) ?? canonicalCode(payload.bag_code);
+    if (bagCode && !scanned.length) {
       const { data: used, error: usedError } = await this.db
         .from('rainbow_mixing_entries')
         .select('id')
-        .ilike('bag_code', bagCode)
+        .ilike('bag_code', escapeIlikeExact(bagCode))
         .limit(1);
       if (usedError) throw new BadRequestException(usedError.message);
       if ((used ?? []).length > 0) {
@@ -866,28 +861,33 @@ export class MixingEntriesService {
   private async loadDeliveryBags(codes: string[]): Promise<RainbowDeliveryBag[]> {
     const bags: RainbowDeliveryBag[] = [];
     for (const raw of codes) {
-      const code = canonicalCode(raw);
-      if (!code || code.includes('%') || code.includes('_')) {
+      const code = normalizeBagQrCode(raw);
+      if (!code) {
         throw new BadRequestException('This bag QR cannot be looked up.');
       }
-      const { data, error } = await this.db
-        .from('packed_biochar_bags')
-        .select('*')
-        .ilike('qr_code', code)
-        .limit(1);
-      if (error) throw new BadRequestException(error.message);
-      const row = data?.[0] as Record<string, unknown> | undefined;
+      let row: Record<string, unknown> | undefined;
+      for (const candidate of qrLookupValues(raw)) {
+        const { data, error } = await this.db
+          .from('packed_biochar_bags')
+          .select('*')
+          .ilike('qr_code', escapeIlikeExact(candidate))
+          .limit(1);
+        if (error) throw new BadRequestException(error.message);
+        row = data?.[0] as Record<string, unknown> | undefined;
+        if (row) break;
+      }
       if (!row) throw new BadRequestException(`Pack and sync bag ${code} before this delivery.`);
+      const pattern = escapeIlikeExact(String(row.qr_code ?? code));
       const { data: usedOnRainbow, error: usedError } = await this.db
         .from('rainbow_mixing_bag_links')
         .select('qr_code')
-        .ilike('qr_code', code)
+        .ilike('qr_code', pattern)
         .limit(1);
       if (usedError) throw new BadRequestException(usedError.message);
       const { data: usedOnCsi, error: csiUsedError } = await this.db
         .from('csi_mixing_bag_links')
         .select('qr_code')
-        .ilike('qr_code', code)
+        .ilike('qr_code', pattern)
         .limit(1);
       if (csiUsedError) throw new BadRequestException(csiUsedError.message);
       if (usedOnRainbow?.length || usedOnCsi?.length) {
@@ -980,7 +980,7 @@ export class MixingEntriesService {
         batch_number,
         kontikki_code,
         kontikkis (
-          zone:zones (name)
+          cluster:clusters (name)
         )
       `,
       )
@@ -992,18 +992,18 @@ export class MixingEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; cluster_name?: string | null }
     >();
 
     for (const row of data ?? []) {
       const kontikki = row.kontikkis as {
-        zone?: { name?: string | null } | null;
+        cluster?: { name?: string | null } | null;
       } | null;
 
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        zone_name: kontikki?.zone?.name ?? null,
+        cluster_name: kontikki?.cluster?.name ?? null,
       });
     }
 
@@ -1019,7 +1019,7 @@ export class MixingEntriesService {
         id,
         batch_number,
         kontikki_code,
-        zone_name
+        cluster_name
       `,
       )
       .in('id', batchIds);
@@ -1028,13 +1028,13 @@ export class MixingEntriesService {
 
     const map = new Map<
       string,
-      { kontikki_code?: string | null; batch_number?: string | null; zone_name?: string | null }
+      { kontikki_code?: string | null; batch_number?: string | null; cluster_name?: string | null }
     >();
     for (const row of data ?? []) {
       map.set(String(row.id), {
         kontikki_code: (row.kontikki_code as string) ?? null,
         batch_number: (row.batch_number as string) ?? null,
-        zone_name: (row.zone_name as string) ?? null,
+        cluster_name: (row.cluster_name as string) ?? null,
       });
     }
     return map;
@@ -1170,7 +1170,7 @@ export class MixingEntriesService {
           protocol,
           kontikki_code: (link.kontikki_code as string) ?? null,
           batch_number: (link.batch_number as string) ?? null,
-          zone_name: (link.zone_name as string) ?? null,
+          cluster_name: (link.cluster_name as string) ?? null,
         }),
       ),
       created_at: row.created_at as string | undefined,
@@ -1224,8 +1224,8 @@ export class MixingEntriesService {
       completed_at?: string | null;
     } | null;
     const kontikki = row.kontikkis as {
-      zone_id?: string | null;
-      zone?: { id?: string; name?: string | null } | null;
+      cluster_id?: string | null;
+      cluster?: { id?: string; name?: string | null } | null;
     } | null;
 
     return {
@@ -1233,8 +1233,8 @@ export class MixingEntriesService {
       batch_number: (row.batch_number as string) ?? null,
       kontikki_id: String(row.kontikki_id),
       kontikki_code: String(row.kontikki_code),
-      zone_id: kontikki?.zone_id ?? kontikki?.zone?.id ?? null,
-      zone_name: kontikki?.zone?.name ?? null,
+      cluster_id: kontikki?.cluster_id ?? kontikki?.cluster?.id ?? null,
+      cluster_name: kontikki?.cluster?.name ?? null,
       session_completed_at: session?.completed_at ?? null,
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       production_batch_id: (row.production_batch_id as string) ?? null,

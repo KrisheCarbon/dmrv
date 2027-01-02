@@ -33,6 +33,7 @@ async function uploadLocalMedia(
   if (localUri.startsWith("http://") || localUri.startsWith("https://")) {
     return localUri;
   }
+  if (existingUrl) return existingUrl;
 
   const net = await NetInfo.fetch();
   if (!canUploadToCloud(net)) {

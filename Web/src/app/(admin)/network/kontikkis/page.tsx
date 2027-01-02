@@ -9,7 +9,7 @@ import DataTable from "@/components/table/DataTable";
 import { listKontikkis } from "./actions";
 import {
   resolveOperatorNames,
-  resolveZoneName,
+  resolveClusterName,
 } from "./kontikkiQueries";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "./kontikkiLib";
 import type { KontikkiTableRow } from "@/types";
@@ -29,9 +29,9 @@ export default function KontikkisPage() {
       const data = await listKontikkis();
       setKontikkis(
         data.map((k) => {
-          const zone = Array.isArray(k.zone)
-            ? k.zone[0]
-            : k.zone;
+          const cluster = Array.isArray(k.cluster)
+            ? k.cluster[0]
+            : k.cluster;
 
           return {
             id: k.id,
@@ -39,8 +39,8 @@ export default function KontikkisPage() {
             kontikki_name: k.kontikki_name?.trim() || "—",
             module_id: k.module_id?.trim() || "—",
             port_id: k.port_id?.trim() || "—",
-            zone: resolveZoneName(k),
-            zone_id: zone?.id ?? k.zone_id ?? null,
+            cluster: resolveClusterName(k),
+            cluster_id: cluster?.id ?? k.cluster_id ?? null,
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
             bulk_density:
               k.biochar_bulk_density_kg_m3 == null
@@ -92,7 +92,7 @@ export default function KontikkisPage() {
             Kontikkis
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Manage pyrolysis units across your zone network.
+            Manage pyrolysis units across your cluster network.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -105,7 +105,7 @@ export default function KontikkisPage() {
               { label: "Use", key: "use_model" },
               { label: "Module ID", key: "module_id" },
               { label: "Port ID", key: "port_id" },
-              { label: "Zone", key: "zone" },
+              { label: "Cluster", key: "cluster" },
               { label: "Capacity", key: "capacity" },
               ...(readOnly ? [] : [{ label: "Operators", key: "operators" }]),
               { label: "Status", key: "status" },
@@ -138,18 +138,18 @@ export default function KontikkisPage() {
           { key: "module_id", label: "Module ID" },
           { key: "port_id", label: "Port ID" },
           {
-            key: "zone",
-            label: "Zone",
+            key: "cluster",
+            label: "Cluster",
             render: (_value, row) =>
-              row.zone_id && row.zone !== "—" ? (
+              row.cluster_id && row.cluster !== "—" ? (
                 <Link
-                  href={`/network/zones/${row.zone_id}`}
+                  href={`/network/clusters/${row.cluster_id}`}
                   className="font-medium text-brand-dark hover:underline"
                 >
-                  {row.zone}
+                  {row.cluster}
                 </Link>
               ) : (
-                row.zone
+                row.cluster
               ),
           },
           { key: "capacity", label: "Capacity" },

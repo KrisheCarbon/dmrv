@@ -1,8 +1,13 @@
+import * as FileSystem from "expo-file-system/legacy";
 import type { FieldPhotoMetadata } from "@krishecarbon/shared";
 import type { PhotoWatermarkHandle } from "../components/PhotoWatermarkProcessor";
 import { persistPyrolysisPhoto } from "../utils/pyrolysisLocalPhotos";
 import { savePhotoToGallery } from "./permissions";
-import { captureFieldPhotoFromCamera } from "./fieldPhoto";
+import {
+  attachFieldPhotoMetadata,
+  captureCameraImage,
+  captureFieldPhotoFromCamera,
+} from "./fieldPhoto";
 import { stampEvidenceFile } from "./evidenceFile";
 import { differenceHashOfPhoto } from "./photoFingerprint";
 
@@ -66,6 +71,7 @@ export async function captureAndSaveFieldPhoto(options?: {
 }): Promise<CapturedAndWatermarkedPhoto | null> {
   const raw = await captureFieldPhotoFromCamera({
     preciseLocation: options?.preciseLocation,
+    highQuality: Boolean(options?.inspectRaw),
   });
   if (!raw) return null;
   options?.validate?.(raw.metadata);
@@ -76,6 +82,46 @@ export async function captureAndSaveFieldPhoto(options?: {
   const stamped = await stampEvidenceFile(watermarkedUri, metadata);
   const persistedUri = await persistAcceptedFieldPhoto(stamped.uri);
 
+  return { uri: persistedUri, metadata: stamped.metadata };
+}
+
+/** Camera photo only, so a QR can be read before GPS is required. */
+export async function captureRawFieldPhoto(options?: {
+  includeBase64?: boolean;
+}): Promise<{
+  uri: string;
+  exif: Record<string, unknown> | null;
+  base64: string | null;
+} | null> {
+  const captured = await captureCameraImage({
+    highQuality: true,
+    includeBase64: options?.includeBase64,
+  });
+  if (!captured) return null;
+  const cache = FileSystem.cacheDirectory;
+  if (!cache) return captured;
+  const destination = `${cache}field-raw-${Date.now()}.jpg`;
+  try {
+    await FileSystem.copyAsync({ from: captured.uri, to: destination });
+    return { uri: destination, exif: captured.exif, base64: captured.base64 };
+  } catch {
+    return captured;
+  }
+}
+
+/** GPS, watermark, and persist a photo that was already taken. */
+export async function saveCapturedFieldPhoto(
+  uri: string,
+  options?: {
+    preciseLocation?: boolean;
+    exif?: Record<string, unknown> | null;
+  },
+): Promise<CapturedAndWatermarkedPhoto> {
+  const raw = await attachFieldPhotoMetadata(uri, options);
+  const metadata = await metadataWithDifferenceHash(raw.uri, raw.metadata);
+  const watermarkedUri = await watermarkFieldPhotoForReview(raw.uri, metadata);
+  const stamped = await stampEvidenceFile(watermarkedUri, metadata);
+  const persistedUri = await persistAcceptedFieldPhoto(stamped.uri);
   return { uri: persistedUri, metadata: stamped.metadata };
 }
 

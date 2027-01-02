@@ -171,6 +171,13 @@ export function canManageUsers(role: string): boolean {
   return isUserRole(role) && USER_MANAGEMENT_ROLES.includes(role);
 }
 
+/** Roles that can see field phones and pull a phone's offline recovery copy. */
+export const FIELD_DEVICE_RECOVERY_ROLES: readonly UserRole[] = ["admin", "manager"];
+
+export function canRecoverFieldDevices(role: string): boolean {
+  return isUserRole(role) && FIELD_DEVICE_RECOVERY_ROLES.includes(role);
+}
+
 /** Roles that can write an operational update and choose who receives it. */
 export const UPDATE_SEND_ROLES: readonly UserRole[] = ["admin"];
 
@@ -210,7 +217,7 @@ export function canAccessCarbon(role: string): boolean {
   return isUserRole(role) && CARBON_ACCESS_ROLES.includes(role);
 }
 
-/** Roles allowed to create or edit zones and project sites. */
+/** Roles allowed to create or edit zones. */
 export const ZONE_MANAGEMENT_ROLES: readonly UserRole[] = ["admin", "manager"];
 
 export function canManageZones(role: string): boolean {
@@ -306,7 +313,7 @@ export function canViewSiteCompositeSample(role: string): boolean {
   return canCollectSiteCompositeSample(role) || isDmrvViewer(role);
 }
 
-/** Role swaps that have zone, operator, and soil-sample side effects. */
+/** Role swaps that have cluster, operator, and soil-sample side effects. */
 export function isClimapreneurSupervisorSwap(
   fromRole: string,
   toRole: string,
@@ -323,7 +330,7 @@ const DMRV_VIEWER_PEOPLE_KEYS = new Set([
   "climapreneurs",
   "operators",
   "kontikki_operators",
-  "zone_supervisors",
+  "cluster_supervisors",
   "supervisor_ids",
   "climapreneur_ids",
 ]);

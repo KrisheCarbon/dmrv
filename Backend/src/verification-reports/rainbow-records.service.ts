@@ -631,8 +631,8 @@ export class RainbowRecordsService {
 
   private async loadFeedstocks() {
     const data = await selectOmittingMissing<
-      { id: string; name?: string | null; biomass_type: string; zone?: unknown }[]
-    >('id, name, biomass_type, zone:zones(name)', (select) =>
+      { id: string; name?: string | null; biomass_type: string; cluster?: unknown }[]
+    >('id, name, biomass_type, cluster:clusters(name)', (select) =>
       this.db
         .from('feedstocks')
         .select(select)
@@ -647,7 +647,7 @@ export class RainbowRecordsService {
       this.db
         .from('rainbow_pyrolysis_batches')
         .select(
-          'id, batch_number, feedstock_id, feedstock_name, zone_name, feedstock_quantity, yield_percent, volume_percent, production_batch_id, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
+          'id, batch_number, feedstock_id, feedstock_name, cluster_name, feedstock_quantity, yield_percent, volume_percent, production_batch_id, created_at, updated_at, submission_status, kontikki_id, info_saved_at, moisture_saved_at, production_saved_at, yield_saved_at, sample_saved_at',
         )
         .eq('submission_status', 'submitted')
         .order('created_at', { ascending: false })

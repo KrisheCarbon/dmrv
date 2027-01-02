@@ -9,7 +9,7 @@ export type PaymentActivity =
   | "biomass_collection"
   | "application";
 
-export type PaymentScope = "all_zones" | "zones" | "villages";
+export type PaymentScope = "all_clusters" | "clusters" | "villages";
 export type FarmBasis = "any_farm" | "per_farm" | "full_area";
 
 export interface RateInput {
@@ -21,7 +21,7 @@ export interface RateInput {
 export interface RateCardPayload {
   name: string;
   scope: PaymentScope;
-  zone_ids: string[];
+  cluster_ids: string[];
   village_ids: string[];
   effective_from: string;
   effective_to: string | null;
@@ -38,7 +38,7 @@ export interface RateCard extends RateCardPayload {
 export interface PaymentOptions {
   activities: { activity: PaymentActivity; label: string }[];
   farm_bases: { basis: FarmBasis; label: string }[];
-  zones: { id: string; name: string; villages: { id: string; name: string }[] }[];
+  clusters: { id: string; name: string; villages: { id: string; name: string }[] }[];
   villages: { id: string; name: string; cluster_name: string }[];
   payees: { id: string; name: string; role: string }[];
 }
@@ -140,8 +140,8 @@ export const FARM_BASIS_LABELS: Record<FarmBasis, string> = {
 };
 
 export const SCOPE_LABELS: Record<PaymentScope, string> = {
-  all_zones: "All zone sites",
-  zones: "Selected zone sites",
+  all_clusters: "All cluster sites",
+  clusters: "Selected cluster sites",
   villages: "Selected villages",
 };
 

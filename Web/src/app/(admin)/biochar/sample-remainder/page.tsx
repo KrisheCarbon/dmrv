@@ -61,7 +61,7 @@ export default function SampleRemainderPage({ embedded = false }: { embedded?: b
                 name: "Piles",
                 columns: [
                   { label: "Batch", key: "batch" },
-                  { label: "Zone", key: "zone" },
+                  { label: "Cluster", key: "cluster" },
                   { label: "Site", key: "site" },
                   { label: "Source", key: "source" },
                   { label: "Weighed kg", key: "weighed" },
@@ -72,7 +72,7 @@ export default function SampleRemainderPage({ embedded = false }: { embedded?: b
                 ],
                 rows: rows.map((row) => ({
                   batch: row.batch_code,
-                  zone: row.zone_name,
+                  cluster: row.cluster_name,
                   site: row.site_name,
                   source: row.source.replaceAll("_", " "),
                   weighed: row.weighed_kg,
@@ -133,7 +133,7 @@ export default function SampleRemainderPage({ embedded = false }: { embedded?: b
                 className="flex min-h-12 w-full flex-col items-start gap-1 rounded-2xl border border-border bg-white px-4 py-3 text-left"
               >
                 <span className="text-base font-medium text-brand-dark">{title}</span>
-                <span className="text-sm text-text-secondary">{row.zone_name} · {row.batch_code}</span>
+                <span className="text-sm text-text-secondary">{row.cluster_name} · {row.batch_code}</span>
                 <span className="text-sm text-text-secondary">
                   {row.weighed_kg == null ? "Not weighed" : `${row.remaining_kg} kg left of ${row.weighed_kg} kg`}
                 </span>
@@ -250,7 +250,7 @@ function RemainderDetail({
       </button>
       <section className="space-y-2 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{title}</h2>
-        <p className="text-sm text-text-secondary">{stock.zone_name} · {stock.batch_code}</p>
+        <p className="text-sm text-text-secondary">{stock.cluster_name} · {stock.batch_code}</p>
         <p className="text-sm text-text-secondary">{stock.eligible ? "Ready to apply" : stock.blocked_reason}</p>
         {stock.applications.map((application) => (
           <p key={application.id} className="text-sm text-text-secondary">

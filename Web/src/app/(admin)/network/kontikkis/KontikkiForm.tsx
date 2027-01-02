@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import KontikkiZoneOperatorFields from "./KontikkiZoneOperatorFields";
+import KontikkiClusterOperatorFields from "./KontikkiClusterOperatorFields";
 import { createKontikki, updateKontikki } from "./actions";
 import SignedStorageLink from "@/components/SignedStorageLink";
 import {
@@ -25,7 +25,7 @@ import type { KontikkiDetail, KontikkiStatus } from "@/types";
 interface KontikkiFormProps {
   mode: "create" | "edit";
   data?: KontikkiDetail | null;
-  defaultZoneId?: string;
+  defaultClusterId?: string;
   onSuccess: (id: string) => void;
   onCancel: () => void;
 }
@@ -47,10 +47,10 @@ interface KontikkiFormState {
   kontikki_name: string;
   module_id: string;
   port_id: string;
-  zone_id: string;
-  zone_registry: string;
+  cluster_id: string;
+  cluster_registry: string;
   operation_model: "hub" | "mobile" | "both" | "";
-  zone_site_id: string;
+  cluster_site_id: string;
   status: KontikkiStatus;
   use_model: "hub" | "mobile";
   top_diameter_cm: string;
@@ -79,27 +79,27 @@ function emptyGallery(savedPaths: string[] = []): PhotoGalleryState {
 
 function toFormState(
   data: KontikkiDetail | null | undefined,
-  defaultZoneId?: string,
+  defaultClusterId?: string,
 ): KontikkiFormState {
   return {
     kontikki_code: data?.kontikki_code ?? "",
     kontikki_name: data?.kontikki_name ?? "",
     module_id: data?.module_id ?? "",
     port_id: normalizeKontikkiPortId(data?.port_id) ?? data?.port_id ?? "",
-    zone_id:
-      data?.zone_id ??
-      (Array.isArray(data?.zone)
-        ? data?.zone[0]?.id
-        : data?.zone?.id) ??
-      defaultZoneId ??
+    cluster_id:
+      data?.cluster_id ??
+      (Array.isArray(data?.cluster)
+        ? data?.cluster[0]?.id
+        : data?.cluster?.id) ??
+      defaultClusterId ??
       "",
     operation_model: "",
-    zone_site_id: data?.zone_site_id ?? "",
-    zone_registry: (() => {
-      const zone = Array.isArray(data?.zone)
-        ? data?.zone[0]
-        : data?.zone;
-      return zone?.registry ?? "";
+    cluster_site_id: data?.cluster_site_id ?? "",
+    cluster_registry: (() => {
+      const cluster = Array.isArray(data?.cluster)
+        ? data?.cluster[0]
+        : data?.cluster;
+      return cluster?.registry ?? "";
     })(),
     status: (data?.status as KontikkiStatus) ?? "active",
     use_model: data?.use_model === "mobile" ? "mobile" : "hub",
@@ -237,7 +237,7 @@ function PhotoUploadSection({
 export default function KontikkiForm({
   mode,
   data,
-  defaultZoneId,
+  defaultClusterId,
   onSuccess,
   onCancel,
 }: KontikkiFormProps) {
@@ -245,7 +245,7 @@ export default function KontikkiForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<KontikkiFormState>(() =>
-    toFormState(data, defaultZoneId),
+    toFormState(data, defaultClusterId),
   );
 
   const pendingPreviewUrls = useMemo(
@@ -337,7 +337,7 @@ export default function KontikkiForm({
 
     if (
       !form.kontikki_code.trim() ||
-      !form.zone_id ||
+      !form.cluster_id ||
       !form.top_diameter_cm ||
       !form.bottom_diameter_cm ||
       !form.depth_cm
@@ -356,11 +356,11 @@ export default function KontikkiForm({
       return;
     }
 
-    const rainbowZone =
-      form.zone_registry === "rainbow" || form.zone_registry === "both";
-    if (rainbowZone && !form.module_id.trim()) {
+    const rainbowCluster =
+      form.cluster_registry === "rainbow" || form.cluster_registry === "both";
+    if (rainbowCluster && !form.module_id.trim()) {
       setError(
-        "Hardware module ID is required when this kontikki is assigned to a Rainbow zone.",
+        "Hardware module ID is required when this kontikki is assigned to a Rainbow cluster.",
       );
       return;
     }
@@ -408,14 +408,14 @@ export default function KontikkiForm({
         kontikki_name: isEdit ? writtenName || null : writtenName || kontikkiCode,
         module_id: form.module_id.trim() || null,
         port_id: normalizeKontikkiPortId(form.port_id),
-        zone_id: form.zone_id,
+        cluster_id: form.cluster_id,
         status: form.status,
         use_model: form.use_model,
         top_diameter_cm: Number(form.top_diameter_cm),
         bottom_diameter_cm: Number(form.bottom_diameter_cm),
         depth_cm: Number(form.depth_cm),
         capacity,
-        ...(isEdit ? {} : { zone_site_id: null }),
+        ...(isEdit ? {} : { cluster_site_id: null }),
       };
 
       if (isEdit && data?.id) {
@@ -504,13 +504,13 @@ export default function KontikkiForm({
 
   return (
     <div className="space-y-6 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm shadow-neutral-200/40">
-      <KontikkiZoneOperatorFields
+      <KontikkiClusterOperatorFields
         mode={mode}
         kontikkiId={form.kontikki_code}
         kontikkiName={form.kontikki_name}
-        zoneId={form.zone_id}
+        clusterId={form.cluster_id}
         useModel={form.use_model}
-        zoneSiteId={form.zone_site_id}
+        clusterSiteId={form.cluster_site_id}
         onKontikkiIdChange={(kontikki_code) =>
           setForm((prev) => ({ ...prev, kontikki_code }))
         }
@@ -521,15 +521,15 @@ export default function KontikkiForm({
           setForm((prev) => ({
             ...prev,
             use_model,
-            zone_site_id: use_model === "mobile" ? "" : prev.zone_site_id,
+            cluster_site_id: use_model === "mobile" ? "" : prev.cluster_site_id,
           }))
         }
-        onZoneSiteChange={(zone_site_id) =>
-          setForm((prev) => ({ ...prev, zone_site_id }))
+        onClusterSiteChange={(cluster_site_id) =>
+          setForm((prev) => ({ ...prev, cluster_site_id }))
         }
-        onZoneChange={(zone_id, zone_registry, operation_model) =>
+        onClusterChange={(cluster_id, cluster_registry, operation_model) =>
           setForm((prev) => {
-            const zoneChanged = zone_id !== prev.zone_id;
+            const clusterChanged = cluster_id !== prev.cluster_id;
             const use_model =
               operation_model === "mobile"
                 ? "mobile"
@@ -538,12 +538,12 @@ export default function KontikkiForm({
                   : prev.use_model;
             return {
               ...prev,
-              zone_id,
-              zone_registry,
+              cluster_id,
+              cluster_registry,
               operation_model: operation_model || prev.operation_model,
               use_model,
-              zone_site_id:
-                zoneChanged || use_model === "mobile" ? "" : prev.zone_site_id,
+              cluster_site_id:
+                clusterChanged || use_model === "mobile" ? "" : prev.cluster_site_id,
             };
           })
         }
@@ -553,8 +553,8 @@ export default function KontikkiForm({
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-neutral-700">
             Hardware module ID
-            {form.zone_registry === "rainbow" ||
-            form.zone_registry === "both"
+            {form.cluster_registry === "rainbow" ||
+            form.cluster_registry === "both"
               ? " *"
               : ""}
           </label>
@@ -566,14 +566,14 @@ export default function KontikkiForm({
             }
             placeholder="AA:BB:CC:DD:EE:FF"
             required={
-              form.zone_registry === "rainbow" ||
-              form.zone_registry === "both"
+              form.cluster_registry === "rainbow" ||
+              form.cluster_registry === "both"
             }
           />
           <p className="text-xs text-neutral-500">
-            {form.zone_registry === "rainbow" ||
-            form.zone_registry === "both"
-              ? "Required for a Rainbow zone. Enter the sensor Bluetooth address, or the KILN_ID on an older board. Several kilns can share this module when each uses a different port."
+            {form.cluster_registry === "rainbow" ||
+            form.cluster_registry === "both"
+              ? "Required for a Rainbow cluster. Enter the sensor Bluetooth address, or the KILN_ID on an older board. Several kilns can share this module when each uses a different port."
               : "For a KriSHE Carbon node, enter the sensor Bluetooth address. For an older Kiln-ESP32 board, enter its KILN_ID. Several kilns can share this module when each uses a different port."}
           </p>
         </div>

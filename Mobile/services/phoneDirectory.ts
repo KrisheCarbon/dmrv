@@ -141,7 +141,7 @@ async function fetchDirectoryFromExistingRoutes(): Promise<PhoneDirectoryPayload
     kontikkis: (overview?.kontikkis ?? []).map((row) => ({
       id: row.id,
       kontikki_code: row.kontikki_code ?? null,
-      registry_name: row.zone?.registry ?? null,
+      registry_name: row.cluster?.registry ?? null,
       volume: row.capacity == null ? null : Number(row.capacity),
       use_model: row.use_model === "mobile" || row.use_model === "hub" ? row.use_model : null,
     })),
@@ -482,12 +482,27 @@ export async function ensureFarmerDetails(farmerId: string): Promise<Farmer> {
 
   const stored = remoteToStored(remote);
   const localId = local?.id ?? remote.id;
-  if (local) {
-    const { sql, args } = buildUpdate("farmers", stored, "id = ?", [localId]);
+  const alreadyStored =
+    local ??
+    (await db.getFirstAsync<any>(
+      "SELECT * FROM farmers WHERE id = ? OR server_id = ?",
+      [localId, remote.id],
+    ));
+  if (alreadyStored) {
+    const { sql, args } = buildUpdate("farmers", stored, "id = ?", [
+      alreadyStored.id ?? localId,
+    ]);
     await db.runAsync(sql, args);
   } else {
-    const { sql, args } = buildInsert("farmers", { id: localId, ...stored });
-    await db.runAsync(sql, args);
+    try {
+      const { sql, args } = buildInsert("farmers", { id: localId, ...stored });
+      await db.runAsync(sql, args);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/UNIQUE constraint failed: farmers\.id/i.test(message)) throw err;
+      const { sql, args } = buildUpdate("farmers", stored, "id = ?", [localId]);
+      await db.runAsync(sql, args);
+    }
   }
 
   await pullFarmFieldsForFarmer(localId).catch(() => undefined);

@@ -10,7 +10,7 @@ function getSyncMeta(status) {
     case "syncing":
       return { label: "Syncing", color: colors.brunswick, bg: colors.chalk };
     case "pending":
-      return { label: "Pending", color: colors.warning, bg: colors.warningBg };
+      return { label: "Waiting to sync", color: colors.warning, bg: colors.warningBg };
     case "error":
       return { label: "Failed", color: colors.error, bg: colors.errorBg };
     default:

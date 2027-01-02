@@ -1,8 +1,11 @@
 import {
   toPostgresJson,
+  flatRowToKontikkiData,
   kontikkiWorkflowProgress,
   pyrolysisProtocolForRegistry,
   rainbowKontikkiWorkflowProgress,
+  isRainbowInfoComplete,
+  isSamplePacketRecorded,
   type PyrolysisBatchRecord,
   type PyrolysisKontikkiOption,
   type PyrolysisKontikkiWorkflowSection,
@@ -11,6 +14,9 @@ import {
   type PyrolysisKontikkiData,
   type PyrolysisProtocol,
   type RainbowBiomassLoad,
+  type RainbowProcessProof,
+  type RainbowPyrolysisBatchRecord,
+  type RainbowSectionInput,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
 import { directoryKilnUses } from "./phoneDirectory";
@@ -21,7 +27,6 @@ import {
   pyrolysisSessionToRow,
   rowToPyrolysisBatch,
   rowToPyrolysisSession,
-  syncQueueItemToRow,
   type PyrolysisBatch,
   type PyrolysisSession,
 } from "../database/types";
@@ -45,6 +50,7 @@ import {
   saveRainbowBiomassLoadsLocal,
   saveRainbowInfoLocal,
   saveRainbowMoistureLocal,
+  saveRainbowSampleCollection,
   saveRainbowSampleLocal,
   saveRainbowYieldLocal,
   toRainbowApiRecord,
@@ -57,6 +63,28 @@ import {
   sectionCompletionPayload,
 } from "../utils/pyrolysisSectionValidation";
 import { getCurrentIST } from "./trustedtime";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getStoredAuthUser } from "./auth";
+import {
+  ALLOW_EDIT_CLUSTER_KILN_RUNS,
+  ALLOW_EDIT_SYNCED_KILN_RUNS,
+  SUBMITTED_KILN_RUN_LOCKED,
+} from "./kilnRunLocks";
+
+const INCOMPLETE_KILN_RUN_RESCUE_KEY = "kiln_run_incomplete_rescue_v1";
+
+/**
+ * Submit stays hidden until every required kiln-run entry is filled.
+ */
+export const ALLOW_INCOMPLETE_KILN_RUN_SUBMIT = false;
+
+/** Temporary. The same kontikki can be started in another session. */
+export const ALLOW_KONTIKKI_REUSE = true;
+
+export {
+  ALLOW_EDIT_CLUSTER_KILN_RUNS,
+  ALLOW_EDIT_SYNCED_KILN_RUNS,
+} from "./kilnRunLocks";
 
 const LOCAL_SYNC_STATUS = "local";
 
@@ -66,9 +94,10 @@ export type SessionKontikkiView = {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  zoneName: string | null;
+  clusterName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
+  kilnRunCode?: string | null;
   standard: PyrolysisProtocol;
   infoCompleted: boolean;
   moistureCompleted: boolean;
@@ -94,7 +123,7 @@ function toView(batch: PyrolysisBatch, payload: PyrolysisKontikkiData): SessionK
     serverId: batch.serverId,
     kontikkiId: batch.kontikkiId,
     kontikkiCode: batch.kontikkiCode,
-    zoneName: batch.zoneName,
+    clusterName: batch.clusterName,
     batchNumber: batch.batchNumber,
     generatedBatchCode: batch.generatedBatchCode,
     standard: "csi",
@@ -120,14 +149,19 @@ async function triggerBackgroundSync() {
 
 async function findSessionOrThrow(sessionId: string): Promise<PyrolysisSession> {
   const db = await getDb();
-  const row = await db.getFirstAsync<any>(
+  const byId = await db.getFirstAsync<any>(
     "SELECT * FROM pyrolysis_sessions WHERE id = ?",
     [sessionId],
   );
-  if (!row) {
+  if (byId) return rowToPyrolysisSession(byId);
+  const byServer = await db.getFirstAsync<any>(
+    "SELECT * FROM pyrolysis_sessions WHERE server_id = ?",
+    [sessionId],
+  );
+  if (!byServer) {
     throw new Error(`Pyrolysis session with id ${sessionId} not found`);
   }
-  return rowToPyrolysisSession(row);
+  return rowToPyrolysisSession(byServer);
 }
 
 /** A mobile kiln asks which farmer the biomass came from. A hub kiln does not. */
@@ -153,9 +187,9 @@ export function mapNetworkKontikki(row: NetworkKontikki): PyrolysisKontikkiOptio
     id: row.id,
     kontikki_code: row.kontikki_code,
     status: row.status,
-    zone_id: row.zone_id,
-    zone_name: row.zone?.name ?? null,
-    zone_registry: row.zone?.registry ?? null,
+    cluster_id: row.cluster_id,
+    cluster_name: row.cluster?.name ?? null,
+    cluster_registry: row.cluster?.registry ?? null,
     capacity: row.capacity ?? null,
   };
 }
@@ -165,7 +199,9 @@ export async function fetchAvailableKontikkis(): Promise<{
   occupiedIds: Set<string>;
 }> {
   const overview: MobileNetworkOverview = await fetchMobileNetworkOverview();
-  const occupiedIds = await getLocallyOccupiedKontikkiIds();
+  const occupiedIds = ALLOW_KONTIKKI_REUSE
+    ? new Set<string>()
+    : await getLocallyOccupiedKontikkiIds();
   // Show every kontikki this person can run (active or inactive) so they can
   // see what they have access to. The UI disables selection of anything that
   // isn't "active" — only active kontikkis can actually be used for a batch.
@@ -207,6 +243,420 @@ export async function listPyrolysisSessions(operatorId: string): Promise<Pyrolys
   return rows.map(rowToPyrolysisSession);
 }
 
+function rainbowRecordToKontikkiData(
+  row: RainbowPyrolysisBatchRecord,
+): PyrolysisKontikkiData {
+  return {
+    batch_number: row.batch_number ?? "",
+    feedstock_quantity: row.feedstock_quantity ?? null,
+    avg_feedstock_size_cm: row.avg_feedstock_size_cm ?? null,
+    feedstock_id: row.feedstock_id ?? null,
+    feedstock_name: row.feedstock_name ?? "",
+    source_farm_id: row.source_farm_id ?? null,
+    source_farm_name: row.source_farm_name ?? null,
+    source_farm_field_id: row.source_farm_field_id ?? null,
+    source_field_code: row.source_field_code ?? null,
+    feedstock_class: row.feedstock_class ?? null,
+    location:
+      row.location_lat != null && row.location_lng != null
+        ? {
+            lat: row.location_lat,
+            lng: row.location_lng,
+            address: row.location_address ?? null,
+          }
+        : null,
+    kiln_photo_url: row.kiln_photo_url ?? null,
+    kiln_photo_metadata: row.kiln_photo_metadata ?? null,
+    ground_pour_photo_url: row.ground_pour_photo_url ?? null,
+    ground_pour_photo_metadata: row.ground_pour_photo_metadata ?? null,
+    feedstock_photo_url: row.feedstock_photo_url ?? null,
+    feedstock_photo_metadata: row.feedstock_photo_metadata ?? null,
+    feedstock_size_photo_url: row.feedstock_size_photo_url ?? null,
+    feedstock_size_photo_metadata: row.feedstock_size_photo_metadata ?? null,
+    moisture_readings: row.moisture ?? [],
+    yield_percent: row.yield_percent ?? null,
+    comment: row.comment ?? null,
+    yield_saved_at: row.yield_saved_at ?? null,
+    sample_id: row.sample_id ?? null,
+    sample_photo_url: row.sample_photo_url ?? null,
+    sample_photo_metadata: row.sample_photo_metadata ?? null,
+    sample_saved_at: row.sample_saved_at ?? null,
+    sample_qr_code: row.sample_qr_code ?? null,
+    sample_qr_photo_url: row.sample_qr_photo_url ?? null,
+    sample_qr_photo_metadata: row.sample_qr_photo_metadata ?? null,
+    sample_packet_photo_url: row.sample_packet_photo_url ?? null,
+    sample_packet_photo_metadata: row.sample_packet_photo_metadata ?? null,
+    sample_drum_photo_url: row.sample_drum_photo_url ?? null,
+    sample_drum_photo_metadata: row.sample_drum_photo_metadata ?? null,
+    sample_spots: row.sample_spots ?? [],
+    sample_pile_photo_url: row.sample_pile_photo_url ?? null,
+    sample_pile_photo_metadata: row.sample_pile_photo_metadata ?? null,
+    sample_bag_code: row.sample_bag_code ?? null,
+    sample_bag_photo_url: row.sample_bag_photo_url ?? null,
+    sample_bag_photo_metadata: row.sample_bag_photo_metadata ?? null,
+    sample_bag_not_used: Boolean(row.sample_bag_not_used),
+    sample_collected_at: row.sample_collected_at ?? null,
+    info_saved_at: row.info_saved_at ?? null,
+    moisture_saved_at: row.moisture_saved_at ?? null,
+    last_layer_confirmed: Boolean(row.last_layer_confirmed),
+    flame_curtain_photo_url: row.flame_curtain_photo_url ?? null,
+    flame_curtain_photo_metadata: row.flame_curtain_photo_metadata ?? null,
+    volume_level_photo_url: row.volume_level_photo_url ?? null,
+    volume_level_photo_metadata: row.volume_level_photo_metadata ?? null,
+    volume_percent: row.volume_percent ?? null,
+    biochar_volume_liters: row.biochar_volume_liters ?? null,
+    biochar_mass_kg: row.biochar_mass_kg ?? null,
+    quench_start_photo_url: row.quench_start_photo_url ?? null,
+    quench_start_photo_metadata: row.quench_start_photo_metadata ?? null,
+    quench_end_photo_url: row.quench_end_photo_url ?? null,
+    quench_end_photo_metadata: row.quench_end_photo_metadata ?? null,
+    quench_photos: row.quench_photos ?? [],
+    quench_video_url: row.quench_video_url ?? null,
+    quench_video_metadata: row.quench_video_metadata ?? null,
+    quench_video_duration_seconds: row.quench_video_duration_seconds ?? null,
+  };
+}
+
+async function importServerKilnSession(
+  operatorId: string,
+  session: PyrolysisSessionRecord,
+): Promise<string> {
+  const db = await getDb();
+  const now = Date.now();
+  const sessionId = generateId();
+  try {
+    return await writeImportedKilnSession(db, operatorId, session, sessionId, now);
+  } catch (error) {
+    await deleteImportedKilnSession(sessionId);
+    throw error;
+  }
+}
+
+async function writeImportedKilnSession(
+  db: Awaited<ReturnType<typeof getDb>>,
+  operatorId: string,
+  session: PyrolysisSessionRecord,
+  sessionId: string,
+  now: number,
+): Promise<string> {
+  const createdAt = session.created_at ? Date.parse(session.created_at) || now : now;
+  const sessionRow = pyrolysisSessionToRow({
+    serverId: session.id,
+    operatorId,
+    status: session.status === "completed" ? "completed" : "active",
+    currentStep: session.current_step,
+    uploadStatus: "synced",
+    syncError: null,
+    createdAt,
+    updatedAt: now,
+  });
+  const sessionInsert = buildInsert("pyrolysis_sessions", { id: sessionId, ...sessionRow });
+  await db.runAsync(sessionInsert.sql, sessionInsert.args);
+  await writeImportedKilnBatches(db, sessionId, session, createdAt, now);
+  return sessionId;
+}
+
+async function writeImportedKilnBatches(
+  db: Awaited<ReturnType<typeof getDb>>,
+  sessionId: string,
+  session: PyrolysisSessionRecord,
+  createdAt: number,
+  now: number,
+) {
+  for (const batch of session.batches ?? []) {
+    const batchId = generateId();
+    await db.runAsync(
+      `INSERT INTO pyrolysis_batches (
+        id, session_id, server_id, kontikki_id, kontikki_code,
+        info_completed, moisture_completed, pyrolysis_completed, sample_completed,
+        submission_status, sync_status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)`,
+      [
+        batchId,
+        sessionId,
+        batch.id,
+        batch.kontikki_id,
+        batch.kontikki_code,
+        batch.submission_status === "submitted" ? "submitted" : "draft",
+        "synced",
+        createdAt,
+        now,
+      ],
+    );
+    await applyBatchPayload(
+      batchId,
+      flatRowToKontikkiData(batch as Parameters<typeof flatRowToKontikkiData>[0]),
+    );
+    await db.runAsync(
+      `UPDATE pyrolysis_batches
+       SET server_id = ?, generated_batch_code = ?, submission_status = ?,
+           sync_status = ?, review_status = ?, reviewer_notes = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        batch.id,
+        batch.generated_batch_code ?? null,
+        batch.submission_status === "submitted" ? "submitted" : "draft",
+        "synced",
+        batch.review_status ?? null,
+        batch.reviewer_notes ?? null,
+        now,
+        batchId,
+      ],
+    );
+  }
+
+  for (const batch of session.rainbow_batches ?? []) {
+    const option: PyrolysisKontikkiOption = {
+      id: batch.kontikki_id,
+      kontikki_code: batch.kontikki_code,
+      status: "in_use",
+      cluster_id: batch.cluster_id ?? null,
+      cluster_name: batch.cluster_name ?? null,
+      cluster_registry: "rainbow",
+    };
+    const batchId = await insertRainbowBatchLocal(sessionId, option, now, db);
+    const data = rainbowRecordToKontikkiData(batch);
+    await saveRainbowInfoLocal(batchId, data);
+    await saveRainbowMoistureLocal(batchId, data.moisture_readings ?? []);
+    await saveRainbowBiomassLoadsLocal(batchId, batch.biomass_loads ?? [], data);
+    await saveRainbowYieldLocal(batchId, data);
+    await saveRainbowSampleCollection(batchId, data);
+    await saveRainbowSampleLocal(batchId, data);
+    await db.runAsync(
+      `UPDATE rainbow_pyrolysis_batches
+       SET server_id = ?, generated_batch_code = ?, kiln_run_code = ?, submission_status = ?,
+           sync_status = ?, review_status = ?, reviewer_notes = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        batch.id,
+        batch.generated_batch_code ?? null,
+        batch.kiln_run_code ?? null,
+        batch.submission_status === "submitted" ? "submitted" : "draft",
+        "synced",
+        batch.review_status ?? null,
+        batch.reviewer_notes ?? null,
+        now,
+        batchId,
+      ],
+    );
+  }
+}
+
+async function localKilnBatchCount(sessionId: string): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT (
+        (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ?)
+        + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ?)
+      ) as count`,
+    [sessionId, sessionId],
+  );
+  return row?.count ?? 0;
+}
+
+/** Puts server kiln runs back onto a local session that lost its kontikki rows. */
+async function fillMissingKilnBatches(
+  localSessionId: string,
+  session: PyrolysisSessionRecord,
+) {
+  if ((await localKilnBatchCount(localSessionId)) > 0) return;
+  const remoteCount =
+    (session.batches?.length ?? 0) + (session.rainbow_batches?.length ?? 0);
+  if (remoteCount === 0) return;
+
+  const db = await getDb();
+  const local = await db.getFirstAsync<{ created_at: number }>(
+    "SELECT created_at FROM pyrolysis_sessions WHERE id = ?",
+    [localSessionId],
+  );
+  const now = Date.now();
+  await writeImportedKilnBatches(
+    db,
+    localSessionId,
+    session,
+    local?.created_at ?? now,
+    now,
+  );
+  await db.runAsync(
+    "UPDATE pyrolysis_sessions SET server_id = COALESCE(server_id, ?), status = ?, sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
+    [
+      session.id,
+      session.status === "completed" ? "completed" : "active",
+      "synced",
+      now,
+      localSessionId,
+    ],
+  );
+}
+
+/** Puts this operator's uploaded kiln runs back on the phone so they can be viewed. */
+export async function restoreOwnSubmittedKilnRuns(operatorId: string) {
+  const remote = await backendFetch<PyrolysisSessionRecord[]>("/pyrolysis-sessions");
+  for (const session of remote) {
+    if (session.operator_id !== operatorId) continue;
+    if (session.status === "cancelled") continue;
+    const localId = await localSessionIdForImportedRun(session);
+    if (localId) {
+      try {
+        await fillMissingKilnBatches(localId, session);
+      } catch {
+        // Keep the local session. The next dashboard open retries the fill.
+      }
+      continue;
+    }
+    try {
+      await importServerKilnSession(operatorId, session);
+    } catch {
+      // The failed import already removed only the copy it created.
+    }
+  }
+}
+
+async function deleteImportedKilnSession(localSessionId: string) {
+  const db = await getDb();
+  await db.runAsync(
+    "DELETE FROM rainbow_pyrolysis_moisture WHERE batch_id IN (SELECT id FROM rainbow_pyrolysis_batches WHERE session_id = ?)",
+    [localSessionId],
+  );
+  await db.runAsync(
+    "DELETE FROM rainbow_pyrolysis_biomass_loads WHERE batch_id IN (SELECT id FROM rainbow_pyrolysis_batches WHERE session_id = ?)",
+    [localSessionId],
+  );
+  await db.runAsync("DELETE FROM rainbow_pyrolysis_batches WHERE session_id = ?", [localSessionId]);
+  await db.runAsync("DELETE FROM pyrolysis_batches WHERE session_id = ?", [localSessionId]);
+  await db.runAsync("DELETE FROM pyrolysis_sessions WHERE id = ?", [localSessionId]);
+}
+
+async function localSessionIdForServerRun(serverId: string): Promise<string | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM pyrolysis_sessions WHERE server_id = ?",
+    [serverId],
+  );
+  return row?.id ?? null;
+}
+
+async function localSessionIdForServerBatches(
+  session: PyrolysisSessionRecord,
+): Promise<string | null> {
+  const batchIds = [
+    ...(session.batches ?? []).map((row) => row.id),
+    ...(session.rainbow_batches ?? []).map((row) => row.id),
+  ];
+  if (batchIds.length === 0) return null;
+  const placeholders = batchIds.map(() => "?").join(", ");
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ session_id: string }>(
+    `SELECT session_id FROM pyrolysis_batches WHERE server_id IN (${placeholders})
+     UNION
+     SELECT session_id FROM rainbow_pyrolysis_batches WHERE server_id IN (${placeholders})
+     LIMIT 1`,
+    [...batchIds, ...batchIds],
+  );
+  if (!row?.session_id) return null;
+  const sessionRow = await db.getFirstAsync<{
+    id: string;
+    server_id: string | null;
+    operator_id: string | null;
+  }>(
+    "SELECT id, server_id, operator_id FROM pyrolysis_sessions WHERE id = ?",
+    [row.session_id],
+  );
+  if (!sessionRow) return null;
+  if (sessionRow.operator_id && sessionRow.operator_id !== session.operator_id) {
+    return null;
+  }
+  if (sessionRow.server_id && sessionRow.server_id !== session.id) {
+    return null;
+  }
+  await db.runAsync(
+    "UPDATE pyrolysis_sessions SET server_id = COALESCE(server_id, ?) WHERE id = ?",
+    [session.id, row.session_id],
+  );
+  return row.session_id;
+}
+
+async function localSessionIdForImportedRun(
+  session: PyrolysisSessionRecord,
+): Promise<string | null> {
+  return (
+    (await localSessionIdForServerRun(session.id)) ??
+    (await localSessionIdForServerBatches(session))
+  );
+}
+
+const clusterImportLocks = new Map<string, Promise<string>>();
+
+async function importClusterSessionForEdit(
+  session: PyrolysisSessionRecord,
+): Promise<string> {
+  const existing = await localSessionIdForImportedRun(session);
+  if (existing) return existing;
+  const inflight = clusterImportLocks.get(session.id);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const again = await localSessionIdForImportedRun(session);
+    if (again) return again;
+    try {
+      const createdId = await importServerKilnSession(session.operator_id, session);
+      const created = await localSessionIdForServerRun(session.id);
+      return created ?? createdId;
+    } catch (error) {
+      const recovered = await localSessionIdForImportedRun(session);
+      if (recovered) return recovered;
+      throw error;
+    }
+  })();
+
+  clusterImportLocks.set(session.id, task);
+  try {
+    return await task;
+  } finally {
+    if (clusterImportLocks.get(session.id) === task) {
+      clusterImportLocks.delete(session.id);
+    }
+  }
+}
+
+/** Puts cluster peers' uploaded kiln runs on this phone so they can be edited. */
+export async function restoreClusterKilnRunsForEdit(userId: string) {
+  if (!ALLOW_EDIT_CLUSTER_KILN_RUNS || !ALLOW_EDIT_SYNCED_KILN_RUNS) return;
+  const remote = await backendFetch<PyrolysisSessionRecord[]>("/pyrolysis-sessions");
+  for (const session of remote) {
+    if (session.operator_id === userId) continue;
+    if (session.status === "cancelled") continue;
+    try {
+      await importClusterSessionForEdit(session);
+    } catch {
+      // Edit retries the same import if this background copy did not finish.
+    }
+  }
+}
+
+/** Opens a cluster peer's submitted kiln run on this phone for editing. */
+export async function openClusterKilnRunForEdit(serverSessionId: string): Promise<string> {
+  if (!ALLOW_EDIT_CLUSTER_KILN_RUNS || !ALLOW_EDIT_SYNCED_KILN_RUNS) {
+    throw new Error("Cluster kiln runs cannot be edited.");
+  }
+  const existing = await localSessionIdForServerRun(serverSessionId);
+  if (existing) return existing;
+  const session = await backendFetch<PyrolysisSessionRecord>(
+    `/pyrolysis-sessions/${serverSessionId}`,
+  );
+  if (session.status === "cancelled") {
+    throw new Error("This kiln run was cancelled.");
+  }
+  const localId = await importClusterSessionForEdit(session);
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM pyrolysis_sessions WHERE id = ?",
+    [localId],
+  );
+  if (!row) throw new Error("Could not open this cluster kiln run.");
+  return row.id;
+}
+
 export async function getPyrolysisSession(sessionId: string): Promise<PyrolysisSession> {
   return findSessionOrThrow(sessionId);
 }
@@ -234,9 +684,10 @@ export async function getSessionKontikkis(sessionId: string): Promise<SessionKon
       serverId: batch.serverId,
       kontikkiId: batch.kontikkiId,
       kontikkiCode: batch.kontikkiCode,
-      zoneName: batch.zoneName,
+      clusterName: batch.clusterName,
       batchNumber: batch.batchNumber,
       generatedBatchCode: batch.generatedBatchCode,
+      kilnRunCode: batch.kilnRunCode ?? null,
       standard: "rainbow",
       infoCompleted: batch.infoCompleted,
       moistureCompleted: batch.moistureCompleted,
@@ -265,6 +716,8 @@ export async function refreshPyrolysisReviewStatuses() {
       batch_id: string;
       review_status: string;
       reviewer_notes: string | null;
+      kiln_run_code?: string | null;
+      generated_batch_code?: string | null;
     }>
   >("/pyrolysis-sessions/review-statuses");
 
@@ -274,6 +727,37 @@ export async function refreshPyrolysisReviewStatuses() {
   if (byServerId.size === 0) return;
 
   const db = await getDb();
+  const rainbowLocals = await db.getAllAsync<{
+    id: string;
+    server_id: string;
+    kiln_run_code: string | null;
+    generated_batch_code: string | null;
+    review_status: string | null;
+    reviewer_notes: string | null;
+  }>(
+    "SELECT id, server_id, kiln_run_code, generated_batch_code, review_status, reviewer_notes FROM rainbow_pyrolysis_batches WHERE server_id IS NOT NULL",
+  );
+  for (const row of rainbowLocals) {
+    const next = byServerId.get(row.server_id);
+    const code = next?.kiln_run_code;
+    if (!next || !code) continue;
+    const productionCode = next.generated_batch_code || row.generated_batch_code;
+    const reviewStatus = next.review_status || "pending";
+    const reviewerNotes = next.reviewer_notes ?? null;
+    if (
+      code === row.kiln_run_code &&
+      productionCode === row.generated_batch_code &&
+      reviewStatus === row.review_status &&
+      reviewerNotes === row.reviewer_notes
+    ) {
+      continue;
+    }
+    await db.runAsync(
+      "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ?, generated_batch_code = ?, review_status = ?, reviewer_notes = ? WHERE id = ?",
+      [code, productionCode, reviewStatus, reviewerNotes, row.id],
+    );
+  }
+
   const locals = await db.getAllAsync<any>("SELECT * FROM pyrolysis_batches");
 
   for (const row of locals) {
@@ -317,7 +801,7 @@ export async function createPyrolysisSessionLocal(
     await db.runAsync(sessionInsert.sql, sessionInsert.args);
 
     for (const kontikki of selected) {
-      if (pyrolysisProtocolForRegistry(kontikki.zone_registry) === "rainbow") {
+      if (pyrolysisProtocolForRegistry(kontikki.cluster_registry) === "rainbow") {
         await insertRainbowBatchLocal(sessionId, kontikki, now, db);
         continue;
       }
@@ -327,7 +811,7 @@ export async function createPyrolysisSessionLocal(
         serverId: null,
         kontikkiId: kontikki.id,
         kontikkiCode: kontikki.kontikki_code,
-        zoneName: kontikki.zone_name ?? null,
+        clusterName: kontikki.cluster_name ?? null,
         batchNumber: null,
         generatedBatchCode: null,
         feedstockQuantity: null,
@@ -516,6 +1000,9 @@ export async function autoSaveKontikkiSectionLocal(
   const db = await getDb();
   const current = await assembleBatchPayload(kontikkiRowId);
   const batch = await findBatchOrThrow(kontikkiRowId);
+  if (!ALLOW_EDIT_SYNCED_KILN_RUNS && batch.submissionStatus === "submitted") {
+    throw new Error(SUBMITTED_KILN_RUN_LOCKED);
+  }
   const alreadyEntered =
     batch.infoCompleted && !current.source_farm_id && !current.source_farm_field_id;
   const mobileKiln = await kontikkiAsksForFarmer(batch.kontikkiId);
@@ -591,15 +1078,34 @@ async function maybeAdvanceSessionStep(sessionId: string) {
 
 /**
  * Marks the given kontikki entries as submitted (queuing them for sync).
- * A final submit passes every draft in the session, including ones that are
- * not fully completed. Once submitted, those entries can no longer be changed.
+ * Every selected run must have its mandatory entries filled. Once submitted,
+ * those entries can no longer be changed.
  */
 export async function submitSelectedKontikkisLocal(
   sessionId: string,
   batchRowIds: string[],
+  options?: { allowIncomplete?: boolean },
 ) {
   if (batchRowIds.length === 0) {
     throw new Error("Select at least one kontikki to submit.");
+  }
+
+  const rows = await getSessionKontikkis(sessionId);
+  const selected = rows.filter((row) => batchRowIds.includes(row.id));
+  const incomplete = selected.filter(
+    (row) => row.submissionStatus !== "submitted" && !isKontikkiReadyToSubmit(row),
+  );
+  if (
+    !ALLOW_INCOMPLETE_KILN_RUN_SUBMIT &&
+    !options?.allowIncomplete &&
+    incomplete.length > 0
+  ) {
+    const codes = incomplete.map((row) => row.kontikkiCode).join(", ");
+    throw new Error(
+      incomplete.length === 1
+        ? `Fill every required entry on kiln run ${codes} before submitting.`
+        : `Fill every required entry on kiln runs ${codes} before submitting.`,
+    );
   }
 
   const db = await getDb();
@@ -644,15 +1150,147 @@ export async function submitSelectedKontikkisLocal(
 }
 
 /**
+ * One-time rescue: submit every kiln run already sitting unfinished on this
+ * phone, including runs that never got a sample QR. After this pass, Submit
+ * stays hidden until every required field is filled.
+ */
+export async function rescueStuckPyrolysisDrafts(operatorId: string) {
+  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") return;
+  const alreadyDone = await AsyncStorage.getItem(INCOMPLETE_KILN_RUN_RESCUE_KEY);
+  if (alreadyDone === "1") return;
+
+  const sessions = await listPyrolysisSessions(operatorId);
+  for (const session of sessions) {
+    const rows = await getSessionKontikkis(session.id);
+    const draftIds = rows
+      .filter((row) => row.submissionStatus !== "submitted")
+      .map((row) => row.id);
+    if (draftIds.length === 0) continue;
+    await submitSelectedKontikkisLocal(session.id, draftIds, { allowIncomplete: true });
+  }
+
+  await AsyncStorage.setItem(INCOMPLETE_KILN_RUN_RESCUE_KEY, "1");
+}
+
+function csiBatchHasSavedData(batch: PyrolysisBatch): boolean {
+  return Boolean(
+    batch.infoCompleted ||
+      batch.moistureCompleted ||
+      batch.pyrolysisCompleted ||
+      batch.sampleCompleted ||
+      batch.infoSavedAt ||
+      batch.moistureSavedAt ||
+      batch.pyrolysisSavedAt ||
+      batch.yieldSavedAt ||
+      batch.sampleSavedAt ||
+      batch.feedstockQuantity != null ||
+      batch.kilnPhotoUrl ||
+      batch.kilnPhotoLocalUri ||
+      batch.sampleId,
+  );
+}
+
+function rainbowBatchHasSavedData(batch: {
+  infoCompleted: boolean;
+  moistureCompleted: boolean;
+  productionCompleted: boolean;
+  yieldCompleted: boolean;
+  sampleCompleted: boolean;
+  infoSavedAt: string | null;
+  moistureSavedAt: string | null;
+  productionSavedAt: string | null;
+  yieldSavedAt: string | null;
+  sampleSavedAt: string | null;
+  feedstockQuantity: number | null;
+  kilnPhotoUrl: string | null;
+  kilnPhotoLocalUri: string | null;
+  sampleId: string | null;
+}): boolean {
+  return Boolean(
+    batch.infoCompleted ||
+      batch.moistureCompleted ||
+      batch.productionCompleted ||
+      batch.yieldCompleted ||
+      batch.sampleCompleted ||
+      batch.infoSavedAt ||
+      batch.moistureSavedAt ||
+      batch.productionSavedAt ||
+      batch.yieldSavedAt ||
+      batch.sampleSavedAt ||
+      batch.feedstockQuantity != null ||
+      batch.kilnPhotoUrl ||
+      batch.kilnPhotoLocalUri ||
+      batch.sampleId,
+  );
+}
+
+/** Submit kiln drafts only after every required entry is filled. */
+export async function autoSubmitFilledKilnDrafts(operatorId: string) {
+  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") return;
+  const sessions = await listPyrolysisSessions(operatorId);
+  for (const session of sessions) {
+    const rows = await getSessionKontikkis(session.id);
+    const filledDraftIds = rows
+      .filter((row) => row.submissionStatus !== "submitted" && isKontikkiReadyToSubmit(row))
+      .map((row) => row.id);
+    if (filledDraftIds.length === 0) continue;
+    await submitSelectedKontikkisLocal(session.id, filledDraftIds);
+  }
+}
+
+/**
+ * Queues kiln runs that were already submitted and are still waiting to upload.
+ * Drafts stay on the phone until the operator taps Submit.
+ */
+export async function queueAllLocalKilnRunsForSync(operatorId: string) {
+  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") return;
+  const sessions = await listPyrolysisSessions(operatorId);
+  const db = await getDb();
+  for (const session of sessions) {
+    const submitted = await db.getFirstAsync<{ count: number }>(
+      `SELECT (
+          (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+          + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+        ) as count`,
+      [session.id, "submitted", session.id, "submitted"],
+    );
+    if ((submitted?.count ?? 0) === 0) continue;
+    const waiting = await db.getFirstAsync<{ count: number }>(
+      `SELECT (
+          (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ? AND submission_status = ? AND sync_status != ?)
+          + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status = ? AND sync_status != ?)
+        ) as count`,
+      [session.id, "submitted", "synced", session.id, "submitted", "synced"],
+    );
+    if (session.uploadStatus === "error") continue;
+    if ((waiting?.count ?? 0) === 0 && session.uploadStatus === "synced") continue;
+    await requeuePyrolysisSession(session.id);
+  }
+}
+
+/** Kept so older callers still queue drafts instead of auto-submitting them. */
+export async function syncKilnRunsThroughYesterday(operatorId: string) {
+  await queueAllLocalKilnRunsForSync(operatorId);
+}
+
+async function requeuePyrolysisSession(sessionId: string) {
+  const db = await getDb();
+  await db.runAsync(
+    "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
+    ["pending", Date.now(), sessionId],
+  );
+  await enqueuePyrolysisBatchSync(sessionId, false);
+}
+
+/**
  * Removes a pyrolysis session that never received a kontikki.
- * A session that has a kontikki is a started run and cannot be deleted —
- * failed and incomplete runs are submitted with the rest.
+ * A session that has a kontikki is a started run and cannot be deleted.
  */
 export async function deletePyrolysisDraftSession(sessionId: string) {
   const kontikkis = await getSessionKontikkis(sessionId);
   if (kontikkis.length > 0) {
     throw new Error(
-      "A started run cannot be deleted. Submit the session, including failed or incomplete runs.",
+      "A started run cannot be deleted. Fill every required entry, then submit.",
     );
   }
 
@@ -664,26 +1302,71 @@ export async function deletePyrolysisDraftSession(sessionId: string) {
   await db.runAsync("DELETE FROM pyrolysis_sessions WHERE id = ?", [sessionId]);
 }
 
-export function isKontikkiReadyToSubmit(row: SessionKontikkiView): boolean {
-  if (row.standard === "rainbow") {
-    return (
-      row.infoCompleted &&
-      row.moistureCompleted &&
-      Boolean(row.productionCompleted) &&
-      Boolean(row.yieldCompleted) &&
-      row.sampleCompleted
-    );
-  }
-  return (
-    row.infoCompleted &&
-    row.moistureCompleted &&
-    row.pyrolysisCompleted &&
-    row.sampleCompleted
+function rainbowProofFromPayload(data: PyrolysisKontikkiData): RainbowProcessProof {
+  const photos = (data.quench_photos ?? []).filter(
+    (photo) => photo.photo_local_uri || photo.photo_url,
   );
+  const first = photos[0];
+  const last = photos.length >= 2 ? photos[photos.length - 1] : undefined;
+  return {
+    lastLayerConfirmed: Boolean(data.last_layer_confirmed),
+    flameCurtainPhoto: data.flame_curtain_photo_local_uri || data.flame_curtain_photo_url,
+    volumeLevelPhoto: data.volume_level_photo_local_uri || data.volume_level_photo_url,
+    volumePercent: data.volume_percent ?? null,
+    biocharVolumeLiters: data.biochar_volume_liters ?? null,
+    biocharMassKg: data.biochar_mass_kg ?? null,
+    quenchStartPhoto:
+      first?.photo_local_uri ||
+      first?.photo_url ||
+      data.quench_start_photo_local_uri ||
+      data.quench_start_photo_url,
+    quenchEndPhoto:
+      last?.photo_local_uri ||
+      last?.photo_url ||
+      data.quench_end_photo_local_uri ||
+      data.quench_end_photo_url,
+    quenchVideo: data.quench_video_local_uri || data.quench_video_url,
+    quenchPhotoCount: photos.length,
+  };
+}
+
+function rainbowInputFromPayload(data: PyrolysisKontikkiData): RainbowSectionInput {
+  const feedstockClass =
+    data.feedstock_class === "woody" || data.feedstock_class === "other"
+      ? data.feedstock_class
+      : null;
+  return {
+    readings: data.moisture_readings ?? [],
+    feedstockName: data.feedstock_name,
+    feedstockClass,
+    feedstockKg: data.feedstock_quantity,
+    requireGroundPour: Boolean(data.source_farm_id),
+    groundPourPhoto: Boolean(
+      data.ground_pour_photo_local_uri || data.ground_pour_photo_url,
+    ),
+    infoComplete: isRainbowInfoComplete({
+      batchNumber: data.batch_number,
+      feedstockId: data.feedstock_id,
+      feedstockName: data.feedstock_name,
+      feedstockClass,
+      feedstockPhoto: data.feedstock_photo_local_uri || data.feedstock_photo_url,
+      kilnPhoto: data.kiln_photo_local_uri || data.kiln_photo_url,
+      requireSourceFarm: Boolean(data.source_farm_id),
+      sourceFarmId: data.source_farm_id,
+      sourceFarmFieldId: data.source_farm_field_id,
+    }),
+    sampleComplete: isSamplePacketRecorded(data),
+  };
+}
+
+/** True when every mandatory section on this started kiln run is filled. */
+export function isKontikkiReadyToSubmit(row: SessionKontikkiView): boolean {
+  return kontikkiSectionProgress(row) === 100;
 }
 
 export function kontikkiSectionProgress(row: SessionKontikkiView): number {
   if (row.standard === "rainbow") {
+    const payload = row.payload ?? {};
     return rainbowKontikkiWorkflowProgress(
       {
         infoCompleted: row.infoCompleted,
@@ -693,6 +1376,9 @@ export function kontikkiSectionProgress(row: SessionKontikkiView): number {
         sampleCompleted: row.sampleCompleted,
       },
       row.biomassLoads ?? [],
+      rainbowProofFromPayload(payload),
+      rainbowInputFromPayload(payload),
+      payload,
     );
   }
   return kontikkiWorkflowProgress(
@@ -711,37 +1397,38 @@ export async function queuePyrolysisSessionSync(sessionLocalId: string) {
   await triggerBackgroundSync();
 }
 
-async function enqueuePyrolysisBatchSync(sessionLocalId: string) {
+/** Queues a session only after at least one kiln run has been submitted. */
+export async function queueKilnRunSync(sessionLocalId: string) {
   const db = await getDb();
-
-  const existing = await db.getAllAsync<any>(
-    "SELECT * FROM sync_queue WHERE entity_local_id = ? AND entity_type = ?",
-    [sessionLocalId, "pyrolysis_session"],
+  const submitted = await db.getFirstAsync<{ count: number }>(
+    `SELECT (
+        (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+        + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+      ) as count`,
+    [sessionLocalId, "submitted", sessionLocalId, "submitted"],
   );
+  if ((submitted?.count ?? 0) === 0) return;
+  await db.runAsync(
+    "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
+    ["pending", Date.now(), sessionLocalId],
+  );
+  await queuePyrolysisSessionSync(sessionLocalId);
+}
 
-  const pending = existing.find((item) => item.status === "pending");
-  if (pending) return;
+/** Marks a submitted kiln run pending again so an edit can upload. */
+export async function queueEditedSubmittedKilnRun(sessionLocalId: string) {
+  if (!ALLOW_EDIT_SYNCED_KILN_RUNS) return;
+  await queueKilnRunSync(sessionLocalId);
+}
 
-  const failed = existing.find((item) => item.status === "failed");
-  if (failed) {
-    await db.runAsync(
-      "UPDATE sync_queue SET status = ?, retries = ?, error_message = NULL WHERE id = ?",
-      ["pending", 0, failed.id],
-    );
-    return;
-  }
-
-  const row = syncQueueItemToRow({
-    entityType: "pyrolysis_session",
-    entityLocalId: sessionLocalId,
-    operation: "complete",
-    status: "pending",
-    retries: 0,
-    errorMessage: null,
-    createdAt: Date.now(),
+async function enqueuePyrolysisBatchSync(
+  sessionLocalId: string,
+  reviveFailed = true,
+) {
+  const { enqueueSyncItem } = await import("./syncQueueEnqueue");
+  await enqueueSyncItem("pyrolysis_session", sessionLocalId, "complete", {
+    reviveFailed,
   });
-  const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-  await db.runAsync(sql, args);
 }
 
 function sanitizeApiBatchPayload(
@@ -752,6 +1439,43 @@ function sanitizeApiBatchPayload(
   return toPostgresJson(next);
 }
 
+function serverSessionResult(serverSession: PyrolysisSessionRecord) {
+  return {
+    serverSession,
+    serverBatchesByKontikki: new Map(
+      serverSession.batches.map((row) => [row.kontikki_id, row]),
+    ),
+  };
+}
+
+function canUseServerSession(
+  record: PyrolysisSessionRecord,
+  userId: string | undefined,
+) {
+  if (!userId) return false;
+  if (record.operator_id !== userId) return false;
+  if (record.status === "cancelled") return false;
+  return true;
+}
+
+async function clearLocalServerMapping(sessionId: string) {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE pyrolysis_sessions SET server_id = NULL, updated_at = ? WHERE id = ?",
+      [Date.now(), sessionId],
+    );
+    await db.runAsync(
+      "UPDATE pyrolysis_batches SET server_id = NULL, updated_at = ? WHERE session_id = ?",
+      [Date.now(), sessionId],
+    );
+    await db.runAsync(
+      "UPDATE rainbow_pyrolysis_batches SET server_id = NULL, updated_at = ? WHERE session_id = ?",
+      [Date.now(), sessionId],
+    );
+  });
+}
+
 async function resolveServerPyrolysisSession(
   session: PyrolysisSession,
   batches: PyrolysisBatch[],
@@ -760,17 +1484,26 @@ async function resolveServerPyrolysisSession(
   serverBatchesByKontikki: Map<string, PyrolysisBatchRecord>;
 }> {
   const kontikkiIds = batches.map((row) => row.kontikkiId);
+  const user = await getStoredAuthUser();
 
   if (session.serverId) {
-    const existing = await backendFetch<PyrolysisSessionRecord>(
-      `/pyrolysis-sessions/${session.serverId}`,
-    );
-    return {
-      serverSession: existing,
-      serverBatchesByKontikki: new Map(
-        existing.batches.map((row) => [row.kontikki_id, row]),
-      ),
-    };
+    try {
+      const existing = await backendFetch<PyrolysisSessionRecord>(
+        `/pyrolysis-sessions/${session.serverId}`,
+      );
+      if (canUseServerSession(existing, user?.id)) {
+        const localAlreadySaved = await localSessionHasOwnUpload(session.id);
+        if (localAlreadySaved || !serverSessionHasCapture(existing)) {
+          return serverSessionResult(existing);
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/not found|not allowed|cancelled|no longer/i.test(message)) {
+        throw err;
+      }
+    }
+    await clearLocalServerMapping(session.id);
   }
 
   try {
@@ -781,37 +1514,115 @@ async function resolveServerPyrolysisSession(
         body: JSON.stringify({ kontikki_ids: kontikkiIds }),
       },
     );
-    return {
-      serverSession: created,
-      serverBatchesByKontikki: new Map(
-        created.batches.map((row) => [row.kontikki_id, row]),
-      ),
-    };
+    await assertFreshOwnedServerSession(session, created, user?.id);
+    return serverSessionResult(created);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (!/active batch|already in an active/i.test(message)) {
-      throw err;
-    }
-
-    const list = await backendFetch<PyrolysisSessionRecord[]>("/pyrolysis-sessions");
-    const resumed = list.find((row) => {
-      if (row.status !== "active") return false;
-      const ids = new Set([
-        ...row.batches.map((batch) => batch.kontikki_id),
-        ...(row.rainbow_batches ?? []).map((batch) => batch.kontikki_id),
-      ]);
-      return kontikkiIds.every((id) => ids.has(id));
-    });
-
-    if (!resumed) throw err;
-
-    return {
-      serverSession: resumed,
-      serverBatchesByKontikki: new Map(
-        resumed.batches.map((row) => [row.kontikki_id, row]),
-      ),
-    };
+    throw err;
   }
+}
+
+async function assertFreshOwnedServerSession(
+  session: PyrolysisSession,
+  serverSession: PyrolysisSessionRecord,
+  userId: string | undefined,
+) {
+  if (!canUseServerSession(serverSession, userId)) {
+    throw new Error("Only the person who started this kiln run can change it.");
+  }
+
+  const db = await getDb();
+  const other = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM pyrolysis_sessions WHERE server_id = ? AND id != ?",
+    [serverSession.id, session.id],
+  );
+  if (other) {
+    throw new Error(
+      "The server returned an existing kiln-run session. A new entry must be saved as a new record.",
+    );
+  }
+
+  const alreadySaved = [
+    ...(serverSession.batches ?? []),
+    ...(serverSession.rainbow_batches ?? []),
+  ].some(
+    (batch) =>
+      batch.submission_status === "submitted" ||
+      Boolean(
+        ("kiln_photo_url" in batch && batch.kiln_photo_url) ||
+          ("feedstock_photo_url" in batch && batch.feedstock_photo_url) ||
+          ("batch_number" in batch && batch.batch_number),
+      ),
+  );
+  if (alreadySaved) {
+    throw new Error(
+      "The server returned an existing kiln-run session. A new entry must be saved as a new record.",
+    );
+  }
+
+  const serverCreated = serverSession.created_at ? Date.parse(serverSession.created_at) : NaN;
+  if (Number.isFinite(serverCreated) && serverCreated < session.createdAt - 60_000) {
+    throw new Error(
+      "The server returned an existing kiln-run session. A new entry must be saved as a new record.",
+    );
+  }
+}
+
+async function localSessionHasOwnUpload(sessionId: string) {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT (
+        (SELECT COUNT(*) FROM pyrolysis_batches
+          WHERE session_id = ? AND (sync_status = ? OR kiln_photo_url IS NOT NULL OR feedstock_photo_url IS NOT NULL))
+        + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches
+          WHERE session_id = ? AND (sync_status = ? OR kiln_photo_url IS NOT NULL OR feedstock_photo_url IS NOT NULL))
+      ) as count`,
+    [sessionId, "synced", sessionId, "synced"],
+  );
+  return (row?.count ?? 0) > 0;
+}
+
+function serverSessionHasCapture(session: PyrolysisSessionRecord) {
+  return [...(session.batches ?? []), ...(session.rainbow_batches ?? [])].some((batch) =>
+    serverBatchHasCapture(batch),
+  );
+}
+
+function serverBatchHasCapture(batch: {
+  submission_status?: string;
+  kiln_photo_url?: string | null;
+  feedstock_photo_url?: string | null;
+  batch_number?: string | null;
+}) {
+  return (
+    batch.submission_status === "submitted" ||
+    Boolean(batch.kiln_photo_url || batch.feedstock_photo_url || batch.batch_number)
+  );
+}
+
+async function keepOwnSavedBatchOrRefuse(
+  db: Awaited<ReturnType<typeof getDb>>,
+  table: "pyrolysis_batches" | "rainbow_pyrolysis_batches",
+  localBatch: { id: string; serverId: string | null },
+  serverBatch: {
+    id: string;
+    submission_status?: string;
+    kiln_photo_url?: string | null;
+    feedstock_photo_url?: string | null;
+    batch_number?: string | null;
+  },
+): Promise<boolean> {
+  if (!serverBatchHasCapture(serverBatch)) return false;
+  if (localBatch.serverId === serverBatch.id && serverBatch.submission_status === "submitted") {
+    await db.runAsync(
+      `UPDATE ${table} SET sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?`,
+      ["synced", Date.now(), localBatch.id],
+    );
+    return true;
+  }
+  if (localBatch.serverId === serverBatch.id) return false;
+  throw new Error(
+    "This kiln run is already saved as a different entry. Start a new session.",
+  );
 }
 
 async function persistServerSessionMapping(
@@ -844,20 +1655,255 @@ function isUploadedLockError(error: unknown) {
   return error instanceof Error && error.message.includes("can no longer be changed");
 }
 
+async function syncSubmittedCsiBatch(input: {
+  db: Awaited<ReturnType<typeof getDb>>;
+  localBatch: PyrolysisBatch;
+  serverBatchesByKontikki: Map<string, PyrolysisBatchRecord>;
+  serverId: string;
+  incompleteRescueIds: Set<string>;
+}) {
+  const { db, localBatch, serverBatchesByKontikki, serverId, incompleteRescueIds } = input;
+  const serverBatch = serverBatchesByKontikki.get(localBatch.kontikkiId);
+  const serverBatchId = serverBatch?.id;
+  if (!serverBatchId) {
+    throw new Error(`Server batch missing for kontikki ${localBatch.kontikkiCode}.`);
+  }
+  if (localBatch.submissionStatus !== "submitted") return;
+  const hasSavedData = csiBatchHasSavedData(localBatch);
+  const isDraft = false;
+  if (!ALLOW_EDIT_SYNCED_KILN_RUNS && localBatch.uploadStatus === "synced") return;
+  if (await keepOwnSavedBatchOrRefuse(db, "pyrolysis_batches", localBatch, serverBatch)) {
+    return;
+  }
+
+  let payload = await assembleBatchPayload(localBatch.id);
+  try {
+    payload = await uploadPyrolysisBatchPhotos(serverBatchId, localBatch.id, payload);
+  } catch (error) {
+    if (!isDraft) throw error;
+  }
+
+  const apiRecord = batchToApiRecord(localBatch, payload);
+  apiRecord.id = serverBatchId;
+  apiRecord.submission_status = isDraft ? "draft" : "submitted";
+  let serverUploadedAtValue: string | null = null;
+
+  try {
+    const uploadedSession = await backendFetch<PyrolysisSessionRecord>(
+      `/pyrolysis-sessions/${serverId}/batches/${serverBatchId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(
+          sanitizeApiBatchPayload({
+            ...apiRecord,
+            incomplete_rescue:
+              isDraft ||
+              hasSavedData ||
+              incompleteRescueIds.has(localBatch.id) ||
+              undefined,
+            id: undefined,
+            session_id: undefined,
+            kontikki_id: undefined,
+            kontikki_code: undefined,
+            created_at: undefined,
+            updated_at: undefined,
+          }),
+        ),
+      },
+    );
+    const uploadedBatch = uploadedSession.batches.find((row) => row.id === serverBatchId);
+    serverUploadedAtValue = uploadedBatch?.uploaded_at ?? null;
+    if (uploadedBatch?.generated_batch_code) {
+      await db.runAsync(
+        "UPDATE pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
+        [uploadedBatch.generated_batch_code, localBatch.id],
+      );
+    }
+  } catch (error) {
+    if (!isUploadedLockError(error) || ALLOW_EDIT_SYNCED_KILN_RUNS) throw error;
+    const current = await backendFetch<PyrolysisSessionRecord>(
+      `/pyrolysis-sessions/${serverId}`,
+    );
+    const locked = current.batches.find((row) => row.id === serverBatchId);
+    serverUploadedAtValue = locked?.uploaded_at ?? serverUploadedAtValue;
+    if (locked?.generated_batch_code) {
+      await db.runAsync(
+        "UPDATE pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
+        [locked.generated_batch_code, localBatch.id],
+      );
+    }
+  }
+
+  await applyBatchPayload(localBatch.id, payload);
+
+  await db.runAsync(
+    "UPDATE pyrolysis_batches SET server_id = ?, submission_status = ?, sync_status = ?, sync_error = NULL, review_status = COALESCE(review_status, ?), updated_at = ? WHERE id = ?",
+    [serverBatchId, isDraft ? "draft" : "submitted", "synced", isDraft ? null : "pending", Date.now(), localBatch.id],
+  );
+  await stampUploadedAt(db, "pyrolysis_batches", localBatch.id, serverUploadedAtValue);
+}
+
+async function syncSubmittedRainbowBatch(input: {
+  db: Awaited<ReturnType<typeof getDb>>;
+  localBatch: Awaited<ReturnType<typeof listRainbowBatchesForSession>>[number];
+  rainbowByKontikki: Map<string, RainbowPyrolysisBatchRecord>;
+  serverId: string;
+  incompleteRescueIds: Set<string>;
+}) {
+  const { db, localBatch, rainbowByKontikki, serverId, incompleteRescueIds } = input;
+  const serverBatch = rainbowByKontikki.get(localBatch.kontikkiId);
+  const serverBatchId = serverBatch?.id;
+  if (!serverBatchId) {
+    throw new Error(`Server Rainbow batch missing for kontikki ${localBatch.kontikkiCode}.`);
+  }
+  if (localBatch.submissionStatus !== "submitted") return;
+  const hasSavedData = rainbowBatchHasSavedData(localBatch);
+  const isDraft = false;
+  if (!ALLOW_EDIT_SYNCED_KILN_RUNS && localBatch.uploadStatus === "synced") return;
+  if (await keepOwnSavedBatchOrRefuse(db, "rainbow_pyrolysis_batches", localBatch, serverBatch)) {
+    return;
+  }
+
+  const draft = await loadRainbowDraft(localBatch.id);
+  let uploaded = rainbowDraftToKontikkiData(draft);
+  let loads = draft.biomassLoads;
+  try {
+    const photos = await uploadRainbowPhotos(
+      serverBatchId,
+      localBatch.id,
+      uploaded,
+      draft.biomassLoads,
+    );
+    uploaded = photos.data;
+    loads = photos.loads;
+    await saveRainbowInfoLocal(localBatch.id, uploaded);
+    await saveRainbowMoistureLocal(localBatch.id, uploaded.moisture_readings ?? []);
+    await saveRainbowBiomassLoadsLocal(localBatch.id, loads, uploaded);
+    await saveRainbowYieldLocal(localBatch.id, uploaded);
+    await saveRainbowSampleLocal(localBatch.id, uploaded);
+  } catch (error) {
+    if (!isDraft) throw error;
+  }
+
+  const refreshed = await loadRainbowDraft(localBatch.id);
+  const apiRecord = toRainbowApiRecord(refreshed);
+  const rescueIncomplete =
+    isDraft ||
+    hasSavedData ||
+    incompleteRescueIds.has(localBatch.id) ||
+    (ALLOW_EDIT_SYNCED_KILN_RUNS && !apiRecord.kiln_photo_url);
+  if (isDraft) {
+    apiRecord.submission_status = "draft";
+  } else if (apiRecord.kiln_photo_url || rescueIncomplete) {
+    apiRecord.submission_status = "submitted";
+  } else {
+    // The live API rejects a submitted Rainbow run that has no kiln photo.
+    // Save the partial entry, keep it locked on the phone, and close the
+    // session so it cannot be edited.
+    apiRecord.submission_status = "draft";
+    apiRecord.info_completed = false;
+  }
+  let serverUploadedAtValue: string | null = null;
+
+  try {
+    const uploadedSession = await backendFetch<PyrolysisSessionRecord>(
+      `/pyrolysis-sessions/${serverId}/rainbow-batches/${serverBatchId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...apiRecord,
+          incomplete_rescue: rescueIncomplete || undefined,
+          id: undefined,
+          session_id: undefined,
+          kontikki_id: undefined,
+          kontikki_code: undefined,
+          protocol: undefined,
+          created_at: undefined,
+          updated_at: undefined,
+        }),
+      },
+    );
+    const uploadedBatch = (uploadedSession.rainbow_batches ?? []).find(
+      (row) => row.id === serverBatchId,
+    );
+    serverUploadedAtValue = uploadedBatch?.uploaded_at ?? null;
+    if (uploadedBatch?.generated_batch_code) {
+      await db.runAsync(
+        "UPDATE rainbow_pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
+        [uploadedBatch.generated_batch_code, localBatch.id],
+      );
+    }
+    if (uploadedBatch?.kiln_run_code) {
+      await db.runAsync(
+        "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?",
+        [uploadedBatch.kiln_run_code, localBatch.id],
+      );
+    }
+  } catch (error) {
+    if (!isUploadedLockError(error) || ALLOW_EDIT_SYNCED_KILN_RUNS) throw error;
+    const current = await backendFetch<PyrolysisSessionRecord>(
+      `/pyrolysis-sessions/${serverId}`,
+    );
+    const locked = (current.rainbow_batches ?? []).find((row) => row.id === serverBatchId);
+    serverUploadedAtValue = locked?.uploaded_at ?? serverUploadedAtValue;
+    if (locked?.generated_batch_code) {
+      await db.runAsync(
+        "UPDATE rainbow_pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
+        [locked.generated_batch_code, localBatch.id],
+      );
+    }
+    if (locked?.kiln_run_code) {
+      await db.runAsync(
+        "UPDATE rainbow_pyrolysis_batches SET kiln_run_code = ? WHERE id = ?",
+        [locked.kiln_run_code, localBatch.id],
+      );
+    }
+  }
+
+  await db.runAsync(
+    "UPDATE rainbow_pyrolysis_batches SET server_id = ?, submission_status = ?, sync_status = ?, sync_error = NULL, review_status = COALESCE(review_status, ?), updated_at = ? WHERE id = ?",
+    [serverBatchId, isDraft ? "draft" : "submitted", "synced", isDraft ? null : "pending", Date.now(), localBatch.id],
+  );
+  await stampUploadedAt(db, "rainbow_pyrolysis_batches", localBatch.id, serverUploadedAtValue);
+}
+
 export async function syncPyrolysisBatch(session: PyrolysisSession) {
   const db = await getDb();
+  const user = await getStoredAuthUser();
+  if (user?.id && session.operatorId && session.operatorId !== user.id) {
+    await db.runAsync(
+      "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
+      ["synced", Date.now(), session.id],
+    );
+    return;
+  }
   const batchRows = await db.getAllAsync<any>(
     "SELECT * FROM pyrolysis_batches WHERE session_id = ?",
     [session.id],
   );
   const batches = batchRows.map(rowToPyrolysisBatch);
   const rainbowBatches = await listRainbowBatchesForSession(session.id);
+  const sessionRows = await getSessionKontikkis(session.id);
+  const incompleteRescueIds = new Set(
+    sessionRows
+      .filter((row) => row.submissionStatus === "submitted" && !isKontikkiReadyToSubmit(row))
+      .map((row) => row.id),
+  );
 
   const { serverSession, serverBatchesByKontikki } =
     await resolveServerPyrolysisSession(session, [
       ...batches,
       ...rainbowBatches.map((row) => ({ kontikkiId: row.kontikkiId } as PyrolysisBatch)),
     ]);
+
+  if (user?.id && serverSession.operator_id !== user.id) {
+    await clearLocalServerMapping(session.id);
+    throw new Error("Only the person who started this kiln run can change it.");
+  }
+  if (serverSession.status === "cancelled") {
+    await clearLocalServerMapping(session.id);
+    throw new Error("This kiln-run session is cancelled. Start a fresh session for this kiln.");
+  }
 
   const serverId = serverSession.id;
   await persistServerSessionMapping(session, batches, serverSession, serverBatchesByKontikki);
@@ -870,166 +1916,82 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
       const serverBatch = rainbowByKontikki.get(localBatch.kontikkiId);
       if (!serverBatch) continue;
       await db.runAsync(
-        "UPDATE rainbow_pyrolysis_batches SET server_id = ?, generated_batch_code = COALESCE(?, generated_batch_code), updated_at = ? WHERE id = ?",
-        [serverBatch.id, serverBatch.generated_batch_code ?? null, Date.now(), localBatch.id],
+        "UPDATE rainbow_pyrolysis_batches SET server_id = ?, generated_batch_code = COALESCE(?, generated_batch_code), kiln_run_code = COALESCE(?, kiln_run_code), updated_at = ? WHERE id = ?",
+        [serverBatch.id, serverBatch.generated_batch_code ?? null, serverBatch.kiln_run_code ?? null, Date.now(), localBatch.id],
       );
     }
   });
 
-  const submittedBatches = batches.filter((batch) => batch.submissionStatus === "submitted");
-
-  for (const localBatch of submittedBatches) {
-    const serverBatch = serverBatchesByKontikki.get(localBatch.kontikkiId);
-    const serverBatchId = serverBatch?.id;
-    if (!serverBatchId) {
+  for (const localBatch of batches) {
+    if (!serverBatchesByKontikki.get(localBatch.kontikkiId)?.id) {
       throw new Error(`Server batch missing for kontikki ${localBatch.kontikkiCode}.`);
     }
-    if (localBatch.uploadStatus === "synced") continue;
-
-    let payload = await assembleBatchPayload(localBatch.id);
-    payload = await uploadPyrolysisBatchPhotos(serverBatchId, localBatch.id, payload);
-
-    const apiRecord = batchToApiRecord(localBatch, payload);
-    apiRecord.id = serverBatchId;
-    apiRecord.submission_status = "submitted";
-    let serverUploadedAtValue: string | null = null;
-
-    try {
-        const uploadedSession = await backendFetch<PyrolysisSessionRecord>(
-          `/pyrolysis-sessions/${serverId}/batches/${serverBatchId}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(
-              sanitizeApiBatchPayload({
-                ...apiRecord,
-                id: undefined,
-                session_id: undefined,
-                kontikki_id: undefined,
-                kontikki_code: undefined,
-                created_at: undefined,
-                updated_at: undefined,
-              }),
-            ),
-          },
-        );
-        const uploadedBatch = uploadedSession.batches.find((row) => row.id === serverBatchId);
-        serverUploadedAtValue = uploadedBatch?.uploaded_at ?? null;
-        if (uploadedBatch?.generated_batch_code) {
-          await db.runAsync(
-            "UPDATE pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
-            [uploadedBatch.generated_batch_code, localBatch.id],
-          );
-        }
-      } catch (error) {
-        if (!isUploadedLockError(error)) throw error;
-        const current = await backendFetch<PyrolysisSessionRecord>(
-          `/pyrolysis-sessions/${serverId}`,
-        );
-        const locked = current.batches.find((row) => row.id === serverBatchId);
-        serverUploadedAtValue = locked?.uploaded_at ?? serverUploadedAtValue;
-        if (locked?.generated_batch_code) {
-          await db.runAsync(
-            "UPDATE pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
-            [locked.generated_batch_code, localBatch.id],
-          );
-        }
-      }
-
-    await applyBatchPayload(localBatch.id, payload);
-
-    await db.runAsync(
-      "UPDATE pyrolysis_batches SET server_id = ?, sync_status = ?, sync_error = NULL, review_status = COALESCE(review_status, ?), updated_at = ? WHERE id = ?",
-      [serverBatchId, "synced", "pending", Date.now(), localBatch.id],
-    );
-    await stampUploadedAt(db, "pyrolysis_batches", localBatch.id, serverUploadedAtValue);
   }
-
-  const submittedRainbow = rainbowBatches.filter((batch) => batch.submissionStatus === "submitted");
-  for (const localBatch of submittedRainbow) {
-    const serverBatch = rainbowByKontikki.get(localBatch.kontikkiId);
-    const serverBatchId = serverBatch?.id;
-    if (!serverBatchId) {
+  for (const localBatch of rainbowBatches) {
+    if (!rainbowByKontikki.get(localBatch.kontikkiId)?.id) {
       throw new Error(`Server Rainbow batch missing for kontikki ${localBatch.kontikkiCode}.`);
     }
-    if (localBatch.uploadStatus === "synced") continue;
-
-    const draft = await loadRainbowDraft(localBatch.id);
-    const { data: uploaded, loads } = await uploadRainbowPhotos(
-      serverBatchId,
-      rainbowDraftToKontikkiData(draft),
-      draft.biomassLoads,
-    );
-    await saveRainbowInfoLocal(localBatch.id, uploaded);
-    await saveRainbowMoistureLocal(localBatch.id, uploaded.moisture_readings ?? []);
-    await saveRainbowBiomassLoadsLocal(localBatch.id, loads, uploaded);
-    await saveRainbowYieldLocal(localBatch.id, uploaded);
-    await saveRainbowSampleLocal(localBatch.id, uploaded);
-
-    const refreshed = await loadRainbowDraft(localBatch.id);
-    const apiRecord = toRainbowApiRecord(refreshed);
-    if (apiRecord.kiln_photo_url) {
-      apiRecord.submission_status = "submitted";
-    } else {
-      // The live API rejects a submitted Rainbow run that has no kiln photo.
-      // Save the partial entry, keep it locked on the phone, and close the
-      // session so it cannot be edited.
-      apiRecord.submission_status = "draft";
-      apiRecord.info_completed = false;
-    }
-    let serverUploadedAtValue: string | null = null;
-
-    try {
-        const uploadedSession = await backendFetch<PyrolysisSessionRecord>(
-          `/pyrolysis-sessions/${serverId}/rainbow-batches/${serverBatchId}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              ...apiRecord,
-              id: undefined,
-              session_id: undefined,
-              kontikki_id: undefined,
-              kontikki_code: undefined,
-              protocol: undefined,
-              created_at: undefined,
-              updated_at: undefined,
-            }),
-          },
-        );
-        const uploadedBatch = (uploadedSession.rainbow_batches ?? []).find(
-          (row) => row.id === serverBatchId,
-        );
-        serverUploadedAtValue = uploadedBatch?.uploaded_at ?? null;
-        if (uploadedBatch?.generated_batch_code) {
-          await db.runAsync(
-            "UPDATE rainbow_pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
-            [uploadedBatch.generated_batch_code, localBatch.id],
-          );
-        }
-      } catch (error) {
-        if (!isUploadedLockError(error)) throw error;
-        const current = await backendFetch<PyrolysisSessionRecord>(
-          `/pyrolysis-sessions/${serverId}`,
-        );
-        const locked = (current.rainbow_batches ?? []).find((row) => row.id === serverBatchId);
-        serverUploadedAtValue = locked?.uploaded_at ?? serverUploadedAtValue;
-        if (locked?.generated_batch_code) {
-          await db.runAsync(
-            "UPDATE rainbow_pyrolysis_batches SET generated_batch_code = ? WHERE id = ?",
-            [locked.generated_batch_code, localBatch.id],
-          );
-        }
-      }
-
-    await db.runAsync(
-      "UPDATE rainbow_pyrolysis_batches SET server_id = ?, sync_status = ?, sync_error = NULL, review_status = COALESCE(review_status, ?), updated_at = ? WHERE id = ?",
-      [serverBatchId, "synced", "pending", Date.now(), localBatch.id],
-    );
-    await stampUploadedAt(db, "rainbow_pyrolysis_batches", localBatch.id, serverUploadedAtValue);
   }
 
+  const uploadJobs = [
+    ...batches
+      .filter(
+        (localBatch) =>
+          localBatch.submissionStatus === "submitted" &&
+          (ALLOW_EDIT_SYNCED_KILN_RUNS || localBatch.uploadStatus !== "synced"),
+      )
+      .map(
+        (localBatch) => () =>
+          syncSubmittedCsiBatch({
+            db,
+            localBatch,
+            serverBatchesByKontikki,
+            serverId,
+            incompleteRescueIds,
+          }),
+      ),
+    ...rainbowBatches
+      .filter(
+        (localBatch) =>
+          localBatch.submissionStatus === "submitted" &&
+          (ALLOW_EDIT_SYNCED_KILN_RUNS || localBatch.uploadStatus !== "synced"),
+      )
+      .map(
+        (localBatch) => () =>
+          syncSubmittedRainbowBatch({
+            db,
+            localBatch,
+            rainbowByKontikki,
+            serverId,
+            incompleteRescueIds,
+          }),
+      ),
+  ];
+  const failedUploads: unknown[] = [];
+  await Promise.all(
+    uploadJobs.map(async (uploadJob) => {
+      try {
+        await uploadJob();
+      } catch (error) {
+        failedUploads.push(error);
+      }
+    }),
+  );
+  if (failedUploads.length > 0) {
+    const first = failedUploads[0];
+    throw first instanceof Error ? first : new Error(String(first));
+  }
+
+  const remainingCsi = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) as count FROM pyrolysis_batches WHERE session_id = ? AND submission_status != ?",
+    [session.id, "submitted"],
+  );
+  const remainingRainbow = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) as count FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status != ?",
+    [session.id, "submitted"],
+  );
   const hasRemainingDrafts =
-    batches.some((batch) => batch.submissionStatus !== "submitted") ||
-    rainbowBatches.some((batch) => batch.submissionStatus !== "submitted");
+    (remainingCsi?.count ?? 0) + (remainingRainbow?.count ?? 0) > 0;
 
   if (!hasRemainingDrafts && serverSession.status !== "completed") {
     await backendFetch(`/pyrolysis-sessions/${serverId}/step`, {
@@ -1042,9 +2004,16 @@ export async function syncPyrolysisBatch(session: PyrolysisSession) {
     });
   }
 
+  const pendingAfterSync = await db.getFirstAsync<{ count: number }>(
+    `SELECT (
+        (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ? AND submission_status = ? AND sync_status != ?)
+        + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status = ? AND sync_status != ?)
+      ) as count`,
+    [session.id, "submitted", "synced", session.id, "submitted", "synced"],
+  );
   await db.runAsync(
     "UPDATE pyrolysis_sessions SET server_id = ?, sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
-    [serverId, "synced", Date.now(), session.id],
+    [serverId, (pendingAfterSync?.count ?? 0) > 0 ? "pending" : "synced", Date.now(), session.id],
   );
   await stampUploadedAt(db, "pyrolysis_sessions", session.id, serverSession.uploaded_at ?? null);
 }

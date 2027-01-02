@@ -11,8 +11,8 @@ import {
   formatDate,
   formatLabStatus,
   formatMethaneStrategy,
-  zoneLabel,
-  resolveFeedstockZone,
+  clusterLabel,
+  resolveFeedstockCluster,
 } from "../feedstockLib";
 import type { FeedstockDetail } from "@/types";
 import RainbowFeedstockPanel from "../RainbowFeedstockPanel";
@@ -125,9 +125,9 @@ export default function FeedstockDetailsPage() {
     return <p className="text-sm text-red-600">Feedstock record not found.</p>;
   }
 
-  const zone = resolveFeedstockZone(data);
+  const cluster = resolveFeedstockCluster(data);
   const readOnly = useIsDmrvViewer();
-  const registry = zone?.registry;
+  const registry = cluster?.registry;
   const showCsi = registry !== "rainbow";
   const showRainbow = registry === "rainbow" || registry === "both";
 
@@ -145,7 +145,7 @@ export default function FeedstockDetailsPage() {
           {feedstockOptionLabel(data)}
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          {zoneLabel(zone)}
+          {clusterLabel(cluster)}
         </p>
       </div>
 
@@ -181,13 +181,29 @@ export default function FeedstockDetailsPage() {
         <dl className="px-6 py-2">
           <DetailRow label="Name">{feedstockOptionLabel(data)}</DetailRow>
           <DetailRow label="Biomass type">{data.biomass_type}</DetailRow>
-          <DetailRow label="Zone">
-            {zone?.id ? (
+          {showRainbow ? (
+            <DetailRow label="Woody or other">
+              {data.feedstock_class === "woody"
+                ? "Woody · mean moisture 20%"
+                : data.feedstock_class === "other"
+                  ? "Other · mean moisture 15%"
+                  : "Not set"}
+            </DetailRow>
+          ) : null}
+          {showRainbow ? (
+            <DetailRow label="Biochar yield">
+              {data.yield_ratio == null
+                ? "Not set"
+                : `${(Number(data.yield_ratio) * 100).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`}
+            </DetailRow>
+          ) : null}
+          <DetailRow label="Cluster">
+            {cluster?.id ? (
               <Link
-                href={`/network/zones/${zone.id}`}
+                href={`/network/clusters/${cluster.id}`}
                 className="text-brand-dark hover:underline"
               >
-                {zoneLabel(zone)}
+                {clusterLabel(cluster)}
               </Link>
             ) : (
               "—"

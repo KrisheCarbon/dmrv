@@ -268,7 +268,6 @@ export default function SoilSampleReceiveScreen({ route, navigation }) {
                 setReceiveMeta(null);
               }}
               addLabel={receivePhoto ? "Retake bag photo" : "Take bag photo"}
-              hint="The sample number must be readable in the photo."
               metadata={receiveMeta ? [receiveMeta] : undefined}
             />
             <View style={styles.actions}>

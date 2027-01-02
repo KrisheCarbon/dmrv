@@ -43,9 +43,9 @@ const COLLECTION_SELECT = `
   farm_name,
   farm_field_id,
   field_code,
-  zone_id,
-  zone_site_id,
-  zone_name,
+  cluster_id,
+  cluster_site_id,
+  cluster_name,
   tractor_number,
   loaded_at,
   loaded_photo_url,
@@ -191,9 +191,9 @@ export class BiomassCollectionsService {
         farm_name: first?.farm_name ?? resolved.farm_name ?? null,
         farm_field_id: first?.farm_field_id ?? resolved.farm_field_id,
         field_code: (first?.field_code ?? resolved.field_code)?.trim() || null,
-        zone_id: resolved.zone_id,
-        zone_site_id: resolved.zone_site_id ?? null,
-        zone_name: resolved.zone_name ?? null,
+        cluster_id: resolved.cluster_id,
+        cluster_site_id: resolved.cluster_site_id ?? null,
+        cluster_name: resolved.cluster_name ?? null,
         kontikki_id: kiln?.id ?? null,
         kiln_use: kiln?.use ?? null,
         tractor_number: resolved.tractor_number?.trim() || null,
@@ -514,40 +514,40 @@ export class BiomassCollectionsService {
     }
   }
 
-  /** A dropping site must belong to a zone linked to this person's cluster. */
+  /** A dropping site must belong to a cluster linked to this person's cluster. */
   private async resolveDropSite(
     user: AuthenticatedUser,
     payload: CreateBiomassCollectionPayload,
-  ): Promise<Pick<CreateBiomassCollectionPayload, 'zone_id' | 'zone_name' | 'zone_site_id'>> {
-    if (!payload.zone_site_id) {
+  ): Promise<Pick<CreateBiomassCollectionPayload, 'cluster_id' | 'cluster_name' | 'cluster_site_id'>> {
+    if (!payload.cluster_site_id) {
       return {
-        zone_id: payload.zone_id,
-        zone_name: payload.zone_name,
-        zone_site_id: null,
+        cluster_id: payload.cluster_id,
+        cluster_name: payload.cluster_name,
+        cluster_site_id: null,
       };
     }
 
     const { data, error } = await this.db
-      .from('zone_sites')
-      .select('id, site_name, zone_id')
-      .eq('id', payload.zone_site_id)
+      .from('cluster_sites')
+      .select('id, site_name, cluster_id')
+      .eq('id', payload.cluster_site_id)
       .maybeSingle();
 
     if (error) throw new BadRequestException(error.message);
-    if (!data?.zone_id) {
+    if (!data?.cluster_id) {
       throw new BadRequestException('Select the dropping site.');
     }
 
-    const allowed = await this.mobileNetwork.zoneIdsForUser(user);
-    if (allowed && !allowed.includes(String(data.zone_id))) {
-      throw new BadRequestException('That dropping site is not on a zone linked to your cluster.');
+    const allowed = await this.mobileNetwork.clusterIdsForUser(user);
+    if (allowed && !allowed.includes(String(data.cluster_id))) {
+      throw new BadRequestException('That dropping site is not on a cluster linked to your cluster.');
     }
 
-    const siteName = (data.site_name as string | null)?.trim() || payload.zone_name || null;
+    const siteName = (data.site_name as string | null)?.trim() || payload.cluster_name || null;
     return {
-      zone_id: String(data.zone_id),
-      zone_name: siteName,
-      zone_site_id: String(data.id),
+      cluster_id: String(data.cluster_id),
+      cluster_name: siteName,
+      cluster_site_id: String(data.id),
     };
   }
 
@@ -575,7 +575,7 @@ export class BiomassCollectionsService {
     if (kilnUse !== 'hub' && sources.length === 0 && Array.isArray(payload.sources)) {
       throw new BadRequestException('Add at least one farm.');
     }
-    if (!payload.zone_id) {
+    if (!payload.cluster_id) {
       throw new BadRequestException('Select the production site where it was unloaded.');
     }
     const withPhoto = sources.filter((source) => source.loaded_photo_url?.trim());
@@ -607,9 +607,9 @@ export class BiomassCollectionsService {
       farm_name: (row.farm_name as string) ?? null,
       farm_field_id: (row.farm_field_id as string) ?? null,
       field_code: (row.field_code as string) ?? null,
-      zone_id: (row.zone_id as string) ?? null,
-      zone_site_id: (row.zone_site_id as string) ?? null,
-      zone_name: (row.zone_name as string) ?? null,
+      cluster_id: (row.cluster_id as string) ?? null,
+      cluster_site_id: (row.cluster_site_id as string) ?? null,
+      cluster_name: (row.cluster_name as string) ?? null,
       site_name: null,
       tractor_number: (row.tractor_number as string) ?? null,
       loaded_at: String(row.loaded_at),
@@ -629,67 +629,67 @@ export class BiomassCollectionsService {
   }
 
   /**
-   * A trip is unloaded at one production site. Older rows stored the zone
-   * name in zone_name, and later rows stored the site name there. Replace
-   * both with the zone and the site that actually belong together.
+   * A trip is unloaded at one production site. Older rows stored the cluster
+   * name in cluster_name, and later rows stored the site name there. Replace
+   * both with the cluster and the site that actually belong together.
    */
   private async attachSiteNames(records: BiomassCollectionRecord[]) {
     const siteIds = [
-      ...new Set(records.map((record) => record.zone_site_id).filter((id): id is string => Boolean(id))),
+      ...new Set(records.map((record) => record.cluster_site_id).filter((id): id is string => Boolean(id))),
     ];
-    const zoneIds = [
-      ...new Set(records.map((record) => record.zone_id).filter((id): id is string => Boolean(id))),
+    const clusterIds = [
+      ...new Set(records.map((record) => record.cluster_id).filter((id): id is string => Boolean(id))),
     ];
 
-    const sites = new Map<string, { name: string | null; zoneId: string | null }>();
+    const sites = new Map<string, { name: string | null; clusterId: string | null }>();
     for (let offset = 0; offset < siteIds.length; offset += 80) {
       const chunk = siteIds.slice(offset, offset + 80);
       const { data, error } = await this.db
-        .from('zone_sites')
-        .select('id, site_name, zone_id')
+        .from('cluster_sites')
+        .select('id, site_name, cluster_id')
         .in('id', chunk);
       if (error) throw new BadRequestException(error.message);
       for (const row of data ?? []) {
         sites.set(String(row.id), {
           name: (row.site_name as string | null)?.trim() || null,
-          zoneId: (row.zone_id as string | null) ?? null,
+          clusterId: (row.cluster_id as string | null) ?? null,
         });
-        if (row.zone_id) zoneIds.push(String(row.zone_id));
+        if (row.cluster_id) clusterIds.push(String(row.cluster_id));
       }
     }
 
-    const zones = new Map<string, string>();
-    const uniqueZoneIds = [...new Set(zoneIds)];
-    for (let offset = 0; offset < uniqueZoneIds.length; offset += 80) {
-      const chunk = uniqueZoneIds.slice(offset, offset + 80);
+    const clusters = new Map<string, string>();
+    const uniqueClusterIds = [...new Set(clusterIds)];
+    for (let offset = 0; offset < uniqueClusterIds.length; offset += 80) {
+      const chunk = uniqueClusterIds.slice(offset, offset + 80);
       const { data, error } = await this.db
-        .from('zones')
+        .from('clusters')
         .select('id, name')
         .in('id', chunk);
       if (error) throw new BadRequestException(error.message);
       for (const row of data ?? []) {
         const name = (row.name as string | null)?.trim();
-        if (name) zones.set(String(row.id), name);
+        if (name) clusters.set(String(row.id), name);
       }
     }
 
     for (const record of records) {
-      const site = record.zone_site_id ? sites.get(record.zone_site_id) : undefined;
-      const zoneId = site?.zoneId ?? record.zone_id;
-      const zoneName = zoneId ? zones.get(zoneId) ?? null : null;
+      const site = record.cluster_site_id ? sites.get(record.cluster_site_id) : undefined;
+      const clusterId = site?.clusterId ?? record.cluster_id;
+      const clusterName = clusterId ? clusters.get(clusterId) ?? null : null;
       if (site) {
-        record.site_name = site.name || record.zone_name;
-        record.zone_name = zoneName;
-      } else if (zoneName) {
-        record.zone_name = zoneName;
+        record.site_name = site.name || record.cluster_name;
+        record.cluster_name = clusterName;
+      } else if (clusterName) {
+        record.cluster_name = clusterName;
         record.site_name = null;
       }
     }
   }
 
   /**
-   * Admins see every trip. A supervisor assigned to a zone sees every
-   * site of that zone, plus trips from their cluster. Climapreneurs stay
+   * Admins see every trip. A supervisor assigned to a cluster sees every
+   * site of that cluster, plus trips from their cluster. Climapreneurs stay
    * on the cluster.
    */
   private async loadVisibleCollectionRows(
@@ -699,13 +699,13 @@ export class BiomassCollectionsService {
       return this.loadCollectionPages((query) => query);
     }
 
-    const [peerIds, zoneIds] = await this.fieldVisibility(user);
-    const [byOperator, byZone] = await Promise.all([
+    const [peerIds, clusterIds] = await this.fieldVisibility(user);
+    const [byOperator, byCluster] = await Promise.all([
       this.loadCollectionPagesForIds('operator_id', peerIds),
-      this.loadCollectionPagesForIds('zone_id', zoneIds),
+      this.loadCollectionPagesForIds('cluster_id', clusterIds),
     ]);
     const byId = new Map<string, Record<string, unknown>>();
-    for (const row of [...byOperator, ...byZone]) {
+    for (const row of [...byOperator, ...byCluster]) {
       const id = row.id == null ? '' : String(row.id);
       if (id) byId.set(id, row);
     }
@@ -714,19 +714,19 @@ export class BiomassCollectionsService {
     );
   }
 
-  /** Cluster peers, and — for a supervisor — every zone they are assigned to. */
+  /** Cluster peers, and — for a supervisor — every cluster they are assigned to. */
   private async fieldVisibility(
     user: AuthenticatedUser,
   ): Promise<[string[], string[]]> {
     this.assertMobileAccess(user);
     const peers = (await clusterPeerIds(this.db, user)) ?? [];
     if (user.role !== 'supervisor') return [peers, []];
-    const zoneIds = (await this.mobileNetwork.zoneIdsForUser(user)) ?? [];
-    return [peers, zoneIds];
+    const clusterIds = (await this.mobileNetwork.clusterIdsForUser(user)) ?? [];
+    return [peers, clusterIds];
   }
 
   private async loadCollectionPagesForIds(
-    column: 'operator_id' | 'zone_id',
+    column: 'operator_id' | 'cluster_id',
     ids: string[],
   ): Promise<Record<string, unknown>[]> {
     const unique = [...new Set(ids.filter(Boolean))];

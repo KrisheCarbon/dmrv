@@ -35,6 +35,8 @@ import { FieldOperationsModule } from './field-operations/field-operations.modul
 import { ProductionBatchesModule } from './production-batches/production-batches.module';
 import { ObjectStorageModule } from './object-storage/object-storage.module';
 import { UpdatesModule } from './updates/updates.module';
+import { MobileLocalDraftsModule } from './mobile-local-drafts/mobile-local-drafts.module';
+import { FieldDevicesModule } from './field-devices/field-devices.module';
 import { DataProxyController } from './data-proxy/data-proxy.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
 
@@ -72,6 +74,8 @@ import { DashboardController } from './dashboard/dashboard.controller';
     ProductionBatchesModule,
     ObjectStorageModule,
     UpdatesModule,
+    MobileLocalDraftsModule,
+    FieldDevicesModule,
   ],
   controllers: [AppController, DataProxyController, DashboardController],
   providers: [AppService, { provide: APP_INTERCEPTOR, useClass: PostgresJsonInterceptor }],

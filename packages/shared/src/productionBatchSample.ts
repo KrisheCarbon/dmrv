@@ -3,6 +3,11 @@ import type {
   SiteCompositeSamplePhotoRecord,
 } from "./siteCompositeSample";
 import { SITE_COMPOSITE_SAMPLE_PHOTO_TYPES } from "./siteCompositeSample";
+import {
+  SAMPLE_QR_MAX_LENGTH,
+  normalizeSampleQrCode,
+  sampleQrCodesMatch,
+} from "./qrCode";
 
 /** Private file bucket for the production batch sample, its dispatch proof, and the lab report. */
 export const PRODUCTION_BATCH_SAMPLE_BUCKET = "production-batch-samples";
@@ -38,7 +43,7 @@ export const FINAL_SAMPLE_STEPS = [
 ] as const;
 
 /**
- * Used when a zone batch has more than one site.
+ * Used when a cluster batch has more than one site.
  * One site skips this mix: that site's bag is already the lab sample.
  */
 export const PRODUCTION_BATCH_MIX_STEPS = [
@@ -151,7 +156,7 @@ export interface ProductionBatchSampleRecord {
 }
 
 export interface ProductionBatchSiteProgress {
-  zone_site_id: string | null;
+  cluster_site_id: string | null;
   site_key: string;
   site_name: string;
   run_count: number;
@@ -163,11 +168,11 @@ export interface ProductionBatchSiteProgress {
   photos: SiteCompositeSamplePhotoRecord[];
 }
 
-/** One closed production batch. The count is sites in the zone, not kiln runs. */
+/** One closed production batch. The count is sites in the cluster, not kiln runs. */
 export interface ProductionBatchSampleSummary {
   production_batch_id: string;
   batch_code: string;
-  zone_name: string;
+  cluster_name: string;
   feedstock_name: string;
   started_on: string;
   ended_on: string;
@@ -265,9 +270,13 @@ export function matchSiteSampleQrs(scanned: unknown, expected: string[]): ReadRe
   if (!Array.isArray(scanned)) {
     return { ok: false, error: "Scan every site sample QR." };
   }
-  const scans = scanned.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean);
-  const need = expected.map((code) => code.trim()).filter(Boolean);
-  if (need.length !== expected.length || need.some((code) => code.length < 3)) {
+  const scans = scanned
+    .map((item) => (typeof item === "string" ? normalizeSampleQrCode(item) : null))
+    .filter((item): item is string => Boolean(item));
+  const need = expected
+    .map((code) => normalizeSampleQrCode(code))
+    .filter((item): item is string => Boolean(item));
+  if (need.length !== expected.length) {
     return { ok: false, error: "A site sample has no QR. Collect that site sample again." };
   }
   if (scans.length !== need.length) {
@@ -275,10 +284,10 @@ export function matchSiteSampleQrs(scanned: unknown, expected: string[]): ReadRe
   }
   const remaining = [...need];
   for (const scan of scans) {
-    if (scan.length < 3 || scan.length > 80) {
+    if (scan.length > SAMPLE_QR_MAX_LENGTH) {
       return { ok: false, error: "Scan the QR on the site sample packet." };
     }
-    const index = remaining.findIndex((code) => code.toLowerCase() === scan.toLowerCase());
+    const index = remaining.findIndex((code) => sampleQrCodesMatch(code, scan));
     if (index < 0) {
       return { ok: false, error: `QR ${scan} is not a site sample from this batch.` };
     }
@@ -288,8 +297,8 @@ export function matchSiteSampleQrs(scanned: unknown, expected: string[]): ReadRe
 }
 
 export function readSampleQrCode(value: unknown): ReadResult<string> {
-  const code = typeof value === "string" ? value.trim() : "";
-  if (code.length < 3 || code.length > 80) {
+  const code = typeof value === "string" ? normalizeSampleQrCode(value) : null;
+  if (!code) {
     return { ok: false, error: "Scan the QR on the sample packet." };
   }
   return { ok: true, value: code };

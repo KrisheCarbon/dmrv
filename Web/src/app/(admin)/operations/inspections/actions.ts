@@ -2,13 +2,13 @@
 
 import { backendFetch } from "@/lib/backendApi";
 import type { UploadedOpsFile } from "@/lib/uploadOpsFiles";
-import type { OpsFile, OpsZone } from "../trainings/actions";
+import type { OpsFile, OpsCluster } from "../trainings/actions";
 
 export interface InspectionRecord {
   id: string;
   held_at: string;
   inspector_name: string;
-  zone: OpsZone;
+  cluster: OpsCluster;
   files: OpsFile[];
 }
 
@@ -17,13 +17,13 @@ export async function listInspections() {
 }
 
 export async function getInspectionOptions() {
-  return backendFetch<{ zones: OpsZone[] }>("/inspections/options");
+  return backendFetch<{ clusters: OpsCluster[] }>("/inspections/options");
 }
 
 export async function createInspection(payload: {
   held_at: string;
   inspector_name: string;
-  zone_id: string;
+  cluster_id: string;
   files: UploadedOpsFile[];
 }) {
   return backendFetch<InspectionRecord>("/inspections", {

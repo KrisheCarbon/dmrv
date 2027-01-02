@@ -5,6 +5,7 @@ export interface KilnFeedstock {
   batch_code: string;
   feedstock_id: string;
   feedstock_name: string;
+  feedstock_class?: "woody" | "other" | null;
 }
 
 /** The feedstock of the open production batch this kiln is assigned to. */

@@ -14,13 +14,17 @@ import {
   applicationPolygonInsideFarm,
   checkApplicationPhoto,
   formatApplicationAcres,
+  sampleQrCodesMatch,
   type ApplicationFarmerOption,
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import FormInput from "../components/FormInput";
 import FormPicker from "../components/FormPicker";
+import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
+import { subscribeSyncEvents } from "../services/syncService";
 import LocationPickerModal, {
   openMapPickerIfOnline,
 } from "../components/LocationPickerModal";
@@ -54,9 +58,9 @@ import {
   type HubMixForApplication,
   type SelectablePyrolysisBatch,
 } from "../services/applicationService";
-import { findPackedBagByQr } from "../services/packingService";
+import { lookupPackedBagForDelivery } from "../services/packingService";
 import { directoryKilnUses } from "../services/phoneDirectory";
-import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { useQrScanner } from "../hooks/useQrScanner";
 import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatches";
 import { normalizeImageUri } from "../utils/pyrolysisLocalPhotos";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
@@ -101,6 +105,10 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   const [pathChoice, setPathChoice] = useState<"hub" | "mobile" | null>(null);
   const [scanningBag, setScanningBag] = useState(false);
   const { qrNotice, showQrScanned } = useQrScannedNotice();
+  const { scanQr, scanner } = useQrScanner({
+    title: "Scan the bag QR",
+    hint: "Hold the sticker inside the frame. The ID is read as soon as the QR is clear.",
+  });
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [mapVisible, setMapVisible] = useState(false);
@@ -149,7 +157,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   }, [entry?.mediaLocalUri, entry?.mediaUrl, entry?.mediaType]);
 
   const loadGenRef = useRef(0);
-  const loadEntry = useCallback(async () => {
+  const loadEntry = useCallback(async (replaceDraft = false) => {
     const gen = ++loadGenRef.current;
     try {
       await refreshApplicationReviewStatuses();
@@ -160,8 +168,36 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     if (gen !== loadGenRef.current) return;
     const view = await toApplicationEntryView(row);
     if (gen !== loadGenRef.current) return;
-    setEntry(view);
+    setEntry((current) => {
+      if (replaceDraft || !current || current.id !== view.id || view.status !== "draft") {
+        return view;
+      }
+      return {
+        ...current,
+        uploadStatus: view.uploadStatus,
+        syncError: view.syncError,
+        reviewStatus: view.reviewStatus,
+        reviewerNotes: view.reviewerNotes,
+        serverId: view.serverId,
+        status: view.status,
+      };
+    });
   }, [entryId]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeSyncEvents((event) => {
+      if (
+        event.type === "applicationSyncComplete" ||
+        event.type === "applicationSyncStart" ||
+        event.type === "syncEnd"
+      ) {
+        void loadEntry();
+      }
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [loadEntry]);
 
   useEffect(() => {
     if (!entry || !isEditable || !applyPath) return;
@@ -170,7 +206,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         await updateApplicationEntryLocal(entryId, { kilnUse: "mobile" });
         await setApplicationBagLinks(entryId, []);
         await setApplicationPyrolysisLinks(entryId, []);
-        await loadEntry();
+        await loadEntry(true);
       })();
     }
     if (applyPath === "hub" && entry.kilnUse !== "hub") {
@@ -178,10 +214,10 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         await updateApplicationEntryLocal(entryId, { kilnUse: "hub" });
         await setApplicationBagLinks(entryId, []);
         await setApplicationPyrolysisLinks(entryId, []);
-        await loadEntry();
+        await loadEntry(true);
       })();
     }
-  }, [applyPath, entry, entryId, isEditable, loadEntry]);
+  }, [applyPath, entry?.id, entry?.kilnUse, entryId, isEditable, loadEntry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,7 +268,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         setProducedBatches(batches);
         setKilnUses({ hub: uses.hub, mobile: uses.mobile });
         setUseByKontikki(uses.useByKontikki);
-        await loadEntry();
+        await loadEntry(true);
       } catch (err) {
         Alert.alert(
           "Load failed",
@@ -258,7 +294,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
     droppedMixRef.current = entry.mixingEntryId;
     void (async () => {
       await updateApplicationEntryLocal(entryId, { mixingEntryId: null });
-      await loadEntry();
+      await loadEntry(true);
       Alert.alert(
         "Mix already applied",
         "This mixed biochar is already on another application. Choose a different mix.",
@@ -345,7 +381,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         setSaving(true);
         try {
           await flushPendingSave();
-          await loadEntry();
         } catch (err) {
           console.warn("[application] auto-save failed:", err);
         } finally {
@@ -353,7 +388,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         }
       }, 450);
     },
-    [isEditable, flushPendingSave, loadEntry],
+    [isEditable, flushPendingSave],
   );
 
   const flushPendingSaveRef = useRef(flushPendingSave);
@@ -483,58 +518,21 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   async function handleScanBag() {
     if (!entry || !isEditable) return;
+    if (!entry.farmId) {
+      Alert.alert("Select the farmer", "Choose the farmer first, then scan the packed bags.");
+      return;
+    }
     try {
       setScanningBag(true);
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) {
-            throw new Error("No QR code is in this photo. Hold the bag sticker steady and scan again.");
-          }
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
-      const packed = await findPackedBagByQr(code);
-      if (!packed || !packed.qrCode) {
-        const batch = matchProducedBatch(producedBatches, code);
-        if (!batch) {
-          Alert.alert(
-            "QR not on a batch",
-            "This QR is not on a completed batch. Scan the sticker from that kiln run.",
-          );
-          return;
-        }
-        if (entry.pyrolysisLinks.some((link) => link.pyrolysisBatchServerId === batch.id)) {
-          Alert.alert("Already scanned", "This batch ID is already stored on this application.");
-          return;
-        }
-        const kept = entry.pyrolysisLinks.map((link) => {
-          const known = producedBatches.find((item) => item.id === link.pyrolysisBatchServerId);
-          return (
-            known ?? {
-              id: link.pyrolysisBatchServerId,
-              batch_number: link.batchNumber,
-              kontikki_id: "",
-              kontikki_code: link.kontikkiCode ?? "",
-              zone_name: link.zoneName,
-              source: "server" as const,
-              localBatchId: link.pyrolysisBatchLocalId,
-            }
-          );
-        });
-        await setApplicationPyrolysisLinks(entryId, [...kept, batch]);
-        showQrScanned(producedBatchStoredId(batch));
-        await loadEntry();
+      const code = await scanQr();
+      if (!code) return;
+      const packed = await lookupPackedBagForDelivery(code);
+      if (entry.bagLinks.some((link) => sampleQrCodesMatch(link.qrCode, packed.qrCode))) {
+        Alert.alert("Already scanned", "This packed bag is already on this delivery.");
         return;
       }
-      if (entry.bagLinks.some((link) => link.qrCode === packed.qrCode)) {
-        Alert.alert("Already scanned", "This bag is already on this application.");
-        return;
-      }
-      if (await bagAlreadyDelivered(packed.qrCode, entryId)) {
-        Alert.alert("Already applied", "This bag is already applied on another farm.");
+      if (await bagAlreadyDelivered(packed.qrCode ?? "", entryId)) {
+        Alert.alert("Already delivered", "This packed bag is already delivered to a farmer.");
         return;
       }
       await setApplicationBagLinks(entryId, [
@@ -543,6 +541,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
           serverId: null,
           operatorId: entry.operatorId,
           qrCode: link.qrCode,
+          extraQrCodes: [],
           weightKg: link.weightKg,
           productionBatchLabel: link.productionBatchLabel,
           pyrolysisBatchLocalId: null,
@@ -569,7 +568,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
         packed,
       ]);
       showQrScanned(packed.qrCode);
-      await loadEntry();
+      await loadEntry(true);
     } catch (err) {
       Alert.alert("Bag QR", err instanceof Error ? err.message : "Could not read the bag QR.");
     } finally {
@@ -579,7 +578,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   async function removeScannedBag(qrCode: string) {
     await removeApplicationBagLink(entryId, qrCode);
-    await loadEntry();
+    await loadEntry(true);
   }
 
   async function removeStoredBatch(batchId: string) {
@@ -594,14 +593,14 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             batch_number: link.batchNumber,
             kontikki_id: "",
             kontikki_code: link.kontikkiCode ?? "",
-            zone_name: link.zoneName,
+            cluster_name: link.clusterName,
             source: "server" as const,
             localBatchId: link.pyrolysisBatchLocalId,
           }
         );
       });
     await setApplicationPyrolysisLinks(entryId, kept);
-    await loadEntry();
+    await loadEntry(true);
   }
 
   async function handlePhotoCapture() {
@@ -611,11 +610,6 @@ export default function ApplicationEntryScreen({ navigation, route }) {
       setCapturingKey("photo");
       const captured = await captureAndSaveFieldPhoto();
       if (!captured) return;
-      const check = photoCheck(captured.metadata.latitude, captured.metadata.longitude);
-      if (check.ok === false) {
-        Alert.alert(check.title, check.message);
-        return;
-      }
 
       queueAutoSave({
         mediaType: "photo",
@@ -665,30 +659,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   }
 
   async function handleSubmit() {
-    if (kilnUses?.hub && kilnUses.mobile && !pathChoice) {
-      Alert.alert("Choose what you are applying", "Choose mixed biochar or a mobile kiln run.");
-      return;
-    }
-    const check = photoCheck(entry?.mediaMetadata?.latitude, entry?.mediaMetadata?.longitude);
-    if (check.ok === false) {
-      Alert.alert(check.title, check.message);
-      return;
-    }
-    if (!selectedField || (entry?.applicationBoundary.length ?? 0) < 3) {
-      Alert.alert(
-        "Draw the applied area",
-        "Choose the farm and draw where the biochar was applied before submitting.",
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
       await submitApplicationEntry(entryId);
-      await loadEntry();
+      await loadEntry(true);
       Alert.alert(
         "Submitted",
-        "Application entry saved on device and queued for cloud sync.",
+        "Delivery saved on this phone.",
         [{ text: "OK", onPress: () => navigation.navigate("ApplicationDashboard") }],
       );
     } catch (err) {
@@ -704,7 +681,7 @@ export default function ApplicationEntryScreen({ navigation, route }) {
   if (loading || !entry) {
     return (
       <ScreenShell>
-        <ScreenHeader title="Application entry" onBack={() => navigation.goBack()} />
+        <ScreenHeader title="Delivery" onBack={() => navigation.goBack()} />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.brunswick} />
         </View>
@@ -714,193 +691,13 @@ export default function ApplicationEntryScreen({ navigation, route }) {
 
   return (
     <ScreenShell>
-      <ScreenHeader title="Application entry" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Delivery" onBack={() => navigation.goBack()} />
+      {scanner}
       <KeyboardSafeScroll
         ref={scrollRef}
         style={styles.container}
         contentContainerStyle={styles.content}
       >
-        {kilnUses?.hub && kilnUses.mobile ? (
-          <View style={styles.sectionCard}>
-            <FormPicker
-              label="What are you applying? *"
-              value={pathChoice ?? ""}
-              options={[
-                { value: "mobile", label: "Mobile kiln runs" },
-                { value: "hub", label: "Mixed biochar" },
-              ]}
-              onValueChange={(value) =>
-                setPathChoice(value === "mobile" ? "mobile" : value === "hub" ? "hub" : null)
-              }
-              enabled={isEditable}
-            />
-          </View>
-        ) : null}
-
-        {kilnUses?.hub || applyPath === "mobile" ? null : (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Bags applied *</Text>
-          <Text style={styles.sectionHint}>
-            Scan the QR on each bag. These bags are mixed into this farmer's soil.
-            Then select the farmer and draw the plot where it is applied.
-          </Text>
-          {entry.bagLinks.length === 0 && entry.pyrolysisLinks.length === 0 ? (
-            <Text style={styles.metaLine}>No bags scanned yet.</Text>
-          ) : (
-            <>
-              {entry.pyrolysisLinks.map((link) => {
-                const batch = producedBatches.find((item) => item.id === link.pyrolysisBatchServerId);
-                const storedId = batch
-                  ? producedBatchStoredId(batch)
-                  : link.batchNumber || link.kontikkiCode || link.pyrolysisBatchServerId;
-                return (
-                  <View key={link.id} style={styles.bagRow}>
-                    <View style={styles.bagCopy}>
-                      <Text style={styles.bagId} selectable>
-                        {storedId}
-                      </Text>
-                      <Text style={styles.metaLine}>
-                        {[link.kontikkiCode, link.zoneName].filter(Boolean).join(" · ")}
-                      </Text>
-                    </View>
-                    {isEditable ? (
-                      <Pressable
-                        style={styles.removeBag}
-                        onPress={() => void removeStoredBatch(link.pyrolysisBatchServerId)}
-                      >
-                        <Text style={styles.removeBagText}>Remove</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                );
-              })}
-              {entry.bagLinks.map((link) => (
-              <View key={link.id} style={styles.bagRow}>
-                <View style={styles.bagCopy}>
-                  <Text style={styles.bagId} selectable>
-                    {link.qrCode}
-                  </Text>
-                  <Text style={styles.metaLine}>
-                    {[
-                      link.weightKg != null ? `${link.weightKg} kg` : null,
-                      link.productionBatchLabel,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-                {isEditable ? (
-                  <Pressable
-                    style={styles.removeBag}
-                    onPress={() => void removeScannedBag(link.qrCode)}
-                  >
-                    <Text style={styles.removeBagText}>Remove</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              ))}
-            </>
-          )}
-          <Text style={styles.areaText}>
-            Delivered{" "}
-            {entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0).toFixed(3)} kg
-          </Text>
-          <Text style={styles.metaLine}>
-            Production batch{" "}
-            {[...new Set(entry.bagLinks.map((link) => link.productionBatchLabel).filter(Boolean))].join(
-              ", ",
-            ) || "—"}
-          </Text>
-          <FormInput
-            label="Buyer name *"
-            placeholder="Who received the biochar"
-            value={entry.buyerName ?? ""}
-            onChangeText={(text) => queueAutoSave({ buyerName: text || null })}
-            editable={isEditable}
-          />
-          <FormInput
-            label="Buyer contact *"
-            placeholder="Phone or other contact"
-            value={entry.buyerContact ?? ""}
-            onChangeText={(text) => queueAutoSave({ buyerContact: text || null })}
-            editable={isEditable}
-          />
-          {isEditable ? (
-            <PrimaryButton
-              title={scanningBag ? "Scanning…" : "Scan bag QR"}
-              loading={scanningBag}
-              onPress={() => void handleScanBag()}
-            />
-          ) : null}
-        </View>
-        )}
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Entry started</Text>
-          <Text style={styles.metaLine}>
-            {new Date(entry.appliedAt).toLocaleDateString()} ·{" "}
-            {new Date(entry.appliedAt).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </Text>
-
-          <View style={styles.locationHeaderRow}>
-            <Text style={styles.sectionTitle}>Location</Text>
-            {locationLoading ? (
-              <ActivityIndicator size="small" color={colors.brunswick} />
-            ) : null}
-          </View>
-
-          {entry.locationLat != null && entry.locationLng != null ? (
-            <>
-              <Text style={styles.locationText}>
-                {entry.locationLat.toFixed(4)}, {entry.locationLng.toFixed(4)}
-              </Text>
-              {entry.locationAddress ? (
-                <Text style={styles.metaLine} numberOfLines={2}>
-                  {entry.locationAddress}
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.metaLine}>
-              {locationLoading ? "Fetching GPS…" : "Location not captured yet."}
-            </Text>
-          )}
-
-          <View style={styles.locationActions}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.mediaBtn,
-                pressed && styles.mediaBtnPressed,
-              ]}
-              onPress={() => captureLocation(true)}
-              disabled={!isEditable || locationLoading}
-            >
-              <Text style={styles.mediaBtnText}>
-                {locationLoading
-                  ? "Getting GPS…"
-                  : entry.locationLat != null
-                    ? "Retry GPS"
-                    : "Use GPS"}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.mediaBtn,
-                pressed && styles.mediaBtnPressed,
-              ]}
-              onPress={openMapPicker}
-              disabled={!isEditable}
-            >
-              <Text style={styles.mediaBtnText}>Pick on map</Text>
-            </Pressable>
-          </View>
-
-          {saving ? <Text style={styles.saveHint}>Saving…</Text> : null}
-        </View>
-
         <View style={styles.sectionCard}>
           <FormPicker
             label="Farmer *"
@@ -910,253 +707,89 @@ export default function ApplicationEntryScreen({ navigation, route }) {
             enabled={isEditable}
             searchable
             searchPlaceholder="Search farmer or village"
-            emptyText={
-              applyPath === "hub"
-                ? "No farmers are on this phone yet. Connect once so onboarded farmers can be selected."
-                : applyPath === "mobile"
-                  ? "No farmers are on this phone yet. Connect once so onboarded farmers can be selected."
-                  : "No onboarded farm with a mapped boundary is on this phone yet."
-            }
+            emptyText="No farmers are on this phone yet. Connect once so onboarded farmers can be selected."
           />
-          {(applyPath === "hub" || applyPath === "mobile") && entry.farmId ? (
-            <FormPicker
-              label="Mixed biochar *"
-              placeholder="Select a mix"
-              value={entry.mixingEntryId ?? ""}
-              options={mixesForFarmer.map((mix) => ({
-                value: mix.id,
-                label: mixOptionLabel(mix, applyPath),
-                hint: mix.biocharKg != null ? `${mix.biocharKg} kg` : undefined,
-              }))}
-              onValueChange={(value) => queueAutoSave({ mixingEntryId: value || null })}
-              enabled={isEditable}
-              emptyText="No mixed biochar is left to apply for this farmer. A mix already applied is not listed."
-            />
-          ) : null}
-          {(applyPath === "hub" || applyPath === "mobile") && entry.farmId && mixesForFarmer.length > 0 ? (
-            <Text style={styles.metaLine}>
-              Choose one mix. A mix already applied is not listed, and it cannot be applied again.
-            </Text>
-          ) : null}
-          <FormPicker
-            label="Farm plot *"
-            value={entry.farmFieldId ?? ""}
-            options={fieldOptions}
-            onValueChange={handleFieldChange}
-            enabled={isEditable && Boolean(selectedFarmer)}
-            searchable
-            searchPlaceholder="Search farm plot"
-          />
-          <Text style={styles.metaLine}>
-            {farmerOptions.length === 0
-              ? "No onboarded farmers are on this phone yet. Connect once, then choose the farmer and the farm plot."
-              : selectedField
-                ? `This farm is ${formatApplicationAcres(selectedField.area_acres)}.`
-                : "Select the farmer, then the farm plot."}
-          </Text>
+        </View>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Packed bags *</Text>
           <Text style={styles.areaText}>
-            {entry.applicationBoundary.length >= 3
-              ? `Biochar applied on ${formatApplicationAcres(applicationAreaAcres(entry.applicationBoundary))}.`
-              : "Draw the part of the farm where biochar was applied."}
+            {entry.bagLinks.length} bag{entry.bagLinks.length === 1 ? "" : "s"} delivered
           </Text>
+          {entry.bagLinks.map((link) => (
+            <View key={link.id} style={styles.bagRow}>
+              <View style={styles.bagCopy}>
+                <Text style={styles.bagId} selectable>
+                  {link.qrCode}
+                </Text>
+                <Text style={styles.metaLine}>
+                  {[
+                    link.weightKg != null ? `${link.weightKg} kg` : null,
+                    link.productionBatchLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              </View>
+              {isEditable ? (
+                <Pressable style={styles.removeBag} onPress={() => void removeScannedBag(link.qrCode)}>
+                  <Text style={styles.removeBagText}>Remove</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
           {isEditable ? (
             <PrimaryButton
-              title={entry.applicationBoundary.length >= 3 ? "Redraw applied area" : "Draw applied area"}
-              variant="outline"
-              onPress={() => {
-                if (!selectedField) {
-                  Alert.alert("Select a farm", "Choose the farmer and the farm plot first.");
-                  return;
-                }
-                void openMapPickerIfOnline(() => {
-                  Alert.alert(
-                    "Offline",
-                    "Drawing the applied area needs an internet connection for the map.",
-                  );
-                }).then((opened) => {
-                  if (opened) setPolygonVisible(true);
-                });
-              }}
+              title={scanningBag ? "Scanning…" : "Scan packed bag"}
+              loading={scanningBag}
+              onPress={() => void handleScanBag()}
             />
           ) : null}
         </View>
-
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Media *</Text>
-          <Text style={styles.sectionHint}>
-            Take the photo inside this farm, within 100 m of the area where biochar was applied.
-          </Text>
-
-          {entry.mediaType && mediaPreviewUri ? (
-            <View style={styles.previewBox}>
-              {entry.mediaType === "photo" ? (
-                <View style={styles.photoPreviewWrap}>
-                  <Image source={{ uri: mediaPreviewUri }} style={styles.photoPreview} resizeMode="cover" />
-                  {isEditable ? (
-                    <PhotoRemoveBadge
-                      onPress={() =>
-                        queueAutoSave({
-                          mediaType: null,
-                          mediaLocalUri: null,
-                          mediaUrl: null,
-                          mediaMetadata: null,
-                        })
-                      }
-                    />
-                  ) : null}
-                </View>
-              ) : (
-                <View style={styles.videoPreview}>
-                  {isEditable ? (
-                    <PhotoRemoveBadge
-                      onPress={() =>
-                        queueAutoSave({
-                          mediaType: null,
-                          mediaLocalUri: null,
-                          mediaUrl: null,
-                          mediaMetadata: null,
-                        })
-                      }
-                    />
-                  ) : null}
-                  <Text style={styles.videoPreviewTitle}>Video saved on device</Text>
-                  <Text style={styles.videoPreviewMeta} numberOfLines={2}>
-                    {mediaPreviewUri.split("/").pop()}
-                  </Text>
-                </View>
-              )}
-              <Text style={styles.mediaTypeLabel}>
-                {entry.mediaType === "photo" ? "Photo" : "Video"} attached
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.metaLine}>No media captured yet.</Text>
-          )}
-
-          {entry.mediaMetadata && entry.mediaType === "photo" ? (
-            <Text style={styles.metaLine}>
-              GPS: {entry.mediaMetadata.latitude.toFixed(6)}, {entry.mediaMetadata.longitude.toFixed(6)}
-              {" · "}
-              {entry.mediaMetadata.captured_at.slice(0, 19).replace("T", " ")} IST
-            </Text>
-          ) : null}
-
-          <View style={styles.mediaActions}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.mediaBtn,
-                entry.mediaType === "photo" && styles.mediaBtnActive,
-                pressed && styles.mediaBtnPressed,
-              ]}
-              onPress={handlePhotoCapture}
-              disabled={!isEditable || capturingKey === "photo"}
-            >
-              {capturingKey === "photo" ? (
-                <ActivityIndicator size="small" color={colors.brunswick} />
-              ) : (
-                <Text style={styles.mediaBtnText}>Take photo</Text>
-              )}
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.mediaBtn,
-                entry.mediaType === "video" && styles.mediaBtnActive,
-                pressed && styles.mediaBtnPressed,
-              ]}
-              onPress={handleVideoCapture}
-              disabled={!isEditable || capturingKey === "video"}
-            >
-              {capturingKey === "video" ? (
-                <ActivityIndicator size="small" color={colors.brunswick} />
-              ) : (
-                <Text style={styles.mediaBtnText}>Record video</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.sectionCard}>
-          <FormInput
-            label="Comments (optional)"
-            placeholder="Any observations about this application"
-            value={entry.comment ?? ""}
-            onChangeText={(text) => queueAutoSave({ comment: text || null })}
-            multiline
-            editable={isEditable}
-            onFocus={() => {
-              setTimeout(() => {
-                scrollRef.current?.scrollToEnd({ animated: true });
-              }, 250);
-            }}
+          <PyrolysisPhotoSlot
+            label="Delivery photo"
+            required
+            localUri={entry.mediaType === "photo" ? entry.mediaLocalUri : null}
+            remoteUrl={entry.mediaType === "photo" ? entry.mediaUrl : null}
+            metadata={entry.mediaMetadata}
+            capturing={capturingKey === "photo"}
+            onCapture={() => void handlePhotoCapture()}
+            onRemove={
+              isEditable
+                ? () =>
+                    queueAutoSave({
+                      mediaType: null,
+                      mediaLocalUri: null,
+                      mediaUrl: null,
+                      mediaMetadata: null,
+                    })
+                : undefined
+            }
           />
         </View>
-
         {isEditable ? (
           <PrimaryButton
-            title={submitting ? "Submitting…" : "Submit application entry"}
+            title={submitting ? "Submitting…" : "Submit"}
             onPress={handleSubmit}
             disabled={submitting}
           />
         ) : (
           <View style={styles.reviewBox}>
+            <SyncStatusBadge
+              state={syncBadgeState({
+                submitted: entry.status === "submitted",
+                uploadStatus: entry.uploadStatus,
+              })}
+            />
             <ReviewStatusBadge status={entry.reviewStatus || "pending_review"} />
-            {entry.reviewerNotes ? (
-              <Text style={styles.readOnlyNote}>{entry.reviewerNotes}</Text>
-            ) : (
-              <Text style={styles.readOnlyNote}>
-                This entry has been submitted. Pull to refresh for the latest dashboard
-                review.
-              </Text>
-            )}
           </View>
         )}
       </KeyboardSafeScroll>
-
-      <PolygonMapperModal
-        visible={polygonVisible}
-        title="Applied area"
-        hint="The dark outline is the farm. Tap inside it to mark where the biochar was applied."
-        initialLatitude={entry.locationLat}
-        initialLongitude={entry.locationLng}
-        initialPoints={entry.applicationBoundary}
-        farmOutline={selectedField?.boundary ?? []}
-        onClose={() => setPolygonVisible(false)}
-        onConfirm={(points) => {
-          setPolygonVisible(false);
-          if (!selectedField || !applicationPolygonInsideFarm(points, selectedField.boundary)) {
-            Alert.alert(
-              "Outside the farm",
-              "Draw the applied area inside the farm boundary shown on the map.",
-            );
-            return;
-          }
-          queueAutoSave({
-            applicationBoundary: points,
-            mediaType: null,
-            mediaLocalUri: null,
-            mediaMetadata: null,
-          });
-        }}
-      />
-
-      <LocationPickerModal
-        visible={mapVisible}
-        initialLatitude={entry.locationLat}
-        initialLongitude={entry.locationLng}
-        onClose={() => setMapVisible(false)}
-        onConfirm={(location) => {
-          setMapVisible(false);
-          queueAutoSave({
-            locationLat: location.latitude,
-            locationLng: location.longitude,
-            locationAddress: location.address,
-          });
-        }}
-      />
       <QrScannedNotice code={qrNotice} />
     </ScreenShell>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {

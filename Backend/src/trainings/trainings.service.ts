@@ -16,7 +16,7 @@ export interface TrainingSupervisorOption {
 }
 
 export interface TrainingLocationOption {
-  type: 'zone' | 'site';
+  type: 'cluster' | 'site';
   id: string;
   label: string;
 }
@@ -29,8 +29,8 @@ export interface TrainingFormOptions {
 export interface TrainingRecord {
   id: string;
   supervisor_id: string;
-  zone_id?: string | null;
-  zone_site_id?: string | null;
+  cluster_id?: string | null;
+  cluster_site_id?: string | null;
   certificate_url: string;
   created_by?: string | null;
   created_at?: string;
@@ -39,11 +39,11 @@ export interface TrainingRecord {
     id: string;
     full_name?: string | null;
   } | null;
-  zone?: {
+  cluster?: {
     id: string;
     name?: string | null;
   } | null;
-  zone_site?: {
+  cluster_site?: {
     id: string;
     site_name?: string | null;
   } | null;
@@ -52,14 +52,14 @@ export interface TrainingRecord {
 export interface CreateTrainingPayload {
   id?: string;
   supervisor_id: string;
-  location_type: 'zone' | 'site';
+  location_type: 'cluster' | 'site';
   location_id: string;
   certificate_url: string;
 }
 
 export interface UpdateTrainingPayload {
   supervisor_id?: string;
-  location_type?: 'zone' | 'site';
+  location_type?: 'cluster' | 'site';
   location_id?: string;
   certificate_url?: string;
 }
@@ -67,8 +67,8 @@ export interface UpdateTrainingPayload {
 const TRAINING_SELECT = `
   id,
   supervisor_id,
-  zone_id,
-  zone_site_id,
+  cluster_id,
+  cluster_site_id,
   certificate_url,
   created_by,
   created_at,
@@ -77,11 +77,11 @@ const TRAINING_SELECT = `
     id,
     full_name
   ),
-  zone:zones (
+  cluster:clusters (
     id,
     name
   ),
-  zone_site:zone_sites (
+  cluster_site:cluster_sites (
     id,
     site_name
   )
@@ -95,8 +95,8 @@ export class TrainingsService {
 
   private normalizeTrainingRecord(row: Record<string, unknown>): TrainingRecord {
     const supervisor = row.supervisor;
-    const zone = row.zone;
-    const zoneSite = row.zone_site;
+    const cluster = row.cluster;
+    const clusterSite = row.cluster_site;
     const base = row as unknown as TrainingRecord;
 
     return {
@@ -104,12 +104,12 @@ export class TrainingsService {
       supervisor: Array.isArray(supervisor)
         ? ((supervisor[0] as TrainingRecord['supervisor']) ?? null)
         : ((supervisor as TrainingRecord['supervisor']) ?? null),
-      zone: Array.isArray(zone)
-        ? ((zone[0] as TrainingRecord['zone']) ?? null)
-        : ((zone as TrainingRecord['zone']) ?? null),
-      zone_site: Array.isArray(zoneSite)
-        ? ((zoneSite[0] as TrainingRecord['zone_site']) ?? null)
-        : ((zoneSite as TrainingRecord['zone_site']) ?? null),
+      cluster: Array.isArray(cluster)
+        ? ((cluster[0] as TrainingRecord['cluster']) ?? null)
+        : ((cluster as TrainingRecord['cluster']) ?? null),
+      cluster_site: Array.isArray(clusterSite)
+        ? ((clusterSite[0] as TrainingRecord['cluster_site']) ?? null)
+        : ((clusterSite as TrainingRecord['cluster_site']) ?? null),
     };
   }
 
@@ -165,27 +165,27 @@ export class TrainingsService {
   async getFormOptions(user: AuthenticatedUser): Promise<TrainingFormOptions> {
     this.assertCanView(user);
 
-    const [supervisorsResult, zonesResult, sitesResult] = await Promise.all([
+    const [supervisorsResult, clustersResult, sitesResult] = await Promise.all([
       this.db
         .from('users')
         .select('id, full_name')
         .eq('role', 'supervisor')
         .order('full_name', { ascending: true }),
       this.db
-        .from('zones')
+        .from('clusters')
         .select('id, name')
         .order('name', { ascending: true }),
       this.db
-        .from('zone_sites')
-        .select('id, site_name, zone_id, zones(name)')
+        .from('cluster_sites')
+        .select('id, site_name, cluster_id, clusters(name)')
         .order('site_name', { ascending: true }),
     ]);
 
     if (supervisorsResult.error) {
       throw new BadRequestException(supervisorsResult.error.message);
     }
-    if (zonesResult.error) {
-      throw new BadRequestException(zonesResult.error.message);
+    if (clustersResult.error) {
+      throw new BadRequestException(clustersResult.error.message);
     }
     if (sitesResult.error) {
       throw new BadRequestException(sitesResult.error.message);
@@ -200,27 +200,27 @@ export class TrainingsService {
 
     const locations: TrainingLocationOption[] = [];
 
-    for (const zone of zonesResult.data ?? []) {
+    for (const cluster of clustersResult.data ?? []) {
       locations.push({
-        type: 'zone',
-        id: zone.id as string,
-        label: (zone.name as string | null)?.trim() || 'Unnamed zone',
+        type: 'cluster',
+        id: cluster.id as string,
+        label: (cluster.name as string | null)?.trim() || 'Unnamed cluster',
       });
     }
 
     for (const site of sitesResult.data ?? []) {
-      const zone = Array.isArray(site.zones)
-        ? site.zones[0]
-        : site.zones;
-      const zoneName =
-        (zone?.name as string | null)?.trim() || 'Zone';
+      const cluster = Array.isArray(site.clusters)
+        ? site.clusters[0]
+        : site.clusters;
+      const clusterName =
+        (cluster?.name as string | null)?.trim() || 'Cluster';
       const siteName =
         (site.site_name as string | null)?.trim() || 'Unnamed site';
 
       locations.push({
         type: 'site',
         id: site.id as string,
-        label: `${siteName} (${zoneName})`,
+        label: `${siteName} (${clusterName})`,
       });
     }
 
@@ -240,8 +240,8 @@ export class TrainingsService {
 
     const insertRow: Record<string, string | null> = {
       supervisor_id: payload.supervisor_id.trim(),
-      zone_id: location.zone_id,
-      zone_site_id: location.zone_site_id,
+      cluster_id: location.cluster_id,
+      cluster_site_id: location.cluster_site_id,
       certificate_url: payload.certificate_url.trim(),
       created_by: user.id,
     };
@@ -285,8 +285,8 @@ export class TrainingsService {
         payload.location_type,
         payload.location_id,
       );
-      updates.zone_id = location.zone_id;
-      updates.zone_site_id = location.zone_site_id;
+      updates.cluster_id = location.cluster_id;
+      updates.cluster_site_id = location.cluster_site_id;
     }
 
     if (payload.certificate_url !== undefined) {
@@ -329,27 +329,27 @@ export class TrainingsService {
   }
 
   private resolveLocation(
-    locationType: 'zone' | 'site',
+    locationType: 'cluster' | 'site',
     locationId: string,
   ): {
-    zone_id: string | null;
-    zone_site_id: string | null;
+    cluster_id: string | null;
+    cluster_site_id: string | null;
   } {
     const id = locationId.trim();
     if (!id) {
       throw new BadRequestException('Training location is required.');
     }
 
-    if (locationType === 'zone') {
+    if (locationType === 'cluster') {
       return {
-        zone_id: id,
-        zone_site_id: null,
+        cluster_id: id,
+        cluster_site_id: null,
       };
     }
 
     return {
-      zone_id: null,
-      zone_site_id: id,
+      cluster_id: null,
+      cluster_site_id: id,
     };
   }
 

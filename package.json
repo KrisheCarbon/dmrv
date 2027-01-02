@@ -6,6 +6,8 @@
     "Web",
     "Mobile",
     "Backend",
+    "KilnAnalytics",
+    "KilnAnalytics/server",
     "packages/*"
   ],
   "scripts": {
@@ -13,6 +15,7 @@
     "dev:web": "npm run dev --workspace=@krishecarbon/web",
     "dev:mobile": "npm run start --workspace=@krishecarbon/mobile",
     "dev:backend": "npm run start:dev --workspace=@krishecarbon/backend",
+    "dev:kiln-analytics": "npm run dev --workspace=@krishecarbon/kiln-analytics",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

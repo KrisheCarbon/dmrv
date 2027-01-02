@@ -740,19 +740,14 @@ export class FarmsService {
   ) {
     if (!clusterId) return;
     const { data, error } = await this.db
-      .from('zone_clusters')
-      .select('zones(registry)')
-      .eq('cluster_id', clusterId);
+      .from('clusters')
+      .select('registry')
+      .eq('id', clusterId)
+      .maybeSingle();
     if (error) throw new BadRequestException(error.message);
 
-    const rainbow = (data ?? []).some((row) => {
-      const zoneRaw = row.zones as
-        | { registry?: string | null }
-        | { registry?: string | null }[]
-        | null;
-      const zone = Array.isArray(zoneRaw) ? zoneRaw[0] : zoneRaw;
-      return pyrolysisProtocolForRegistry(zone?.registry) === 'rainbow';
-    });
+    const rainbow =
+      pyrolysisProtocolForRegistry(data?.registry as string | null) === 'rainbow';
     if (!rainbow) return;
 
     if (!payload.farmer_photo_url) {

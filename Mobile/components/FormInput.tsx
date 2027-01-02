@@ -55,7 +55,7 @@ export default function FormInput({
         editable={editable}
         multiline={multiline}
         textAlignVertical={multiline ? "top" : "center"}
-        placeholderTextColor={colors.smokeLight}
+        placeholderTextColor={colors.textSecondary}
         onFocus={() => {
           setFocused(true);
           onFocus?.();

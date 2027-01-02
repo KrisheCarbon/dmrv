@@ -16,6 +16,16 @@ create table if not exists sensor_payloads (
 create unique index if not exists sensor_payloads_idempotency_key_idx
   on sensor_payloads (idempotency_key)
   where idempotency_key is not null;
+create table if not exists sensor_devices (
+  device_id text primary key,
+  reading_count integer not null default 0,
+  first_at timestamptz not null,
+  last_at timestamptz not null,
+  latest_payload jsonb
+);
+create table if not exists sensor_device_backfill (
+  done boolean primary key
+);
 
 create table if not exists hardware_test_sensors (
   imei text primary key,
@@ -34,6 +44,10 @@ create index if not exists hardware_test_readings_imei_received_idx
 
 let client = null;
 let schemaReady = null;
+let sensorListCache = null;
+let sensorListCacheAt = 0;
+const SENSOR_LIST_CACHE_MS = 10_000;
+const DEVICE_RECEIVED_INDEX_LOCK = 87423011;
 
 function header(headers, name) {
   if (!headers) return '';
@@ -121,20 +135,67 @@ async function database() {
     user: process.env.DATABASE_USER,
     password: process.env.DATABASE_PASSWORD,
     ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 8000,
+    connectionTimeoutMillis: 15000,
     application_name: 'sensor-ingest',
   });
   next.on('error', () => {
     client = null;
     schemaReady = null;
+    sensorListCache = null;
   });
   await next.connect();
   client = next;
   return next;
 }
 
+async function deviceReceivedIndexValid(db) {
+  const status = await db.query(
+    `select i.indisvalid
+     from pg_class c
+     join pg_index i on i.indexrelid = c.oid
+     where c.relname = 'sensor_payloads_device_received_idx'`,
+  );
+  return status.rows[0]?.indisvalid === true;
+}
+
+async function ensureDeviceReceivedIndex(db) {
+  if (await deviceReceivedIndexValid(db)) return;
+  const lock = await db.query('select pg_try_advisory_lock($1) as locked', [DEVICE_RECEIVED_INDEX_LOCK]);
+  if (!lock.rows[0]?.locked) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      if (await deviceReceivedIndexValid(db)) return;
+    }
+    return;
+  }
+  try {
+    if (await deviceReceivedIndexValid(db)) return;
+    const status = await db.query(
+      `select i.indisvalid
+       from pg_class c
+       join pg_index i on i.indexrelid = c.oid
+       where c.relname = 'sensor_payloads_device_received_idx'`,
+    );
+    if (status.rows[0] && status.rows[0].indisvalid === false) {
+      await db.query('drop index concurrently if exists sensor_payloads_device_received_idx');
+    }
+    await db.query(
+      `create index concurrently if not exists sensor_payloads_device_received_idx
+       on sensor_payloads (device_id, received_at desc)`,
+    );
+  } finally {
+    await db.query('select pg_advisory_unlock($1)', [DEVICE_RECEIVED_INDEX_LOCK]);
+  }
+}
+
 async function ready(db) {
-  if (!schemaReady) schemaReady = db.query(SCHEMA);
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await db.query(SCHEMA);
+      await ensureDeviceReceivedIndex(db);
+      await db.query(`set statement_timeout = '20s'`);
+    })();
+  }
   try {
     await schemaReady;
   } catch (error) {
@@ -153,6 +214,17 @@ async function storePayload(db, deviceId, idempotencyKey, payload) {
     [deviceId, idempotencyKey, JSON.stringify(payload)],
   );
   if (inserted.rows[0]) {
+    if (deviceId) {
+      await db.query(
+        `insert into sensor_devices (device_id, reading_count, first_at, last_at, latest_payload)
+         values ($1, 1, $2, $2, $3::jsonb)
+         on conflict (device_id) do update set
+           reading_count = sensor_devices.reading_count + 1,
+           last_at = excluded.last_at,
+           latest_payload = excluded.latest_payload`,
+        [deviceId, inserted.rows[0].received_at, JSON.stringify(payload)],
+      );
+    }
     return { row: inserted.rows[0], duplicate: false };
   }
   const existing = await db.query(
@@ -238,30 +310,58 @@ function adminRequest(event) {
   return event;
 }
 
+async function backfillSensorDevices(db) {
+  const done = await db.query('select 1 from sensor_device_backfill limit 1');
+  if (done.rows.length > 0) return;
+  await db.query(`set statement_timeout = '0'`);
+  await db.query(
+    `insert into sensor_devices (device_id, reading_count, first_at, last_at, latest_payload)
+     select distinct on (device_id)
+            device_id,
+            1,
+            received_at,
+            received_at,
+            payload
+     from sensor_payloads
+     where device_id is not null
+     order by device_id, received_at desc
+     on conflict (device_id) do nothing`,
+  );
+  await db.query(
+    `update sensor_devices as devices
+     set first_at = firsts.first_at
+     from (
+       select distinct on (device_id) device_id, received_at as first_at
+       from sensor_payloads
+       where device_id is not null
+       order by device_id, received_at asc
+     ) as firsts
+     where devices.device_id = firsts.device_id`,
+  );
+  await db.query('insert into sensor_device_backfill (done) values (true) on conflict do nothing');
+  await db.query(`set statement_timeout = '20s'`);
+}
+
 async function listSensors(db) {
   await ready(db);
-  const summary = await db.query(
-    `select device_id,
-            count(*)::int as reading_count,
-            min(received_at) as first_at,
-            max(received_at) as last_at
-     from sensor_payloads
-     group by device_id
-     order by max(received_at) desc`,
-  );
+  if (sensorListCache && Date.now() - sensorListCacheAt < SENSOR_LIST_CACHE_MS) {
+    return sensorListCache;
+  }
+  await backfillSensorDevices(db);
   const latest = await db.query(
-    `select distinct on (device_id) device_id, payload
-     from sensor_payloads
-     order by device_id, received_at desc`,
+    `select device_id, reading_count, first_at, last_at, latest_payload as payload
+     from sensor_devices
+     order by last_at desc`,
   );
-  const latestByDevice = new Map(latest.rows.map((row) => [row.device_id, row.payload]));
   const now = Date.now();
-  const sensors = summary.rows.map((row) => sensorRow(row, latestByDevice.get(row.device_id) ?? null, now));
+  const sensors = latest.rows.map((row) => sensorRow(row, row.payload ?? null, now));
   const seen = new Set(sensors.map((sensor) => sensor.device_id));
   for (const sensor of await listWatchedImeis(db, now)) {
     if (seen.has(sensor.device_id)) continue;
     sensors.push(sensor);
   }
+  sensorListCache = sensors;
+  sensorListCacheAt = Date.now();
   return sensors;
 }
 
@@ -279,24 +379,30 @@ function sensorRow(row, payload, now) {
 
 async function listWatchedImeis(db, now) {
   try {
-    const summary = await db.query(
-      `select s.imei as device_id,
-              count(r.id)::int as reading_count,
-              min(r.received_at) as first_at,
-              max(r.received_at) as last_at
-       from hardware_test_sensors s
-       left join hardware_test_readings r on r.imei = s.imei
-       group by s.imei`,
-    );
+    const watched = await db.query(`select imei as device_id from hardware_test_sensors`);
     const latest = await db.query(
-      `select distinct on (imei) imei as device_id, payload
+      `select distinct on (imei) imei as device_id, received_at as last_at, payload
        from hardware_test_readings
        order by imei, received_at desc`,
     );
-    const latestByImei = new Map(latest.rows.map((row) => [row.device_id, row.payload]));
-    return summary.rows
+    const firsts = await db.query(
+      `select distinct on (imei) imei as device_id, received_at as first_at
+       from hardware_test_readings
+       order by imei, received_at asc`,
+    );
+    const latestByImei = new Map(latest.rows.map((row) => [row.device_id, row]));
+    const firstByImei = new Map(firsts.rows.map((row) => [row.device_id, row.first_at]));
+    return watched.rows
       .filter((row) => isImei(row.device_id))
-      .map((row) => sensorRow(row, latestByImei.get(row.device_id) ?? null, now));
+      .map((row) => {
+        const latestRow = latestByImei.get(row.device_id);
+        return sensorRow({
+          device_id: row.device_id,
+          reading_count: latestRow ? 1 : 0,
+          first_at: firstByImei.get(row.device_id) ?? latestRow?.last_at ?? null,
+          last_at: latestRow?.last_at ?? null,
+        }, latestRow?.payload ?? null, now);
+      });
   } catch {
     return [];
   }
@@ -441,8 +547,8 @@ async function backfillTestSensors(db) {
 }
 
 async function adminHandle(event, db) {
-  const connection = typeof db === 'function' ? await db() : db;
   try {
+    const connection = typeof db === 'function' ? await db() : db;
     if (event.action === 'sensors') {
       return response(200, { sensors: await listSensors(connection), live_within_seconds: LIVE_WITHIN_MS / 1000 });
     }
@@ -469,6 +575,7 @@ async function adminHandle(event, db) {
   } catch (error) {
     client = null;
     schemaReady = null;
+    sensorListCache = null;
     console.error('sensor ingest read failed', error instanceof Error ? error.message : 'unknown');
     return response(500, { error: 'Could not read payloads' });
   }

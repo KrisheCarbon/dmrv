@@ -10,6 +10,7 @@ import {
   PRODUCTION_BATCH_SAMPLE_BUCKET,
   PRODUCTION_BATCH_SAMPLE_DOCUMENT_TYPES,
   SITE_COMPOSITE_SAMPLE_BUCKET,
+  escapeIlikeExact,
   canCollectSiteCompositeSample,
   canViewSiteCompositeSample,
   listProductionBatchSamplePhotos,
@@ -42,10 +43,10 @@ interface SiteRow {
   production_batch_id: string;
   batch_code: string;
   site_name: string;
-  zone_site_id: string | null;
+  cluster_site_id: string | null;
   site_key: string;
   feedstock_name: string;
-  zone_name: string;
+  cluster_name: string;
   started_on: string;
   ended_on: string;
   dry_biochar_tonnes: number | string;
@@ -55,7 +56,7 @@ interface SiteRow {
 interface SiteSampleRow {
   id: string;
   production_batch_id: string;
-  zone_site_id: string | null;
+  cluster_site_id: string | null;
   collector_name: string;
   collected_at: string;
   remainder_kg: number | string | null;
@@ -279,7 +280,7 @@ export class ProductionBatchSamplesService {
     return {
       production_batch_id: first.production_batch_id,
       batch_code: first.batch_code,
-      zone_name: first.zone_name,
+      cluster_name: first.cluster_name,
       feedstock_name: first.feedstock_name,
       started_on: String(first.started_on).slice(0, 10),
       ended_on: String(first.ended_on).slice(0, 10),
@@ -304,7 +305,7 @@ export class ProductionBatchSamplesService {
   private async siteProgress(site: SiteRow, taken: SiteSampleRow | null): Promise<ProductionBatchSiteProgress> {
     const remainder = taken?.remainder_kg == null ? null : Number(taken.remainder_kg);
     return {
-      zone_site_id: site.zone_site_id,
+      cluster_site_id: site.cluster_site_id,
       site_key: site.site_key,
       site_name: site.site_name,
       run_count: Number(site.run_count) || 0,
@@ -398,7 +399,7 @@ export class ProductionBatchSamplesService {
     const { data, error } = await this.db
       .from('closed_rainbow_production_batch_sites')
       .select(
-        'production_batch_id, batch_code, site_name, zone_site_id, site_key, feedstock_name, zone_name, started_on, ended_on, dry_biochar_tonnes, run_count',
+        'production_batch_id, batch_code, site_name, cluster_site_id, site_key, feedstock_name, cluster_name, started_on, ended_on, dry_biochar_tonnes, run_count',
       )
       .order('site_name', { ascending: true })
       .limit(1000);
@@ -413,12 +414,12 @@ export class ProductionBatchSamplesService {
     const { data, error } = await this.db
       .from('rainbow_site_composite_samples')
       .select(
-        'id, production_batch_id, zone_site_id, collector_name, collected_at, remainder_kg, sample_qr_code, photos',
+        'id, production_batch_id, cluster_site_id, collector_name, collected_at, remainder_kg, sample_qr_code, photos',
       )
       .in('production_batch_id', ids);
     if (error) throw new BadRequestException(error.message);
     for (const row of (data ?? []) as SiteSampleRow[]) {
-      found.set(`${row.production_batch_id}:${row.zone_site_id ?? 'unassigned'}`, row);
+      found.set(`${row.production_batch_id}:${row.cluster_site_id ?? 'unassigned'}`, row);
     }
     return found;
   }
@@ -475,7 +476,7 @@ export class ProductionBatchSamplesService {
       const { data, error } = await this.db
         .from(table)
         .select('id')
-        .ilike('sample_qr_code', code)
+        .ilike('sample_qr_code', escapeIlikeExact(code))
         .limit(1);
       if (error) throw new BadRequestException(error.message);
       if ((data ?? []).length > 0) {
@@ -501,9 +502,6 @@ export class ProductionBatchSamplesService {
     const row = body as Record<string, unknown>;
     const qr = readSampleQrCode(row.sample_qr_code);
     if (!qr.ok) throw new BadRequestException(qr.error);
-    if (/[%_]/.test(qr.value)) {
-      throw new BadRequestException('That QR code cannot be stored.');
-    }
     const siteQrs = matchSiteSampleQrs(row.site_qr_codes, expectedSiteQrs);
     if (!siteQrs.ok) throw new BadRequestException(siteQrs.error);
     const photos = readProductionBatchSamplePhotos(row.photos, singleSite);

@@ -93,7 +93,7 @@ export default function SiteCompositeSamplePage({
             sheet="Site samples"
             columns={[
               { label: "Batch", key: "batch" },
-              { label: "Zone", key: "zone" },
+              { label: "Cluster", key: "cluster" },
               { label: "Site", key: "site" },
               { label: "Feedstock", key: "feedstock" },
               { label: "Started", key: "started" },
@@ -110,7 +110,7 @@ export default function SiteCompositeSamplePage({
             ]}
             rows={rows.map((row) => ({
               batch: row.batch_code,
-              zone: row.zone_name,
+              cluster: row.cluster_name,
               site: row.site_name,
               feedstock: row.feedstock_name,
               started: formatDay(row.started_on),
@@ -256,7 +256,7 @@ function BatchDetail({
       }
       const saved = await createSiteCompositeSample({
         production_batch_id: card.production_batch_id,
-        zone_site_id: card.zone_site_id,
+        cluster_site_id: card.cluster_site_id,
         collected_at: capturedAt,
         latitude: position.latitude,
         longitude: position.longitude,
@@ -282,7 +282,7 @@ function BatchDetail({
       <section className="space-y-1 rounded-2xl border border-border bg-white p-4">
         <h2 className="text-lg font-medium text-brand-dark">{card.batch_code}</h2>
         <p className="text-sm text-text-secondary">
-          {card.site_name} · {card.feedstock_name} · {card.zone_name}
+          {card.site_name} · {card.feedstock_name} · {card.cluster_name}
         </p>
         <p className="text-sm text-text-secondary">
           {formatTonnes(card.dry_biochar_tonnes)} from {card.run_count.toLocaleString("en-IN")} kiln runs.

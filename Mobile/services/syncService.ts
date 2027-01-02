@@ -12,7 +12,7 @@ import { serverUploadedAt, stampUploadedAt } from "../database/uploadStamp";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import { farmerToRow, rowToFarmer, syncQueueItemToRow, type Farmer } from "../database/types";
 import { getFarmerByIdLocal, CLUSTER_FARMER_WHERE } from "./farmerService";
-import { backendFetch, clearBackendUrlCache } from "./backendApi";
+import { backendFetch } from "./backendApi";
 import { syncTrustedClock } from "./clockSync";
 import { getPyrolysisSession, syncPyrolysisBatch } from "./pyrolysisService";
 import { getMixingEntry, syncMixingEntry } from "./mixingService";
@@ -32,13 +32,22 @@ import {
 } from "./farmerNetworkSync";
 import { startPhoneDirectorySync, stopPhoneDirectorySync, syncPhoneDirectoryIfStale } from "./phoneDirectory";
 import { uploadFarmerNetworkPhoto } from "../utils/farmerNetworkPhotoUpload";
+import { enqueueSyncItem } from "./syncQueueEnqueue";
 
 const MAX_RETRIES = 5;
 const SYNC_POLL_MS = 20000;
 
 let syncInProgress = false;
 let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-let syncChain: Promise<unknown> = Promise.resolve();
+let syncRun: Promise<{
+  synced: number;
+  failed: number;
+  skipped?: boolean;
+  offline?: boolean;
+  noSession?: boolean;
+}> | null = null;
+let syncAgain = false;
+let wasConnected = false;
 let unsubscribeNetInfo: (() => void) | null = null;
 let syncPollInterval: ReturnType<typeof setInterval> | null = null;
 let appStateSubscription: { remove: () => void } | null = null;
@@ -114,7 +123,10 @@ export function startSyncListener() {
   if (unsubscribeNetInfo) return;
 
   unsubscribeNetInfo = NetInfo.addEventListener((state) => {
-    if (!state.isConnected) return;
+    const connected = state.isConnected === true;
+    const cameOnline = connected && !wasConnected;
+    wasConnected = connected;
+    if (!cameOnline) return;
 
     if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(() => {
@@ -159,14 +171,42 @@ export function stopSyncListener() {
   }
 
   stopPhoneDirectorySync();
+  wasConnected = false;
+}
+
+async function drainSyncQueue() {
+  let result = { synced: 0, failed: 0 };
+  do {
+    syncAgain = false;
+    result = await runSyncQueue();
+  } while (syncAgain);
+  return result;
 }
 
 export function processSyncQueue() {
   // The temporary screenshot build must not upload its sample records.
-  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") return Promise.resolve();
-  clearBackendUrlCache();
-  syncChain = syncChain.then(() => runSyncQueue()).catch(() => {});
-  return syncChain;
+  if (process.env.EXPO_PUBLIC_SCREENSHOTS === "1") {
+    return Promise.resolve({ synced: 0, failed: 0 });
+  }
+
+  if (!syncRun) {
+    syncRun = drainSyncQueue().finally(() => {
+      syncRun = null;
+    });
+  } else {
+    // A save or screen asked again while this pass is still running.
+    // Finish the current pass, then run once more for the new rows.
+    syncAgain = true;
+  }
+
+  const current = syncRun;
+  return current.then(
+    (result) => {
+      if (syncAgain || syncRun) return processSyncQueue();
+      return result;
+    },
+    () => ({ synced: 0, failed: 0 }),
+  );
 }
 
 export async function retryFailedFarmSyncs(userId: string, role?: string | null) {
@@ -224,11 +264,79 @@ function syncErrorMessage(err: unknown) {
   return String(err);
 }
 
-function isWaitingOnFarmerSync(message: string) {
+function isWaitingOnDependency(message: string) {
   return (
     message.includes("Sync the farmer first") ||
     message.includes("Sync the selected farms first")
   );
+}
+
+function isPermanentSyncError(message: string) {
+  return (
+    /only the person who started/i.test(message) ||
+    /can no longer be changed/i.test(message) ||
+    /pyrolysis session not found/i.test(message) ||
+    /not allowed to view this session/i.test(message) ||
+    /session is cancelled/i.test(message) ||
+    /already in an active batch/i.test(message) ||
+    /could not sync/i.test(message) ||
+    /saved as a new record/i.test(message) ||
+    /already saved as a different entry/i.test(message)
+  );
+}
+
+function nextRetryState(message: string, retries: number, waiting: boolean) {
+  if (waiting) {
+    return { retries, failed: false };
+  }
+  if (isPermanentSyncError(message)) {
+    return { retries: MAX_RETRIES, failed: true };
+  }
+  const next = retries + 1;
+  return { retries: next, failed: next >= MAX_RETRIES };
+}
+
+/** A kiln-run edit that stayed pending after the session was marked synced never uploads. */
+async function requeueOrphanedPyrolysisSyncs() {
+  const db = await getDb();
+  const now = Date.now();
+  const sessions = await db.getAllAsync<{ id: string }>(
+    `SELECT DISTINCT s.id
+     FROM pyrolysis_sessions s
+     WHERE s.sync_status != 'error'
+     AND (
+       s.sync_status = 'pending'
+       OR EXISTS (
+         SELECT 1 FROM pyrolysis_batches b
+         WHERE b.session_id = s.id
+           AND b.submission_status = 'submitted'
+           AND b.sync_status IN ('pending', 'syncing')
+       )
+       OR EXISTS (
+         SELECT 1 FROM rainbow_pyrolysis_batches b
+         WHERE b.session_id = s.id
+           AND b.submission_status = 'submitted'
+           AND b.sync_status IN ('pending', 'syncing')
+       )
+     )
+     AND s.id NOT IN (
+       SELECT entity_local_id FROM sync_queue
+       WHERE entity_type = 'pyrolysis_session' AND status IN ('pending', 'processing')
+     )`,
+  );
+  if (sessions.length === 0) return;
+
+  await db.withTransactionAsync(async () => {
+    for (const session of sessions) {
+      await db.runAsync(
+        "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL, updated_at = ? WHERE id = ?",
+        ["pending", now, session.id],
+      );
+      await enqueueSyncItem("pyrolysis_session", session.id, "complete", {
+        reviveFailed: false,
+      });
+    }
+  });
 }
 
 /** Farmers flipped to pending by a farm save, with no open queue row, never upload. */
@@ -238,7 +346,7 @@ async function requeueOrphanedFarmerAndFieldSyncs() {
 
   const farmers = await db.getAllAsync<{ id: string; server_id: string | null }>(
     `SELECT id, server_id FROM farmers
-     WHERE sync_status IN ('pending', 'error')
+     WHERE sync_status = 'pending'
        AND id NOT IN (
          SELECT entity_local_id FROM sync_queue
          WHERE entity_type = 'farmer' AND status IN ('pending', 'processing')
@@ -246,7 +354,7 @@ async function requeueOrphanedFarmerAndFieldSyncs() {
   );
   const fields = await db.getAllAsync<{ id: string; server_id: string | null }>(
     `SELECT id, server_id FROM farm_fields
-     WHERE sync_status IN ('pending', 'error')
+     WHERE sync_status = 'pending'
        AND id NOT IN (
          SELECT entity_local_id FROM sync_queue
          WHERE entity_type = 'field' AND status IN ('pending', 'processing')
@@ -257,17 +365,9 @@ async function requeueOrphanedFarmerAndFieldSyncs() {
 
   await db.withTransactionAsync(async () => {
     for (const farmer of farmers) {
-      const row = syncQueueItemToRow({
-        entityType: "farmer",
-        entityLocalId: farmer.id,
-        operation: farmer.server_id ? "update" : "create",
-        status: "pending",
-        retries: 0,
-        errorMessage: null,
-        createdAt: now,
+      await enqueueSyncItem("farmer", farmer.id, farmer.server_id ? "update" : "create", {
+        reviveFailed: false,
       });
-      const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-      await db.runAsync(sql, args);
       await db.runAsync(
         "UPDATE farmers SET sync_status = ?, sync_error = NULL WHERE id = ?",
         ["pending", farmer.id],
@@ -275,17 +375,9 @@ async function requeueOrphanedFarmerAndFieldSyncs() {
     }
 
     for (const field of fields) {
-      const row = syncQueueItemToRow({
-        entityType: "field",
-        entityLocalId: field.id,
-        operation: field.server_id ? "update" : "create",
-        status: "pending",
-        retries: 0,
-        errorMessage: null,
-        createdAt: now,
+      await enqueueSyncItem("field", field.id, field.server_id ? "update" : "create", {
+        reviveFailed: false,
       });
-      const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-      await db.runAsync(sql, args);
       await db.runAsync(
         "UPDATE farm_fields SET sync_status = ?, sync_error = NULL WHERE id = ?",
         ["pending", field.id],
@@ -302,6 +394,7 @@ async function runSyncQueue() {
   try {
     await recoverStuckSyncItems();
     await requeueOrphanedFarmerAndFieldSyncs();
+    await requeueOrphanedPyrolysisSyncs();
 
     const net = await NetInfo.fetch();
     if (!isOnline(net)) {
@@ -335,33 +428,46 @@ async function runSyncQueue() {
         a.created_at - b.created_at,
     );
 
-    if (pendingItems.length > 0) {
-      result = await processPendingSyncItems(pendingItems, userId);
-    }
-
     // Farmer, farm, and kontikki basics refresh on their own 5-minute timer.
     // Opening one farmer downloads that profile. This queue only uploads.
 
-    await syncEncryptedKilnBatches().catch((err) => {
-      console.warn("[sync] kiln batch sync failed:", syncErrorMessage(err));
-    });
-
-    const sampleSync = await syncPendingSiteCompositeSamples().catch((err) => {
-      console.warn("[sync] site composite sample sync failed:", syncErrorMessage(err));
-      return { synced: 0, failed: 1 };
-    });
-    const batchSampleSync = await syncPendingProductionBatchSamples().catch((err) => {
-      console.warn("[sync] production batch sample sync failed:", syncErrorMessage(err));
-      return { synced: 0, failed: 1 };
-    });
-    const remainderSync = await syncPendingRemainderActions().catch((err) => {
-      console.warn("[sync] sample remainder sync failed:", syncErrorMessage(err));
-      return { synced: 0, failed: 1 };
-    });
+    const [queueResult, kilnBatchSync, sampleSync, batchSampleSync, remainderSync] =
+      await Promise.all([
+        pendingItems.length > 0
+          ? processPendingSyncItems(pendingItems, userId)
+          : Promise.resolve({ synced: 0, failed: 0 }),
+        syncEncryptedKilnBatches()
+          .then(() => ({ synced: 0, failed: 0 }))
+          .catch((err) => {
+            console.warn("[sync] kiln batch sync failed:", syncErrorMessage(err));
+            return { synced: 0, failed: 1 };
+          }),
+        syncPendingSiteCompositeSamples().catch((err) => {
+          console.warn("[sync] site composite sample sync failed:", syncErrorMessage(err));
+          return { synced: 0, failed: 1 };
+        }),
+        syncPendingProductionBatchSamples().catch((err) => {
+          console.warn("[sync] production batch sample sync failed:", syncErrorMessage(err));
+          return { synced: 0, failed: 1 };
+        }),
+        syncPendingRemainderActions().catch((err) => {
+          console.warn("[sync] sample remainder sync failed:", syncErrorMessage(err));
+          return { synced: 0, failed: 1 };
+        }),
+      ]);
+    result = queueResult;
     result = {
-      synced: result.synced + sampleSync.synced + batchSampleSync.synced + remainderSync.synced,
-      failed: result.failed + sampleSync.failed + batchSampleSync.failed + remainderSync.failed,
+      synced:
+        result.synced + sampleSync.synced + batchSampleSync.synced + remainderSync.synced,
+      failed:
+        result.failed +
+        kilnBatchSync.failed +
+        sampleSync.failed +
+        batchSampleSync.failed +
+        remainderSync.failed,
     };
+
+    await db.runAsync("DELETE FROM sync_queue WHERE status = ?", ["done"]);
 
     return result;
   } finally {
@@ -372,6 +478,61 @@ async function runSyncQueue() {
 async function processPendingSyncItems(pendingItems: any[], userId: string) {
   emitSyncEvent({ type: "syncStart" });
 
+  const farmers = pendingItems.filter((item) => item.entity_type === "farmer");
+  const pyrolysis = pendingItems.filter((item) => item.entity_type === "pyrolysis_session");
+  const fieldsAndConsents = pendingItems.filter(
+    (item) => item.entity_type === "field" || item.entity_type === "consent",
+  );
+  const soilTests = pendingItems.filter((item) => item.entity_type === "soil_test");
+  const modules = pendingItems.filter((item) =>
+    item.entity_type === "mixing_entry" ||
+    item.entity_type === "application_entry" ||
+    item.entity_type === "biomass_collection" ||
+    item.entity_type === "packed_bag",
+  );
+  const unknown = pendingItems.filter(
+    (item) =>
+      ![
+        "farmer",
+        "pyrolysis_session",
+        "field",
+        "consent",
+        "soil_test",
+        "mixing_entry",
+        "application_entry",
+        "biomass_collection",
+        "packed_bag",
+      ].includes(item.entity_type),
+  );
+
+  const db = await getDb();
+  for (const item of unknown) {
+    await db.runAsync(
+      "UPDATE sync_queue SET status = ?, error_message = ? WHERE id = ?",
+      ["failed", `Unknown sync type ${item.entity_type}`, item.id],
+    );
+  }
+
+  const farmerParts = await Promise.all(
+    farmers.map((item) => processQueueItemsSequential([item], userId)),
+  );
+  const rest = [...pyrolysis, ...fieldsAndConsents, ...modules];
+  const restParts = await Promise.all(
+    rest.map((item) => processQueueItemsSequential([item], userId)),
+  );
+  const soilParts = await Promise.all(
+    soilTests.map((item) => processQueueItemsSequential([item], userId)),
+  );
+
+  const parts = [...farmerParts, ...restParts, ...soilParts];
+  const synced = parts.reduce((sum, part) => sum + part.synced, 0);
+  const failed = parts.reduce((sum, part) => sum + part.failed, unknown.length);
+
+  emitSyncEvent({ type: "syncEnd", synced, failed });
+  return { synced, failed };
+}
+
+async function processQueueItemsSequential(pendingItems: any[], userId: string) {
   const db = await getDb();
   let synced = 0;
   let failed = 0;
@@ -410,7 +571,9 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         const message = syncErrorMessage(err);
         console.warn("[sync] biomass collection sync failed:", item.entity_local_id, message);
         failed += 1;
-        const retries = item.retries + 1;
+        const waiting = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waiting);
+        const retries = retry.retries;
 
         syncingBiomassCollectionIds.delete(item.entity_local_id);
         emitSyncEvent({
@@ -423,12 +586,12 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         await db.withTransactionAsync(async () => {
           await db.runAsync(
             "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+            [retries, message, retry.failed ? "failed" : "pending", item.id],
           );
 
           await db.runAsync(
             "UPDATE biomass_collections SET sync_status = ?, sync_error = ? WHERE id = ?",
-            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+            [retry.failed ? "error" : "pending", message, item.entity_local_id],
           );
         });
       }
@@ -450,15 +613,17 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
       } catch (err) {
         const message = syncErrorMessage(err);
         failed += 1;
-        const retries = item.retries + 1;
+        const waiting = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waiting);
+        const retries = retry.retries;
         await db.withTransactionAsync(async () => {
           await db.runAsync(
             "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+            [retries, message, retry.failed ? "failed" : "pending", item.id],
           );
           await db.runAsync(
             "UPDATE packed_biochar_bags SET sync_status = ?, sync_error = ? WHERE id = ?",
-            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+            [retry.failed ? "error" : "pending", message, item.entity_local_id],
           );
         });
       }
@@ -494,7 +659,9 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         const message = syncErrorMessage(err);
         console.warn("[sync] application entry sync failed:", item.entity_local_id, message);
         failed += 1;
-        const retries = item.retries + 1;
+        const waiting = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waiting);
+        const retries = retry.retries;
 
         syncingApplicationEntryIds.delete(item.entity_local_id);
         emitSyncEvent({
@@ -507,12 +674,12 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         await db.withTransactionAsync(async () => {
           await db.runAsync(
             "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+            [retries, message, retry.failed ? "failed" : "pending", item.id],
           );
 
           await db.runAsync(
             "UPDATE application_entries SET sync_status = ?, sync_error = ? WHERE id = ?",
-            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+            [retry.failed ? "error" : "pending", message, item.entity_local_id],
           );
         });
       }
@@ -548,7 +715,9 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         const message = syncErrorMessage(err);
         console.warn("[sync] mixing entry sync failed:", item.entity_local_id, message);
         failed += 1;
-        const retries = item.retries + 1;
+        const waiting = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waiting);
+        const retries = retry.retries;
 
         syncingMixingEntryIds.delete(item.entity_local_id);
         emitSyncEvent({
@@ -561,12 +730,12 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         await db.withTransactionAsync(async () => {
           await db.runAsync(
             "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+            [retries, message, retry.failed ? "failed" : "pending", item.id],
           );
 
           await db.runAsync(
             "UPDATE mixing_entries SET sync_status = ?, sync_error = ? WHERE id = ?",
-            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+            [retry.failed ? "error" : "pending", message, item.entity_local_id],
           );
         });
       }
@@ -576,6 +745,21 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
     if (item.entity_type === "pyrolysis_session") {
       try {
         const session = await getPyrolysisSession(item.entity_local_id);
+        const submitted = await db.getFirstAsync<{ count: number }>(
+          `SELECT (
+              (SELECT COUNT(*) FROM pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+              + (SELECT COUNT(*) FROM rainbow_pyrolysis_batches WHERE session_id = ? AND submission_status = ?)
+            ) as count`,
+          [session.id, "submitted", session.id, "submitted"],
+        );
+        if ((submitted?.count ?? 0) === 0) {
+          await db.runAsync("UPDATE sync_queue SET status = ? WHERE id = ?", ["done", item.id]);
+          await db.runAsync(
+            "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL WHERE id = ?",
+            ["local", session.id],
+          );
+          continue;
+        }
 
         await db.withTransactionAsync(async () => {
           await db.runAsync("UPDATE sync_queue SET status = ? WHERE id = ?", [
@@ -602,7 +786,9 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         const message = syncErrorMessage(err);
         console.warn("[sync] pyrolysis session sync failed:", item.entity_local_id, message);
         failed += 1;
-        const retries = item.retries + 1;
+        const waiting = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waiting);
+        const retries = retry.retries;
 
         syncingPyrolysisSessionIds.delete(item.entity_local_id);
         emitSyncEvent({
@@ -615,12 +801,36 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         await db.withTransactionAsync(async () => {
           await db.runAsync(
             "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-            [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+            [retries, message, retry.failed ? "failed" : "pending", item.id],
           );
 
           await db.runAsync(
             "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = ? WHERE id = ?",
-            [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+            [retry.failed ? "error" : "pending", message, item.entity_local_id],
+          );
+          await db.runAsync(
+            `UPDATE pyrolysis_batches
+             SET sync_status = ?, sync_error = ?
+             WHERE session_id = ? AND submission_status = ? AND sync_status != ?`,
+            [
+              retry.failed ? "error" : "pending",
+              message,
+              item.entity_local_id,
+              "submitted",
+              "synced",
+            ],
+          );
+          await db.runAsync(
+            `UPDATE rainbow_pyrolysis_batches
+             SET sync_status = ?, sync_error = ?
+             WHERE session_id = ? AND submission_status = ? AND sync_status != ?`,
+            [
+              retry.failed ? "error" : "pending",
+              message,
+              item.entity_local_id,
+              "submitted",
+              "synced",
+            ],
           );
         });
       }
@@ -659,8 +869,9 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
           message,
         );
         failed += 1;
-        const waitingOnFarmer = isWaitingOnFarmerSync(message);
-        const retries = waitingOnFarmer ? item.retries : item.retries + 1;
+        const waitingOnFarmer = isWaitingOnDependency(message);
+        const retry = nextRetryState(message, item.retries, waitingOnFarmer);
+        const retries = retry.retries;
         const table =
           item.entity_type === "field"
             ? "farm_fields"
@@ -673,14 +884,14 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
             [
               retries,
               message,
-              !waitingOnFarmer && retries >= MAX_RETRIES ? "failed" : "pending",
+              retry.failed ? "failed" : "pending",
               item.id,
             ],
           );
           await db.runAsync(
             `UPDATE ${table} SET sync_status = ?, sync_error = ? WHERE id = ?`,
             [
-              !waitingOnFarmer && retries >= MAX_RETRIES ? "error" : "pending",
+              retry.failed ? "error" : "pending",
               message,
               item.entity_local_id,
             ],
@@ -734,23 +945,22 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
         error: message
       });
 
-      const retries = item.retries + 1;
+      const retry = nextRetryState(message, item.retries, false);
+      const retries = retry.retries;
 
       await db.withTransactionAsync(async () => {
         await db.runAsync(
           "UPDATE sync_queue SET retries = ?, error_message = ?, status = ? WHERE id = ?",
-          [retries, message, retries >= MAX_RETRIES ? "failed" : "pending", item.id],
+          [retries, message, retry.failed ? "failed" : "pending", item.id],
         );
 
         await db.runAsync(
           "UPDATE farmers SET sync_status = ?, sync_error = ? WHERE id = ?",
-          [retries >= MAX_RETRIES ? "error" : "pending", message, item.entity_local_id],
+          [retry.failed ? "error" : "pending", message, item.entity_local_id],
         );
       });
     }
   }
-
-  emitSyncEvent({ type: "syncEnd", synced, failed });
 
   return { synced, failed };
 }
@@ -1022,12 +1232,6 @@ async function reconcileFarmersWithServer(userId: string) {
       byServerId.set(local.serverId, keep);
     }
 
-    const pendingRows = await db.getAllAsync<any>(
-      `SELECT * FROM farmers WHERE ${CLUSTER_FARMER_WHERE} AND sync_status = ?`,
-      [userId, userId, "pending"],
-    );
-    const pendingWithoutServerId = pendingRows.map(rowToFarmer);
-
     for (const remote of data) {
       const matchedRows = await db.getAllAsync<any>(
         "SELECT * FROM farmers WHERE server_id = ?",
@@ -1044,36 +1248,6 @@ async function reconcileFarmersWithServer(userId: string) {
         const row = remoteFarmerToRow(remote);
         const { sql, args } = buildUpdate("farmers", row, "id = ?", [local.id]);
         await db.runAsync(sql, args);
-        continue;
-      }
-
-      const pendingMatch = pendingWithoutServerId.find(
-        (local) =>
-          !local.serverId &&
-          local.createdBy === userId &&
-          local.mobileNumber &&
-          remote.mobile_number &&
-          local.mobileNumber === remote.mobile_number
-      );
-
-      if (pendingMatch) {
-        const row = remoteFarmerToRow(remote);
-        row.farmer_code = pendingMatch.farmerCode;
-        row.father_spouse_name = pendingMatch.fatherSpouseName;
-        row.agri_id = pendingMatch.agriId;
-        row.village = pendingMatch.village;
-        row.mandal = pendingMatch.mandal;
-        row.district = pendingMatch.district;
-        row.state = pendingMatch.state;
-        row.cluster_id = pendingMatch.clusterId;
-        row.cluster_village_id = pendingMatch.clusterVillageId;
-        row.cluster_name = pendingMatch.clusterName;
-        row.owned_land_size = pendingMatch.ownedLandSize;
-        row.leased_land_size = pendingMatch.leasedLandSize;
-        const { sql, args } = buildUpdate("farmers", row, "id = ?", [pendingMatch.id]);
-        await db.runAsync(sql, args);
-
-        await db.runAsync("DELETE FROM sync_queue WHERE entity_local_id = ?", [pendingMatch.id]);
         continue;
       }
 
@@ -1131,7 +1305,8 @@ export type EntitySyncTable =
   | "pyrolysis_sessions"
   | "mixing_entries"
   | "application_entries"
-  | "biomass_collections";
+  | "biomass_collections"
+  | "packed_biochar_bags";
 
 async function countByStatus(
   table: EntitySyncTable,
@@ -1350,6 +1525,18 @@ export async function retryFailedPyrolysisSyncs() {
         "UPDATE pyrolysis_sessions SET sync_status = ?, sync_error = NULL WHERE id = ?",
         ["pending", row.id],
       );
+      await db.runAsync(
+        `UPDATE pyrolysis_batches
+         SET sync_status = ?, sync_error = NULL
+         WHERE session_id = ? AND submission_status = ? AND sync_status != ?`,
+        ["pending", row.id, "submitted", "synced"],
+      );
+      await db.runAsync(
+        `UPDATE rainbow_pyrolysis_batches
+         SET sync_status = ?, sync_error = NULL
+         WHERE session_id = ? AND submission_status = ? AND sync_status != ?`,
+        ["pending", row.id, "submitted", "synced"],
+      );
 
       const queueItems = await db.getAllAsync<any>(
         "SELECT * FROM sync_queue WHERE entity_local_id = ? AND entity_type = ?",
@@ -1407,6 +1594,10 @@ async function recoverStuckSyncItems() {
       ["syncing"],
     ),
     db.getFirstAsync<{ count: number }>(
+      "SELECT COUNT(*) as count FROM packed_biochar_bags WHERE sync_status = ?",
+      ["syncing"],
+    ),
+    db.getFirstAsync<{ count: number }>(
       "SELECT COUNT(*) as count FROM sync_queue WHERE status = ?",
       ["processing"],
     ),
@@ -1433,6 +1624,10 @@ async function recoverStuckSyncItems() {
       "syncing",
     ]);
     await db.runAsync("UPDATE biomass_collections SET sync_status = ? WHERE sync_status = ?", [
+      "pending",
+      "syncing",
+    ]);
+    await db.runAsync("UPDATE packed_biochar_bags SET sync_status = ? WHERE sync_status = ?", [
       "pending",
       "syncing",
     ]);

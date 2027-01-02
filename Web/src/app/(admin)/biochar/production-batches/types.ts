@@ -6,6 +6,10 @@ export interface ProductionBatchKiln {
   kontikki_name: string;
   feedstock_id: string | null;
   feedstock_name: string;
+  biomass_kg: number;
+  biochar_mass_kg: number;
+  biochar_volume_liters: number;
+  run_count: number;
   density_run_1_kg_m3: number | null;
   density_run_2_kg_m3: number | null;
   density_run_3_kg_m3: number | null;
@@ -19,7 +23,7 @@ export interface ProductionBatchKiln {
 export interface ProductionBatchPlace {
   id: string;
   kind: "hub" | "mobile";
-  zone_site_id: string | null;
+  cluster_site_id: string | null;
   site_name: string;
   kilns: ProductionBatchKiln[];
 }
@@ -27,13 +31,21 @@ export interface ProductionBatchPlace {
 export interface ProductionBatchSummary {
   id: string;
   batch_code: string;
-  zone_id: string;
-  zone_name: string;
+  cluster_id: string;
+  cluster_name: string;
   feedstock_id: string | null;
   feedstock_name: string;
+  feedstock_class: "woody" | "other" | null;
   started_on: string;
   ended_on: string | null;
   dry_biochar_tonnes: number;
+  biomass_kg: number;
+  biochar_mass_kg: number;
+  biochar_volume_liters: number;
+  yield_ratio?: number | null;
+  yield_run_count?: number;
+  yield_ready?: boolean;
+  backtracked_biomass_kg?: number | null;
   operation_model: "hub" | "mobile" | "both" | null;
   days: number;
   place_count: number;
@@ -48,7 +60,7 @@ export interface ProductionBatchDetail extends ProductionBatchSummary {
     kontikki_name: string;
     use_model: "hub" | "mobile" | null;
   }>;
-  zone_sites: BatchSite[];
+  cluster_sites: BatchSite[];
 }
 
 export interface BatchSite {

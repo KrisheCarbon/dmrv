@@ -27,13 +27,13 @@ export class KontikkisController {
   @Get()
   list(
     @AuthUser() user: AuthenticatedUser,
-    @Query('zone_id') zoneId?: string,
+    @Query('cluster_id') clusterId?: string,
     @Query('operator_id') operatorId?: string,
     @Query('climapreneur_id') climapreneurId?: string,
   ) {
     return this.kontikkisService.findAll(
       user,
-      zoneId,
+      clusterId,
       operatorId ?? climapreneurId,
     );
   }

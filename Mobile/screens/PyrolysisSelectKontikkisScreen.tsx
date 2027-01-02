@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import {
-  zoneRegistryLabel,
+  clusterRegistryLabel,
   type PyrolysisKontikkiOption,
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
@@ -19,7 +19,13 @@ import {
   createPyrolysisSessionLocal,
   fetchAvailableKontikkis,
 } from "../services/pyrolysisService";
-import { colors, fonts, spacing, radius } from "../constants/theme";
+import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
+
+function formatCapacity(capacity: number | null | undefined) {
+  if (capacity == null || Number.isNaN(Number(capacity))) return null;
+  const value = Number(capacity);
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
 
 function KontikkiRow({
   item,
@@ -47,16 +53,16 @@ function KontikkiRow({
     >
       <View style={styles.rowLeft}>
         <Text style={styles.rowTitle}>{item.kontikki_code}</Text>
-        {item.zone_name ? (
+        {item.cluster_name ? (
           <Text style={styles.rowMeta}>
-            {item.zone_name}
-            {item.zone_registry
-              ? ` · ${zoneRegistryLabel(item.zone_registry)}`
+            {item.cluster_name}
+            {item.cluster_registry
+              ? ` · ${clusterRegistryLabel(item.cluster_registry)}`
               : ""}
           </Text>
         ) : null}
-        {item.capacity != null ? (
-          <Text style={styles.rowMeta}>Capacity: {item.capacity}</Text>
+        {formatCapacity(item.capacity) ? (
+          <Text style={styles.rowMeta}>Capacity: {formatCapacity(item.capacity)}</Text>
         ) : null}
       </View>
       <View style={[styles.check, selected && styles.checkSelected]}>
@@ -102,7 +108,7 @@ export default function PyrolysisSelectKontikkisScreen({ navigation }) {
 
   function toggleSelection(id: string) {
     const row = kontikkis.find((item) => item.id === id);
-    if (!row || occupiedIds.has(id) || row.status !== "active") return;
+    if (!row || row.status !== "active" || occupiedIds.has(id)) return;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id],
     );
@@ -153,10 +159,9 @@ export default function PyrolysisSelectKontikkisScreen({ navigation }) {
   }
 
   return (
-    <ScreenShell>
+    <ScreenShell style={styles.shell}>
       <ScreenHeader
         title="Select kontikkis"
-        subtitle="Choose all units for this session"
         onBack={() => navigation.goBack()}
       />
 
@@ -177,16 +182,16 @@ export default function PyrolysisSelectKontikkisScreen({ navigation }) {
               <Text style={styles.emptyText}>No kontikkis available for you.</Text>
             ) : (
               kontikkis.map((item) => {
-                const occupied = occupiedIds.has(item.id);
                 const inactive = item.status !== "active";
+                const occupied = occupiedIds.has(item.id);
                 return (
                   <KontikkiRow
                     key={item.id}
                     item={item}
                     selected={selectedIds.includes(item.id)}
-                    disabled={occupied || inactive}
+                    disabled={inactive || occupied}
                     disabledLabel={
-                      occupied ? "In use" : inactive ? "Inactive" : undefined
+                      inactive ? "Inactive" : occupied ? "Already in a batch" : undefined
                     }
                     onToggle={() => toggleSelection(item.id)}
                   />
@@ -213,6 +218,7 @@ export default function PyrolysisSelectKontikkisScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  shell: { backgroundColor: colors.chalk },
   scroll: { flex: 1 },
   content: {
     paddingHorizontal: spacing.lg,
@@ -228,11 +234,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.white,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
     gap: spacing.sm,
+    minHeight: 48,
   },
   rowSelected: {
     borderColor: colors.brunswick,
@@ -241,23 +248,23 @@ const styles = StyleSheet.create({
   rowDisabled: {
     opacity: 0.55,
   },
-  rowLeft: { flex: 1, gap: 2 },
+  rowLeft: { flex: 1, gap: spacing.xs },
   rowTitle: {
     fontFamily: fonts.medium,
-    fontSize: 16,
+    fontSize: typeScale.body,
     color: colors.brunswick,
   },
   rowMeta: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
   },
   check: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: spacing.lg,
+    height: spacing.lg,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderDark,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -267,14 +274,14 @@ const styles = StyleSheet.create({
   },
   checkMark: {
     color: colors.white,
-    fontSize: 14,
+    fontSize: typeScale.label,
     fontFamily: fonts.bold,
   },
   busyLabel: {
     position: "absolute",
     right: spacing.md,
-    bottom: 8,
-    fontSize: 11,
+    bottom: spacing.sm,
+    fontSize: typeScale.label,
     fontFamily: fonts.medium,
     color: colors.warning,
   },
@@ -289,19 +296,18 @@ const styles = StyleSheet.create({
   },
   footerMeta: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.smoke,
+    fontSize: typeScale.label,
+    color: colors.textSecondary,
     textAlign: "center",
   },
   errorText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: typeScale.label,
     color: colors.error,
   },
   emptyText: {
     fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.smoke,
-    fontStyle: "italic",
+    fontSize: typeScale.bodySmall,
+    color: colors.textSecondary,
   },
 });

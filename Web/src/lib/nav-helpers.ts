@@ -9,6 +9,7 @@ import {
   canAccessCarbon,
   canAccessFarmersNetworkPortal,
   canAccessNetwork,
+  canRecoverFieldDevices,
   dmrvViewerPathAllowed,
   isDmrvViewer,
 } from "@/lib/roles";
@@ -56,6 +57,15 @@ export function getNavForRole(role: string): NavEntry[] {
     }
     return true;
   }).map((entry) => {
+    if (entry.type === "group" && entry.prefix === "/operations") {
+      return {
+        ...entry,
+        children: entry.children.filter(
+          (link) =>
+            link.href !== "/operations/field-phones" || canRecoverFieldDevices(role),
+        ),
+      };
+    }
     if (
       entry.type === "group" &&
       entry.prefix === "/network" &&
@@ -114,5 +124,14 @@ export function getDashboardSectionsForRole(role: string) {
       return canAccessCarbon(role);
     }
     return true;
+  }).map((section) => {
+    if (section.key !== "operations") return section;
+    return {
+      ...section,
+      links: section.links.filter(
+        (link) =>
+          link.href !== "/operations/field-phones" || canRecoverFieldDevices(role),
+      ),
+    };
   });
 }

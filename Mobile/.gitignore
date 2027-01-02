@@ -11,6 +11,13 @@ expo-env.d.ts
 
 # Native
 .kotlin/
+android/app/build/
+android/build/
+android/.gradle/
+android/app/.cxx/
+android/local.properties
+ios/Pods/
+ios/build/
 *.orig.*
 *.jks
 *.p8

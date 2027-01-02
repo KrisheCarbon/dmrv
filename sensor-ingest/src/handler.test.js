@@ -18,6 +18,11 @@ function memoryDb() {
     async query(sql, params = []) {
       if (sql.includes('hardware_test')) return { rows: [] };
       if (sql.includes('create table')) return { rows: [] };
+      if (sql.includes('sensor_payloads_device_received_idx') || sql.includes('pg_index')) return { rows: [] };
+      if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] };
+      if (sql.includes('pg_advisory_unlock') || sql.includes('statement_timeout')) return { rows: [] };
+      if (sql.includes('sensor_device_backfill')) return { rows: [] };
+      if (sql.startsWith('insert') && sql.includes('sensor_devices')) return { rows: [] };
       if (sql.startsWith('insert')) {
         const key = params[1];
         if (key && rows.some((row) => row.idempotency_key === key)) return { rows: [] };
@@ -142,21 +147,24 @@ test('an admin read lists each sensor and its raw readings', async () => {
   ];
   const db = {
     async query(sql, params = []) {
-      if (sql.includes('group by device_id')) {
-        return {
-          rows: ['sensor-1', 'sensor-2'].map((deviceId) => {
-            const mine = rows.filter((row) => row.device_id === deviceId);
-            return {
-              device_id: deviceId,
-              reading_count: mine.length,
-              first_at: mine[0].received_at,
-              last_at: mine[mine.length - 1].received_at,
-            };
-          }),
-        };
+      if (sql.includes('create table') || sql.includes('sensor_payloads_device_received_idx') || sql.includes('pg_index')) {
+        return { rows: [] };
       }
-      if (sql.includes('distinct on')) {
-        return { rows: rows.map((row) => ({ device_id: row.device_id, payload: row.payload })) };
+      if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] };
+      if (sql.includes('pg_advisory_unlock') || sql.includes('statement_timeout')) return { rows: [] };
+      if (sql.includes('sensor_device_backfill') && sql.includes('select')) return { rows: [] };
+      if (sql.includes('insert into sensor_device_backfill')) return { rows: [] };
+      if (sql.includes('insert into sensor_devices') || sql.includes('update sensor_devices')) return { rows: [] };
+      if (sql.includes('from sensor_devices')) {
+        return {
+          rows: rows.map((row) => ({
+            device_id: row.device_id,
+            reading_count: 1,
+            first_at: row.received_at,
+            last_at: row.received_at,
+            payload: row.payload,
+          })),
+        };
       }
       if (sql.includes('count(*)')) {
         return { rows: [{ n: rows.filter((row) => row.device_id === params[0]).length }] };

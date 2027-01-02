@@ -4,28 +4,11 @@ import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import DataTable from "@/components/table/DataTable";
 import ZoneDocumentsSection from "../ZoneDocumentsSection";
 import { deleteZone, getZone } from "../actions";
 import { unwrapQuery } from "@/lib/queryResult";
-import {
-  affiliationFromZone,
-  formatZoneClass,
-  formatZoneRegistry,
-  resolveAffiliationLabel,
-  resolveKontikkiOperators,
-} from "../zoneLib";
+import { formatZoneClass } from "../zoneLib";
 import type { ZoneDetail } from "@/types";
-
-interface KontikkiRow extends Record<string, unknown> {
-  id: string;
-  code: string;
-  name: string;
-  status: string;
-  moduleId: string;
-  portId: string;
-  operators: string;
-}
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -117,40 +100,6 @@ export default function ZoneViewPage() {
   }
 
   const zoneLocation = data.zone_location;
-  const kontikkis = data.kontikkis ?? [];
-
-  const supervisors =
-    data.zone_supervisors?.map((assignment) => {
-      const user = Array.isArray(assignment.users)
-        ? assignment.users[0]
-        : assignment.users;
-      return user?.full_name?.trim() || "Unnamed supervisor";
-    }) ?? [];
-
-  const clusters =
-    data.zone_clusters?.map((assignment) => {
-      const cluster = Array.isArray(assignment.clusters)
-        ? assignment.clusters[0]
-        : assignment.clusters;
-      const name = cluster?.name?.trim() || "Unnamed cluster";
-      const side = assignment.model === "mobile" ? "Mobile" : "Hub";
-      return `${name} · ${side}`;
-    }) ?? [];
-
-  const kontikkiRows: KontikkiRow[] = kontikkis.map((kontikki) => ({
-    id: kontikki.id,
-    code: kontikki.kontikki_code ?? "—",
-    name: kontikki.kontikki_name?.trim() || "—",
-    status:
-      kontikki.status === "inactive"
-        ? "Inactive"
-        : kontikki.status === "active"
-          ? "Active"
-          : "—",
-    moduleId: kontikki.module_id?.trim() || "—",
-    portId: kontikki.port_id?.trim() || "—",
-    operators: resolveKontikkiOperators(kontikki.kontikki_operators),
-  }));
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -168,9 +117,6 @@ export default function ZoneViewPage() {
         {data.zone_code ? (
           <p className="mt-1 text-sm text-neutral-500">
             Zone ID: {data.zone_code}
-            {data.registry
-              ? ` · ${formatZoneRegistry(data.registry)}`
-              : ""}
             {data.registry_zone_id
               ? ` · Registry ID: ${data.registry_zone_id}`
               : ""}
@@ -214,15 +160,6 @@ export default function ZoneViewPage() {
         <dl className="px-6 py-2">
           <DetailRow label="Name">{data.name}</DetailRow>
 
-          <DetailRow label="Registry">
-            <span>{formatZoneRegistry(data.registry)}</span>
-            {data.registry ? (
-              <span className="mt-1 block text-xs text-neutral-500">
-                Locked at registration. CSI and Rainbow production data cannot be mixed.
-              </span>
-            ) : null}
-          </DetailRow>
-
           <DetailRow label="Registry zone ID">
             {data.registry_zone_id ? (
               <span className="font-mono">{data.registry_zone_id}</span>
@@ -247,18 +184,11 @@ export default function ZoneViewPage() {
             </span>
           </DetailRow>
 
-          <DetailRow label="Contact name">{data.contact_name ?? "—"}</DetailRow>
+          <DetailRow label="Zone head">{data.contact_name ?? "—"}</DetailRow>
 
           <DetailRow label="Email">{data.email ?? "—"}</DetailRow>
 
           <DetailRow label="Mobile number">{data.mobile_number ?? "—"}</DetailRow>
-
-          <DetailRow label="Affiliation">
-            {resolveAffiliationLabel({
-              ...affiliationFromZone(data),
-              partner_organizations: data.partner_organizations,
-            })}
-          </DetailRow>
 
           <DetailRow label="Zone location">
             {zoneLocation?.place_name ??
@@ -266,87 +196,7 @@ export default function ZoneViewPage() {
                 ? `${zoneLocation.lat}, ${zoneLocation.lng}`
                 : "—")}
           </DetailRow>
-
-          <DetailRow label="Clusters">
-            {clusters.length ? (
-              <ul className="space-y-2">
-                {clusters.map((name, index) => (
-                  <li key={`${name}-${index}`} className="flex items-center gap-2">
-                    <span className="text-neutral-400" aria-hidden>
-                      &#9679;
-                    </span>
-                    <span>{name}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              "—"
-            )}
-          </DetailRow>
-
-          {readOnly ? null : (
-            <DetailRow label="Supervisors">
-              {supervisors.length ? (
-                <ul className="space-y-2">
-                  {supervisors.map((name, index) => (
-                    <li key={`${name}-${index}`} className="flex items-center gap-2">
-                      <span className="text-neutral-400" aria-hidden>
-                        &#9679;
-                      </span>
-                      <span>{name}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                "—"
-              )}
-            </DetailRow>
-          )}
         </dl>
-      </section>
-
-      <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm shadow-neutral-200/40">
-        <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-semibold text-neutral-900">Kontikkis</h2>
-            <p className="mt-0.5 text-sm text-neutral-500">
-              Pyrolysis units assigned to this zone.
-            </p>
-          </div>
-          {readOnly ? null : (
-            <Link
-              href={`/network/kontikkis/new?zoneId=${data.id}`}
-              className="inline-flex items-center justify-center rounded-xl bg-brand-dark px-3 py-1.5 text-sm font-medium text-white transition hover:bg-brand-dark-hover"
-            >
-              + Add kontikki
-            </Link>
-          )}
-        </div>
-
-        <div className="px-6 py-4">
-          <DataTable
-            emptyText="No kontikkis assigned to this zone yet."
-            columns={[
-              { key: "code", label: "Kontikki ID" },
-              { key: "name", label: "Name" },
-              { key: "status", label: "Status" },
-              { key: "moduleId", label: "Hardware module ID" },
-              { key: "portId", label: "Port ID" },
-              ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
-            ]}
-            rows={kontikkiRows}
-            onRowClick={(row) => router.push(`/network/kontikkis/${row.id}`)}
-            actions={(row) => (
-              <button
-                type="button"
-                onClick={() => router.push(`/network/kontikkis/${row.id}`)}
-                className="text-sm font-medium text-brand-dark hover:underline"
-              >
-                Open
-              </button>
-            )}
-          />
-        </div>
       </section>
 
       <ZoneDocumentsSection

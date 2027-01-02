@@ -28,7 +28,7 @@ export interface ApplicationPyrolysisLinkRecord {
   pyrolysis_batch_id: string;
   kontikki_code?: string | null;
   batch_number?: string | null;
-  zone_name?: string | null;
+  cluster_name?: string | null;
 }
 
 /** One packed bag scanned onto a delivery. The weight is this bag, not the whole kiln run. */
@@ -102,8 +102,8 @@ export interface AvailableApplicationPyrolysisBatch {
   batch_number?: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  zone_id?: string | null;
-  zone_name?: string | null;
+  cluster_id?: string | null;
+  cluster_name?: string | null;
   session_completed_at?: string | null;
   yield_percent?: number | null;
   /** Sticker scanned during production. Application stores the batch by this value. */

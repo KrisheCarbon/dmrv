@@ -7,8 +7,12 @@ import {
 import type { DatabaseClient } from '@krishecarbon/shared';
 import {
   canAccessMobileApp,
+  canAccessWebPortal,
+  escapeIlikeExact,
   isPackedBagComplete,
   normalizeBagQrCode,
+  packedBagExtraQrCodes,
+  qrLookupValues,
   packedBagWeightKg,
   type CreatePackedBagPayload,
   type PackedBagRecord,
@@ -22,6 +26,15 @@ export class PackedBagsService {
   constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
   async listBags(user: AuthenticatedUser): Promise<PackedBagRecord[]> {
+    if (canAccessWebPortal(user.role)) {
+      const { data, error } = await this.db
+        .from('packed_biochar_bags')
+        .select('*, users:operator_id(full_name)')
+        .order('packed_at', { ascending: false });
+      if (error) throw new BadRequestException(error.message);
+      return (data ?? []).map((row) => this.mapBag(row as Record<string, unknown>));
+    }
+
     this.assertMobileAccess(user);
     const { data, error } = await this.db
       .from('packed_biochar_bags')
@@ -34,37 +47,46 @@ export class PackedBagsService {
 
   async findByQr(user: AuthenticatedUser, code: string): Promise<PackedBagRecord | null> {
     this.assertMobileAccess(user);
-    const normalized = normalizeBagQrCode(code);
-    if (!normalized || normalized.includes('%') || normalized.includes('_')) return null;
-    const { data, error } = await this.db
-      .from('packed_biochar_bags')
-      .select('*')
-      .ilike('qr_code', normalized)
-      .limit(1);
-    if (error) throw new BadRequestException(error.message);
-    const row = data?.[0] as Record<string, unknown> | undefined;
-    return row ? this.mapBag(row) : null;
+    for (const candidate of qrLookupValues(code)) {
+      const { data, error } = await this.db
+        .from('packed_biochar_bags')
+        .select('*')
+        .ilike('qr_code', escapeIlikeExact(candidate))
+        .limit(1);
+      if (error) throw new BadRequestException(error.message);
+      const row = data?.[0] as Record<string, unknown> | undefined;
+      if (row) return this.mapBag(row);
+      const extra = await this.db
+        .from('packed_biochar_bags')
+        .select('*')
+        .contains('extra_qr_codes', [candidate])
+        .limit(1);
+      if (extra.error) throw new BadRequestException(extra.error.message);
+      const extraRow = extra.data?.[0] as Record<string, unknown> | undefined;
+      if (extraRow) return this.mapBag(extraRow);
+    }
+    return null;
   }
 
   async createBag(user: AuthenticatedUser, payload: CreatePackedBagPayload): Promise<PackedBagRecord> {
     this.assertMobileAccess(user);
     assertSupervisorCannotEnter(user, 'packing');
     const qr = normalizeBagQrCode(payload.qr_code);
+    const extraQrCodes = packedBagExtraQrCodes(payload.extra_qr_codes);
     const weight = packedBagWeightKg(payload.weight_kg);
-    if (!qr) throw new BadRequestException('Scan the QR on the bag.');
+    if (!qr) throw new BadRequestException('Scan the bag QR.');
     if (weight == null) throw new BadRequestException('Enter the bag weight in kilograms.');
     if (
       !isPackedBagComplete({
         ...payload,
         qr_code: qr,
         weight_kg: weight,
-        qr_photo_url: payload.qr_photo_url,
         pack_photo_url: payload.pack_photo_url,
         weigh_photo_url: payload.weigh_photo_url,
       })
     ) {
       throw new BadRequestException(
-        'Scan the bag QR, photograph the packed bag and the weighing, and enter the weight.',
+        'Scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.',
       );
     }
 
@@ -78,6 +100,7 @@ export class PackedBagsService {
       .insert({
         operator_id: user.id,
         qr_code: qr,
+        extra_qr_codes: extraQrCodes,
         weight_kg: weight,
         production_batch_label: label,
         pyrolysis_batch_id: payload.pyrolysis_batch_id ?? null,
@@ -156,6 +179,9 @@ export class PackedBagsService {
       id: String(row.id),
       operator_id: String(row.operator_id),
       qr_code: String(row.qr_code),
+      extra_qr_codes: packedBagExtraQrCodes(
+        Array.isArray(row.extra_qr_codes) ? (row.extra_qr_codes as string[]) : [],
+      ),
       weight_kg: Number(row.weight_kg),
       production_batch_label: (row.production_batch_label as string) ?? null,
       pyrolysis_batch_id: (row.pyrolysis_batch_id as string) ?? null,
@@ -170,8 +196,19 @@ export class PackedBagsService {
       weigh_photo_metadata:
         (row.weigh_photo_metadata as PackedBagRecord['weigh_photo_metadata']) ?? null,
       packed_at: String(row.packed_at),
+      operator_name: this.operatorName(row),
       created_at: row.created_at as string | undefined,
       updated_at: row.updated_at as string | undefined,
     };
+  }
+
+  private operatorName(row: Record<string, unknown>): string | null {
+    const linked = row.users;
+    const operator = (Array.isArray(linked) ? linked[0] : linked) as
+      | { full_name?: string | null }
+      | null
+      | undefined;
+    const name = operator?.full_name?.trim();
+    return name || null;
   }
 }

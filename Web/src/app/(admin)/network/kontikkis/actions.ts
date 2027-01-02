@@ -8,8 +8,8 @@ export interface KontikkiSavePayload {
   kontikki_name?: string | null;
   module_id?: string | null;
   port_id?: string | null;
-  zone_id: string;
-  zone_site_id?: string | null;
+  cluster_id: string;
+  cluster_site_id?: string | null;
   status: "active" | "inactive";
   use_model: "hub" | "mobile";
   top_diameter_cm: number;
@@ -31,9 +31,9 @@ export interface KontikkiSavePayload {
 
 export type KontikkiUpdatePayload = Partial<KontikkiSavePayload>;
 
-export async function listKontikkis(zoneId?: string) {
-  const query = zoneId
-    ? `?zone_id=${encodeURIComponent(zoneId)}`
+export async function listKontikkis(clusterId?: string) {
+  const query = clusterId
+    ? `?cluster_id=${encodeURIComponent(clusterId)}`
     : "";
   return backendFetch<KontikkiDetail[]>(`/kontikkis${query}`);
 }

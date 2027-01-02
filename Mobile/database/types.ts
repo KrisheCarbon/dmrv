@@ -1,4 +1,4 @@
-// Plain row types + snake_case<->camelCase mappers replacing the WatermelonDB
+// Plain row types + snake_case<->camelCase mappers
 // Model classes in database/models/. Field names on the camelCase interfaces
 // intentionally match the old Model property names so call sites elsewhere
 // in the app need minimal changes.
@@ -854,7 +854,7 @@ export interface PyrolysisBatch {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  zoneName: string | null;
+  clusterName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
   feedstockQuantity: number | null;
@@ -960,7 +960,7 @@ interface PyrolysisBatchRowRaw {
   server_id: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  zone_name: string | null;
+  cluster_name: string | null;
   batch_number: string | null;
   generated_batch_code?: string | null;
   feedstock_quantity: number | null;
@@ -1067,7 +1067,7 @@ export function rowToPyrolysisBatch(row: PyrolysisBatchRowRaw): PyrolysisBatch {
     serverId: row.server_id,
     kontikkiId: row.kontikki_id,
     kontikkiCode: row.kontikki_code,
-    zoneName: row.zone_name,
+    clusterName: row.cluster_name,
     batchNumber: row.batch_number,
     generatedBatchCode: row.generated_batch_code ?? null,
     feedstockQuantity: row.feedstock_quantity,
@@ -1176,7 +1176,7 @@ export function pyrolysisBatchToRow(
     server_id: batch.serverId,
     kontikki_id: batch.kontikkiId,
     kontikki_code: batch.kontikkiCode,
-    zone_name: batch.zoneName,
+    cluster_name: batch.clusterName,
     batch_number: batch.batchNumber,
     generated_batch_code: batch.generatedBatchCode,
     feedstock_quantity: batch.feedstockQuantity,
@@ -1443,7 +1443,7 @@ export interface MixingPyrolysisLink {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  zoneName: string | null;
+  clusterName: string | null;
   protocol: string | null;
   productionBatchId: string | null;
 }
@@ -1455,7 +1455,7 @@ interface MixingPyrolysisLinkRowRaw {
   pyrolysis_batch_local_id: string | null;
   kontikki_code: string | null;
   batch_number: string | null;
-  zone_name: string | null;
+  cluster_name: string | null;
   protocol: string | null;
   production_batch_id: string | null;
 }
@@ -1468,7 +1468,7 @@ export function rowToMixingPyrolysisLink(row: MixingPyrolysisLinkRowRaw): Mixing
     pyrolysisBatchLocalId: row.pyrolysis_batch_local_id,
     kontikkiCode: row.kontikki_code,
     batchNumber: row.batch_number,
-    zoneName: row.zone_name,
+    clusterName: row.cluster_name,
     protocol: row.protocol ?? null,
     productionBatchId: row.production_batch_id ?? null,
   };
@@ -1483,7 +1483,7 @@ export function mixingPyrolysisLinkToRow(
     pyrolysis_batch_local_id: link.pyrolysisBatchLocalId,
     kontikki_code: link.kontikkiCode,
     batch_number: link.batchNumber,
-    zone_name: link.zoneName,
+    cluster_name: link.clusterName,
     protocol: link.protocol,
     production_batch_id: link.productionBatchId,
   };
@@ -1633,7 +1633,7 @@ export interface ApplicationPyrolysisLink {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  zoneName: string | null;
+  clusterName: string | null;
 }
 
 interface ApplicationPyrolysisLinkRowRaw {
@@ -1643,7 +1643,7 @@ interface ApplicationPyrolysisLinkRowRaw {
   pyrolysis_batch_local_id: string | null;
   kontikki_code: string | null;
   batch_number: string | null;
-  zone_name: string | null;
+  cluster_name: string | null;
 }
 
 export function rowToApplicationPyrolysisLink(
@@ -1656,7 +1656,7 @@ export function rowToApplicationPyrolysisLink(
     pyrolysisBatchLocalId: row.pyrolysis_batch_local_id,
     kontikkiCode: row.kontikki_code,
     batchNumber: row.batch_number,
-    zoneName: row.zone_name,
+    clusterName: row.cluster_name,
   };
 }
 
@@ -1669,7 +1669,7 @@ export function applicationPyrolysisLinkToRow(
     pyrolysis_batch_local_id: link.pyrolysisBatchLocalId,
     kontikki_code: link.kontikkiCode,
     batch_number: link.batchNumber,
-    zone_name: link.zoneName,
+    cluster_name: link.clusterName,
   };
 }
 
@@ -1732,10 +1732,11 @@ export interface RainbowPyrolysisBatch {
   serverId: string | null;
   kontikkiId: string;
   kontikkiCode: string;
-  zoneId: string | null;
-  zoneName: string | null;
+  clusterId: string | null;
+  clusterName: string | null;
   batchNumber: string | null;
   generatedBatchCode: string | null;
+  kilnRunCode?: string | null;
   feedstockQuantity: number | null;
   avgFeedstockSizeCm: number | null;
   feedstockId: string | null;
@@ -1804,6 +1805,8 @@ export interface RainbowPyrolysisBatch {
   volumeLevelPhotoUrl: string | null;
   volumeLevelPhotoMetadataJson: string | null;
   volumePercent: number | null;
+  biocharVolumeLiters: number | null;
+  biocharMassKg: number | null;
   quenchStartPhotoLocalUri: string | null;
   quenchStartPhotoUrl: string | null;
   quenchStartPhotoMetadataJson: string | null;
@@ -1830,10 +1833,11 @@ interface RainbowPyrolysisBatchRowRaw {
   server_id: string | null;
   kontikki_id: string;
   kontikki_code: string;
-  zone_id: string | null;
-  zone_name: string | null;
+  cluster_id: string | null;
+  cluster_name: string | null;
   batch_number: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   feedstock_quantity: number | null;
   avg_feedstock_size_cm: number | null;
   feedstock_id: string | null;
@@ -1902,6 +1906,8 @@ interface RainbowPyrolysisBatchRowRaw {
   volume_level_photo_url?: string | null;
   volume_level_photo_metadata_json?: string | null;
   volume_percent?: number | null;
+  biochar_volume_liters?: number | null;
+  biochar_mass_kg?: number | null;
   quench_start_photo_local_uri?: string | null;
   quench_start_photo_url?: string | null;
   quench_start_photo_metadata_json?: string | null;
@@ -1929,10 +1935,11 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     serverId: row.server_id,
     kontikkiId: row.kontikki_id,
     kontikkiCode: row.kontikki_code,
-    zoneId: row.zone_id,
-    zoneName: row.zone_name,
+    clusterId: row.cluster_id,
+    clusterName: row.cluster_name,
     batchNumber: row.batch_number,
     generatedBatchCode: row.generated_batch_code ?? null,
+    kilnRunCode: row.kiln_run_code ?? null,
     feedstockQuantity: row.feedstock_quantity,
     avgFeedstockSizeCm: row.avg_feedstock_size_cm,
     feedstockId: row.feedstock_id,
@@ -2004,6 +2011,8 @@ export function rowToRainbowPyrolysisBatch(row: RainbowPyrolysisBatchRowRaw): Ra
     volumeLevelPhotoUrl: row.volume_level_photo_url ?? null,
     volumeLevelPhotoMetadataJson: row.volume_level_photo_metadata_json ?? null,
     volumePercent: row.volume_percent != null ? Number(row.volume_percent) : null,
+    biocharVolumeLiters: row.biochar_volume_liters != null ? Number(row.biochar_volume_liters) : null,
+    biocharMassKg: row.biochar_mass_kg != null ? Number(row.biochar_mass_kg) : null,
     quenchStartPhotoLocalUri: row.quench_start_photo_local_uri ?? null,
     quenchStartPhotoUrl: row.quench_start_photo_url ?? null,
     quenchStartPhotoMetadataJson: row.quench_start_photo_metadata_json ?? null,
@@ -2034,8 +2043,8 @@ export function rainbowPyrolysisBatchToRow(
     server_id: batch.serverId,
     kontikki_id: batch.kontikkiId,
     kontikki_code: batch.kontikkiCode,
-    zone_id: batch.zoneId,
-    zone_name: batch.zoneName,
+    cluster_id: batch.clusterId,
+    cluster_name: batch.clusterName,
     batch_number: batch.batchNumber,
     generated_batch_code: batch.generatedBatchCode,
     feedstock_quantity: batch.feedstockQuantity,
@@ -2106,6 +2115,8 @@ export function rainbowPyrolysisBatchToRow(
     volume_level_photo_url: batch.volumeLevelPhotoUrl,
     volume_level_photo_metadata_json: batch.volumeLevelPhotoMetadataJson,
     volume_percent: batch.volumePercent,
+    biochar_volume_liters: batch.biocharVolumeLiters,
+    biochar_mass_kg: batch.biocharMassKg,
     quench_start_photo_local_uri: batch.quenchStartPhotoLocalUri,
     quench_start_photo_url: batch.quenchStartPhotoUrl,
     quench_start_photo_metadata_json: batch.quenchStartPhotoMetadataJson,
@@ -2217,9 +2228,9 @@ export interface BiomassCollection {
   farmName: string | null;
   farmFieldId: string | null;
   fieldCode: string | null;
-  zoneId: string | null;
-  zoneSiteId: string | null;
-  zoneName: string | null;
+  clusterId: string | null;
+  clusterSiteId: string | null;
+  clusterName: string | null;
   kontikkiId: string | null;
   kilnUse: "hub" | "mobile" | null;
   tractorNumber: string | null;
@@ -2245,9 +2256,9 @@ interface BiomassCollectionRowRaw {
   farm_name: string | null;
   farm_field_id: string | null;
   field_code: string | null;
-  zone_id: string | null;
-  zone_site_id: string | null;
-  zone_name: string | null;
+  cluster_id: string | null;
+  cluster_site_id: string | null;
+  cluster_name: string | null;
   kontikki_id?: string | null;
   kiln_use?: string | null;
   tractor_number: string | null;
@@ -2274,9 +2285,9 @@ export function rowToBiomassCollection(row: BiomassCollectionRowRaw): BiomassCol
     farmName: row.farm_name,
     farmFieldId: row.farm_field_id,
     fieldCode: row.field_code,
-    zoneId: row.zone_id,
-    zoneSiteId: row.zone_site_id ?? null,
-    zoneName: row.zone_name,
+    clusterId: row.cluster_id,
+    clusterSiteId: row.cluster_site_id ?? null,
+    clusterName: row.cluster_name,
     kontikkiId: row.kontikki_id ?? null,
     kilnUse: row.kiln_use === "mobile" || row.kiln_use === "hub" ? row.kiln_use : null,
     tractorNumber: row.tractor_number,
@@ -2294,11 +2305,27 @@ export function rowToBiomassCollection(row: BiomassCollectionRowRaw): BiomassCol
   };
 }
 
+function parseExtraQrCodes(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export interface PackedBiocharBag {
   id: string;
   serverId: string | null;
   operatorId: string;
   qrCode: string | null;
+  extraQrCodes: string[];
   weightKg: number | null;
   productionBatchLabel: string | null;
   pyrolysisBatchLocalId: string | null;
@@ -2329,6 +2356,7 @@ export function rowToPackedBiocharBag(row: Record<string, any>): PackedBiocharBa
     serverId: row.server_id ?? null,
     operatorId: row.operator_id,
     qrCode: row.qr_code ?? null,
+    extraQrCodes: parseExtraQrCodes(row.extra_qr_codes_json),
     weightKg: row.weight_kg ?? null,
     productionBatchLabel: row.production_batch_label ?? null,
     pyrolysisBatchLocalId: row.pyrolysis_batch_local_id ?? null,

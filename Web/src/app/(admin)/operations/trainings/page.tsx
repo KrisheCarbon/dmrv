@@ -23,7 +23,7 @@ import {
   getTrainingSessionOptions,
   listTrainingSessions,
   type OpsFile,
-  type OpsZone,
+  type OpsCluster,
   type TrainingSession,
 } from "./actions";
 
@@ -60,7 +60,7 @@ export default function OperationsTrainingsPage() {
   const adding = searchParams.get("new") === "1";
   const [role, setRole] = useState<UserRole | null>(null);
   const [rows, setRows] = useState<TrainingSession[]>([]);
-  const [zones, setZones] = useState<OpsZone[]>([]);
+  const [clusters, setClusters] = useState<OpsCluster[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export default function OperationsTrainingsPage() {
         getTrainingSessionOptions(),
       ]);
       setRows(sessions);
-      setZones(options.zones);
+      setClusters(options.clusters);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load trainings.");
     } finally {
@@ -99,7 +99,7 @@ export default function OperationsTrainingsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Trainings</h1>
           <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            Sessions held for zones, with the attendance sheet, materials, and photos.
+            Sessions held for clusters, with the attendance sheet, materials, and photos.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -109,14 +109,14 @@ export default function OperationsTrainingsPage() {
             columns={[
               { label: "Date and time", key: "when" },
               { label: "Trainer", key: "trainer" },
-              { label: "Zones", key: "zones" },
+              { label: "Clusters", key: "clusters" },
               { label: "Location", key: "location" },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               trainer: row.trainer_name,
-              zones: row.zones.map((zone) => zone.name).join(", ") || "—",
+              clusters: row.clusters.map((cluster) => cluster.name).join(", ") || "—",
               location: row.location_label?.trim() || "Map location",
             }))}
           />
@@ -143,7 +143,7 @@ export default function OperationsTrainingsPage() {
 
       {adding ? (
         <TrainingForm
-          zones={zones}
+          clusters={clusters}
           onCancel={() => router.back()}
           onSaved={() => {
             router.back();
@@ -160,14 +160,14 @@ export default function OperationsTrainingsPage() {
             columns={[
               { key: "when", label: "Date and time" },
               { key: "trainer", label: "Trainer", filterable: true },
-              { key: "zones", label: "Zones", filterable: true },
+              { key: "clusters", label: "Clusters", filterable: true },
               { key: "location", label: "Location", filterable: true },
             ]}
             rows={rows.map((row) => ({
               id: row.id,
               when: formatWhen(row.held_at),
               trainer: row.trainer_name,
-              zones: row.zones.map((zone) => zone.name).join(", ") || "—",
+              clusters: row.clusters.map((cluster) => cluster.name).join(", ") || "—",
               location: row.location_label?.trim() || "Map location",
             }))}
           />
@@ -179,17 +179,17 @@ export default function OperationsTrainingsPage() {
 }
 
 function TrainingForm({
-  zones,
+  clusters,
   onCancel,
   onSaved,
 }: {
-  zones: OpsZone[];
+  clusters: OpsCluster[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [heldAt, setHeldAt] = useState(localNow);
   const [trainer, setTrainer] = useState("");
-  const [zoneIds, setZoneIds] = useState<string[]>([]);
+  const [clusterIds, setClusterIds] = useState<string[]>([]);
   const [location, setLocation] = useState<LocationValue | null>(null);
   const [attendance, setAttendance] = useState<File[]>([]);
   const [materials, setMaterials] = useState<File[]>([]);
@@ -204,8 +204,8 @@ function TrainingForm({
       setError("Enter the trainer’s name.");
       return;
     }
-    if (zoneIds.length === 0) {
-      setError("Select at least one zone.");
+    if (clusterIds.length === 0) {
+      setError("Select at least one cluster.");
       return;
     }
     if (location == null) {
@@ -231,7 +231,7 @@ function TrainingForm({
       await createTrainingSession({
         held_at: new Date(heldAt).toISOString(),
         trainer_name: trainer.trim(),
-        zone_ids: zoneIds,
+        cluster_ids: clusterIds,
         latitude: location.lat,
         longitude: location.lng,
         location_label: location.place_name ?? null,
@@ -266,11 +266,11 @@ function TrainingForm({
         />
       </label>
       <MultiSelectDropdown
-        label="Zones"
-        placeholder="Select zones"
-        options={zones.map((zone) => ({ id: zone.id, label: zone.name }))}
-        values={zoneIds}
-        onChange={setZoneIds}
+        label="Clusters"
+        placeholder="Select clusters"
+        options={clusters.map((cluster) => ({ id: cluster.id, label: cluster.name }))}
+        values={clusterIds}
+        onChange={setClusterIds}
       />
       <div className="space-y-1">
         <span className="text-xs font-medium text-neutral-700">Location</span>
@@ -338,7 +338,7 @@ function SessionDetail({ session }: { session: TrainingSession }) {
     <section className="rounded-2xl border border-neutral-200 bg-white p-4">
       <h2 className="text-lg font-medium text-neutral-950">{session.trainer_name}</h2>
       <p className="mt-1 text-sm text-neutral-500">
-        {formatWhen(session.held_at)} · {session.zones.map((zone) => zone.name).join(", ")}
+        {formatWhen(session.held_at)} · {session.clusters.map((cluster) => cluster.name).join(", ")}
       </p>
       <p className="mt-2 text-sm text-neutral-800">
         {session.location_label?.trim() || "Map location"} ·{" "}

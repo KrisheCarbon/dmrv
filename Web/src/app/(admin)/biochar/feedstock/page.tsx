@@ -14,8 +14,8 @@ import {
   feedstockSearchIndex,
   formatLabStatus,
   LAB_STATUS_OPTIONS,
-  zoneLabel,
-  resolveFeedstockZone,
+  clusterLabel,
+  resolveFeedstockCluster,
 } from "./feedstockLib";
 import type { FeedstockDetail, FeedstockLabStatus } from "@/types";
 import { useIsDmrvViewer } from "@/components/DmrvViewerGate";
@@ -24,8 +24,9 @@ type FeedstockListRow = {
   id: string;
   name: string;
   biomass_type: string;
-  zone: string;
-  zone_id: string;
+  feedstock_class: string;
+  cluster: string;
+  cluster_id: string;
   lab_status: string;
   lab_status_raw: FeedstockLabStatus | null;
   carbon_content: string;
@@ -55,13 +56,19 @@ export default function FeedstockPage() {
       const data = await listFeedstocks();
       setRows(
         data.map((feedstock: FeedstockDetail) => {
-          const zone = resolveFeedstockZone(feedstock);
+          const cluster = resolveFeedstockCluster(feedstock);
           return {
             id: feedstock.id,
             name: feedstockOptionLabel(feedstock),
             biomass_type: feedstock.biomass_type,
-            zone: zoneLabel(zone),
-            zone_id: zone?.id ?? feedstock.zone_id,
+            feedstock_class:
+              feedstock.feedstock_class === "woody"
+                ? "Woody"
+                : feedstock.feedstock_class === "other"
+                  ? "Other"
+                  : "—",
+            cluster: clusterLabel(cluster),
+            cluster_id: cluster?.id ?? feedstock.cluster_id,
             lab_status: formatLabStatus(feedstock.lab_status),
             lab_status_raw: feedstock.lab_status ?? null,
             carbon_content:
@@ -109,7 +116,7 @@ export default function FeedstockPage() {
             Feedstock
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Manage biomass feedstock sources, lab results, and zone supply
+            Manage biomass feedstock sources, lab results, and cluster supply
             chains.
           </p>
         </div>
@@ -120,7 +127,8 @@ export default function FeedstockPage() {
             columns={[
               { label: "Name", key: "name" },
               { label: "Biomass", key: "biomass_type" },
-              { label: "Zone", key: "zone" },
+              { label: "Woody or other", key: "feedstock_class" },
+              { label: "Cluster", key: "cluster" },
               { label: "Lab status", key: "lab_status" },
               { label: "Carbon content", key: "carbon_content" },
             ]}
@@ -150,7 +158,7 @@ export default function FeedstockPage() {
         onAddSearchFilter={addSearchFilter}
         onRemoveSearchFilter={removeSearchFilter}
         onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search name, biomass, zone, lab notes, preparation instructions…"
+        searchPlaceholder="Search name, biomass, cluster, lab notes, preparation instructions…"
         filteredCount={filteredRows.length}
         totalCount={rows.length}
         filters={[
@@ -178,7 +186,8 @@ export default function FeedstockPage() {
         columns={[
           { key: "name", label: "Name" },
           { key: "biomass_type", label: "Biomass type" },
-          { key: "zone", label: "Zone" },
+          { key: "feedstock_class", label: "Woody or other" },
+          { key: "cluster", label: "Cluster" },
           { key: "carbon_content", label: "Carbon content" },
           { key: "lab_status", label: "Lab status" },
         ]}

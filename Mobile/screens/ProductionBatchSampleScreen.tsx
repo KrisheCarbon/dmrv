@@ -4,6 +4,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   productionBatchSampleStatusLabel,
   productionBatchSampleSteps,
+  sampleQrCodesMatch,
   type FieldPhotoMetadata,
   type ProductionBatchSampleDetail,
   type ProductionBatchSampleStep,
@@ -16,8 +17,7 @@ import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import { LocationUnavailableError } from "../services/fieldPhoto";
 import { captureFieldPhotoFromCamera } from "../services/fieldPhoto";
-import { captureAndSaveFieldPhoto } from "../services/photoWatermark";
-import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { useQrScanner } from "../hooks/useQrScanner";
 import {
   discardProductionBatchSample,
   listLocalProductionBatchSamples,
@@ -107,9 +107,6 @@ export default function ProductionBatchSampleScreen({ navigation, route }) {
           />
         ) : (
           <>
-            <Text style={styles.body}>
-              Scan every site sample QR, photograph the mixed pile and the packet, then scan the final QR. That final QR is the lab sample id.
-            </Text>
             {loading ? <ActivityIndicator color={colors.brunswick} /> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {!loading && rows.length === 0 ? (
@@ -128,7 +125,7 @@ export default function ProductionBatchSampleScreen({ navigation, route }) {
                   style={styles.card}
                   onPress={() => void open(row.production_batch_id)}
                 >
-                  <Text style={styles.cardTitle}>{row.zone_name}</Text>
+                  <Text style={styles.cardTitle}>{row.cluster_name}</Text>
                   <Text style={styles.meta}>{row.feedstock_name}</Text>
                   <Text style={styles.meta}>
                     {row.sites_collected} of {row.site_count} site samples collected · {row.dry_biochar_tonnes.toLocaleString("en-IN", { maximumFractionDigits: 1 })} t
@@ -163,6 +160,10 @@ function BatchDetail({
   const [scanningFinal, setScanningFinal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const { scanQr, scanner } = useQrScanner({
+    title: "Scan the sample QR",
+    hint: "Hold the sticker inside the frame. The ID is read as soon as the QR is clear.",
+  });
 
   async function capture(step: ProductionBatchSampleStep) {
     setMessage("");
@@ -186,23 +187,11 @@ function BatchDetail({
     setMessage("");
     setScanningFinal(true);
     try {
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        preciseLocation: true,
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
+      const code = await scanQr();
+      if (!code) return;
       setQrCode(code);
       setMessage(`QR stored: ${code}`);
     } catch (err) {
-      if (err instanceof LocationUnavailableError) {
-        setMessage(err.message);
-        return;
-      }
       setMessage(err instanceof Error ? err.message : "The QR could not be scanned.");
     } finally {
       setScanningFinal(false);
@@ -217,27 +206,15 @@ function BatchDetail({
     setMessage("");
     setCapturing(siteKey);
     try {
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        preciseLocation: true,
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
-      if (code.trim().toLowerCase() !== expected.trim().toLowerCase()) {
+      const code = await scanQr();
+      if (!code) return;
+      if (!sampleQrCodesMatch(code, expected)) {
         setMessage("That QR is not this site's sample.");
         return;
       }
       setMatchedSites((current) => ({ ...current, [siteKey]: code.trim() }));
       setMessage("Site QR matched.");
     } catch (err) {
-      if (err instanceof LocationUnavailableError) {
-        setMessage(err.message);
-        return;
-      }
       setMessage(err instanceof Error ? err.message : "The QR could not be read.");
     } finally {
       setCapturing(null);
@@ -283,7 +260,8 @@ function BatchDetail({
 
   return (
     <View>
-      <Text style={styles.cardTitle}>{summary.zone_name}</Text>
+      {scanner}
+      <Text style={styles.cardTitle}>{summary.cluster_name}</Text>
       <Text style={styles.meta}>
         {summary.feedstock_name} · {summary.sites_collected} of {summary.site_count} site samples collected
       </Text>
@@ -331,7 +309,6 @@ function BatchDetail({
       ) : null}
       {ready ? (
         <View>
-          <Text style={styles.body}>Scan each site QR. Scan the final QR, then photograph the packet with the QR on it.</Text>
           {(detail?.sites ?? []).map((site) => (
             <View key={site.site_key} style={styles.step}>
               <Text style={styles.stepDetail}>

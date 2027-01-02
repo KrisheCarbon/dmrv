@@ -12,7 +12,7 @@ export async function getLocalClusterVillages(): Promise<ClusterVillageRecord[]>
     mandal: string | null;
     district: string | null;
     state: string | null;
-    zone_registry: string | null;
+    cluster_registry: string | null;
   }>("SELECT * FROM cluster_villages ORDER BY cluster_name, village_name");
 
   return rows.map((row) => ({
@@ -23,7 +23,7 @@ export async function getLocalClusterVillages(): Promise<ClusterVillageRecord[]>
     mandal: row.mandal,
     district: row.district,
     state: row.state,
-    zone_registry: row.zone_registry,
+    cluster_registry: row.cluster_registry,
   }));
 }
 
@@ -39,7 +39,7 @@ export async function pullClusterVillages(): Promise<ClusterVillageRecord[]> {
     for (const village of remote) {
       await db.runAsync(
         `INSERT INTO cluster_villages (
-          id, cluster_id, cluster_name, village_name, mandal, district, state, zone_registry, updated_at
+          id, cluster_id, cluster_name, village_name, mandal, district, state, cluster_registry, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           village.id,
@@ -49,7 +49,7 @@ export async function pullClusterVillages(): Promise<ClusterVillageRecord[]> {
           village.mandal ?? null,
           village.district ?? null,
           village.state ?? null,
-          village.zone_registry ?? null,
+          village.cluster_registry ?? null,
           now,
         ],
       );

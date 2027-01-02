@@ -18,6 +18,7 @@ export interface PyrolysisBatchListItem extends DbRow {
   id: string;
   batch_number?: string | null;
   generated_batch_code?: string | null;
+  kiln_run_code?: string | null;
   kontikki_id: string;
   kontikki_code: string;
   kiln_use?: "hub" | "mobile" | null;
@@ -25,8 +26,8 @@ export interface PyrolysisBatchListItem extends DbRow {
   session_status: string;
   operator_id: string;
   operator_name: string;
-  zone_id?: string | null;
-  zone_name: string;
+  cluster_id?: string | null;
+  cluster_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -105,6 +106,8 @@ export interface RainbowRunProof {
   flame_curtain_captured_at: string | null;
   volume_level_photo_url?: string | null;
   volume_level_captured_at?: string | null;
+  biochar_volume_liters?: number | null;
+  biochar_mass_kg?: number | null;
   quench_start_photo_url: string | null;
   quench_start_captured_at: string | null;
   quench_end_photo_url: string | null;
@@ -126,8 +129,8 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   session_completed_at?: string | null;
   operator_id: string;
   operator_name: string;
-  zone_id?: string | null;
-  zone_name: string;
+  cluster_id?: string | null;
+  cluster_name: string;
   protocol?: "csi" | "rainbow";
   kiln_use?: "hub" | "mobile" | null;
   kiln_photo_url?: string | null;
@@ -171,8 +174,8 @@ export interface PyrolysisBatchTableRow extends DbRow {
   batch_label: string;
   kontikki_code: string;
   kiln_use: string;
-  zone: string;
-  zone_id?: string | null;
+  cluster: string;
+  cluster_id?: string | null;
   operator_name: string;
   session_status: string;
   review_status: string;
@@ -209,7 +212,9 @@ export function formatBatchLabel(batch: {
   kontikki_code: string;
 }) {
   const productionBatch = batch.generated_batch_code?.trim();
-  if (productionBatch?.includes(" - ")) return productionBatch;
+  if (productionBatch && (productionBatch.startsWith("PB-") || productionBatch.includes(" - "))) {
+    return productionBatch;
+  }
   if (batch.batch_number?.trim()) return batch.batch_number;
   return batch.kontikki_code;
 }
@@ -219,11 +224,12 @@ export function productionBatchSearchIndex(batch: PyrolysisBatchListItem): strin
     batch.id,
     batch.batch_number,
     batch.generated_batch_code,
+    batch.kiln_run_code,
     batch.kontikki_code,
     batch.kontikki_id,
     batch.kiln_use,
-    batch.zone_name,
-    batch.zone_id,
+    batch.cluster_name,
+    batch.cluster_id,
     batch.operator_name,
     batch.session_status,
     batch.review_status,

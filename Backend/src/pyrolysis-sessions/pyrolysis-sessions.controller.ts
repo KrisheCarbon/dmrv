@@ -78,7 +78,10 @@ export class PyrolysisSessionsController {
     @AuthUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Param('batchId') batchId: string,
-    @Body() payload: Partial<import('@krishecarbon/shared').RainbowPyrolysisBatchRecord>,
+    @Body()
+    payload: Partial<import('@krishecarbon/shared').RainbowPyrolysisBatchRecord> & {
+      incomplete_rescue?: boolean;
+    },
   ) {
     return this.pyrolysisSessionsService.updateRainbowBatch(user, id, batchId, payload);
   }

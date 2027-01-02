@@ -9,6 +9,7 @@ import DataTable from "@/components/table/DataTable";
 import { listClusters } from "./actions";
 import type { ClusterDetail, ClusterTableRow } from "@/types";
 import { unwrapQuery } from "@/lib/queryResult";
+import { formatClusterRegistry } from "./clusterLib";
 
 function names(people: Array<{ full_name: string }>) {
   if (people.length === 0) return "—";
@@ -19,6 +20,7 @@ function mapRow(cluster: ClusterDetail): ClusterTableRow {
   return {
     id: cluster.id,
     name: cluster.name,
+    registry: formatClusterRegistry(cluster.registry),
     villages:
       cluster.villages.length > 0
         ? cluster.villages
@@ -76,6 +78,7 @@ export default function ClustersPage() {
             sheet="Clusters"
             columns={[
               { label: "Cluster", key: "name" },
+              { label: "Registry", key: "registry" },
               { label: "Villages", key: "villages" },
               ...(readOnly
                 ? []
@@ -113,6 +116,13 @@ export default function ClustersPage() {
             filterable: true,
             sortable: true,
             filterPlaceholder: "Search name",
+          },
+          {
+            key: "registry",
+            label: "Registry",
+            filterable: true,
+            sortable: true,
+            filterPlaceholder: "Search registry",
           },
           {
             key: "villages",

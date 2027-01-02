@@ -13,6 +13,7 @@ import { applicationAreaAcres, applicationMediaTypeLabel, formatApplicationAcres
 import { ScreenShell } from "../components/ScreenHeader";
 import DraftEntryCard from "../components/DraftEntryCard";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
 import { getStoredAuthUser } from "../services/auth";
 import { getUserProfile } from "../services/userProfile";
 import {
@@ -45,23 +46,13 @@ function farmAcresFor(entry: ApplicationEntryView, areas: Map<string, number>) {
 
 function EntryCard({
   entry,
-  farmAcres,
   syncing,
   onPress,
 }: {
   entry: ApplicationEntryView;
-  farmAcres: number | null;
   syncing: boolean;
   onPress: () => void;
 }) {
-  const deliveredKg = entry.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0);
-  const batchLabel =
-    entry.bagLinks.length > 0
-      ? `${entry.bagLinks.length} bag(s) · ${deliveredKg.toFixed(1)} kg`
-      : entry.pyrolysisLinks.length === 0
-        ? "No batch IDs stored"
-        : `${entry.pyrolysisLinks.length} batch ID${entry.pyrolysisLinks.length === 1 ? "" : "s"} stored`;
-
   const reviewLabel =
     entry.status === "draft"
       ? "Draft"
@@ -71,22 +62,17 @@ function EntryCard({
           ? "Submitted"
           : entry.status;
 
-  const syncLabel =
-    entry.status === "draft"
-      ? "Draft on device"
-      : syncing || entry.uploadStatus === "syncing"
-        ? "Syncing…"
-        : entry.uploadStatus === "error"
-          ? "Sync failed — pull to retry"
-          : entry.uploadStatus === "synced"
-            ? "Uploaded to dashboard"
-            : "Waiting to sync";
+  const badgeState = syncBadgeState({
+    submitted: entry.status === "submitted",
+    uploadStatus: entry.uploadStatus,
+    syncing,
+  });
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
       <View style={styles.cardTop}>
         <Text style={styles.cardTitle}>
-          Application · {new Date(entry.appliedAt).toLocaleString()}
+          Delivery · {new Date(entry.appliedAt).toLocaleString()}
         </Text>
         {entry.uploadStatus === "synced" ? (
           <ReviewStatusBadge status={reviewLabel} />
@@ -94,19 +80,14 @@ function EntryCard({
           <Text style={styles.cardBadge}>{reviewLabel}</Text>
         )}
       </View>
-      <Text style={styles.cardMeta}>{entry.farmName || "Farm not set"}</Text>
-      {entry.applicationBoundary.length >= 3 || farmAcres ? (
-        <Text style={styles.cardAcres}>
-          {farmAcres ? `Farm ${formatApplicationAcres(farmAcres)}` : "Farm area not on this phone"}
-          {entry.applicationBoundary.length >= 3
-            ? ` · Applied ${formatApplicationAcres(applicationAreaAcres(entry.applicationBoundary))}`
-            : ""}
-          {entry.fieldCode ? ` · ${entry.fieldCode}` : ""}
-        </Text>
-      ) : null}
+      <Text style={styles.cardMeta}>{entry.farmName || "Farmer not chosen"}</Text>
       <Text style={styles.cardMeta}>
-        {batchLabel}
-        {entry.mediaType ? ` · ${applicationMediaTypeLabel(entry.mediaType)}` : ""}
+        {entry.bagLinks.length} bag{entry.bagLinks.length === 1 ? "" : "s"} delivered
+      </Text>
+      <Text style={styles.cardMeta}>
+        {entry.mediaType === "photo" || entry.mediaLocalUri || entry.mediaUrl
+          ? "Delivery photo saved"
+          : "Delivery photo missing"}
       </Text>
       {entry.reviewerNotes ? (
         <Text style={styles.reviewNotes} numberOfLines={2}>
@@ -114,19 +95,7 @@ function EntryCard({
         </Text>
       ) : null}
       <View style={styles.syncRow}>
-        {syncing || entry.uploadStatus === "syncing" ? (
-          <ActivityIndicator size="small" color={colors.brunswick} />
-        ) : null}
-        <Text
-          style={[
-            styles.cardSync,
-            (syncing || entry.uploadStatus === "syncing") && styles.cardSyncActive,
-            entry.uploadStatus === "error" && styles.cardSyncError,
-            entry.uploadStatus === "synced" && styles.cardSyncDone,
-          ]}
-        >
-          {syncLabel}
-        </Text>
+        <SyncStatusBadge state={badgeState} />
       </View>
       {entry.uploadStatus === "error" && entry.syncError ? (
         <Text style={styles.syncError} numberOfLines={3}>
@@ -237,7 +206,7 @@ export default function ApplicationDashboardScreen({ navigation }) {
   return (
     <ScreenShell>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Application</Text>
+        <Text style={styles.headerTitle}>Delivery</Text>
         {canEnter ? (
           <TouchableOpacity
             style={styles.addBtn}
@@ -272,11 +241,11 @@ export default function ApplicationDashboardScreen({ navigation }) {
           ListEmptyComponent={
             clusterRows.length > 0 ? null : (
               <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>No application entries yet</Text>
+                <Text style={styles.emptyTitle}>No deliveries yet</Text>
                 <Text style={styles.emptyText}>
                   {canEnter
-                    ? "Tap + to record biochar application on a farm."
-                    : "Application entries from your cluster show here. Supervisors can view them, and do not start new ones."}
+                    ? "Tap + to record a delivery."
+                    : "Deliveries from your cluster show here."}
                 </Text>
               </View>
             )
@@ -301,7 +270,6 @@ export default function ApplicationDashboardScreen({ navigation }) {
             ) : (
             <EntryCard
               entry={item}
-              farmAcres={farmAcresFor(item, fieldAreas)}
               syncing={syncingEntryIds.has(item.id) || isApplicationEntrySyncing(item.id)}
               onPress={() => navigation.navigate("ApplicationEntry", { entryId: item.id })}
             />

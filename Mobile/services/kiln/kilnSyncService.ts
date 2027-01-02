@@ -109,17 +109,18 @@ export async function syncEncryptedKilnBatches(): Promise<{
   const corruptFilenames: string[] = [];
   let lastNetworkError: string | undefined;
 
-  for (const record of unsynced) {
-    const result = await pushSingleBatch(record);
+  const results = await Promise.all(
+    unsynced.map(async (record) => ({ record, result: await pushSingleBatch(record) })),
+  );
 
+  for (const { record, result } of results) {
     if (result.ok === false) {
       if (result.corrupt) {
         console.warn(`[Kiln sync] Invalid batch "${record.sourceFilename}": ${result.error}`);
         corruptFilenames.push(record.sourceFilename);
       } else {
         lastNetworkError = result.error;
-        console.error("[Kiln sync] Aborting — network/server error:", result.error);
-        break;
+        console.error("[Kiln sync] Network/server error:", result.error);
       }
     } else {
       await db.runAsync("UPDATE encrypted_batches SET is_synced = 1 WHERE id = ?", [record.id]);

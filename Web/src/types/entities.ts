@@ -62,9 +62,9 @@ export interface Kontikki extends DbRow {
   use_model?: "hub" | "mobile" | null;
   use_history?: Array<{ use: "hub" | "mobile"; from: string; to: string | null }>;
   kp_number?: string | null;
-  zone_id?: string | null;
-  zone_site_id?: string | null;
-  zone_site?:
+  cluster_id?: string | null;
+  cluster_site_id?: string | null;
+  cluster_site?:
     | { id: string; site_name?: string | null }
     | { id: string; site_name?: string | null }[]
     | null;
@@ -94,10 +94,9 @@ export interface KontikkiDetail extends Kontikki {
   side_photo_url?: string;
   plan_pdf_url?: string;
   artisan_pro?: { id: string; name: string };
-  zone?: {
+  cluster?: {
     id: string;
     name: string;
-    zone_code?: string;
     registry?: string | null;
   };
 }
@@ -108,8 +107,8 @@ export interface KontikkiTableRow extends DbRow {
   kontikki_name: string;
   module_id: string;
   port_id: string;
-  zone: string;
-  zone_id: string | null;
+  cluster: string;
+  cluster_id: string | null;
   capacity: string;
   bulk_density: string;
   operators: string;
@@ -143,6 +142,8 @@ export interface ClusterVillage extends DbRow {
 export interface ClusterDetail extends DbRow {
   id: string;
   name: string;
+  registry?: ClusterRegistry | null;
+  operation_model?: "hub" | "mobile" | "both" | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -159,6 +160,7 @@ export interface ClusterFormOptions {
 export interface ClusterTableRow extends DbRow {
   id: string;
   name: string;
+  registry: string;
   villages: string;
   villageCount: number;
   supervisors: string;
@@ -302,8 +304,8 @@ export interface ClimapreneurTableRow extends DbRow {
 export interface TrainingRecord extends DbRow {
   id: string;
   supervisor_id: string;
-  zone_id?: string | null;
-  zone_site_id?: string | null;
+  cluster_id?: string | null;
+  cluster_site_id?: string | null;
   certificate_url: string;
   created_by?: string | null;
   created_at?: string;
@@ -312,11 +314,11 @@ export interface TrainingRecord extends DbRow {
     id: string;
     full_name?: string | null;
   } | null;
-  zone?: {
+  cluster?: {
     id: string;
     name?: string | null;
   } | null;
-  zone_site?: {
+  cluster_site?: {
     id: string;
     site_name?: string | null;
   } | null;
@@ -328,7 +330,7 @@ export interface TrainingSupervisorOption {
 }
 
 export interface TrainingLocationOption {
-  type: "zone" | "site";
+  type: "cluster" | "site";
   id: string;
   label: string;
 }
@@ -348,107 +350,28 @@ export interface TrainingTableRow extends DbRow {
 
 export type ZoneClass = "artisan_pro" | "csink" | "not_registered";
 
-export type ZoneRegistry = "csi" | "rainbow" | "both";
+export type ClusterRegistry = "csi" | "rainbow" | "both";
 
 export type ZoneStatus = "active" | "inactive";
-
-export type ZoneSiteModel = "hub" | "mobile" | "both";
-
-export interface ZoneSite extends DbRow {
-  id: string;
-  zone_id?: string;
-  site_name?: string | null;
-  site_model?: ZoneSiteModel;
-  site_location?: LocationValue | null;
-  boundary_geojson?: string | Record<string, unknown> | null;
-  partner_organization_id?: string | null;
-  is_individual_contributor?: boolean;
-  is_from_krishe?: boolean;
-  site_manager_name?: string | null;
-  site_manager_email?: string | null;
-  site_manager_mobile?: string | null;
-  zone_site_villages?: Array<{
-    cluster_village_id: string;
-    cluster_villages?: {
-      id: string;
-      village_name?: string | null;
-      cluster_id?: string | null;
-    } | null;
-  }>;
-  partner_organizations?: {
-    id: string;
-    org_name: string;
-  } | null;
-}
-
-export interface ZoneSupervisorAssignment extends DbRow {
-  supervisor_id: string;
-  users?: {
-    id: string;
-    full_name?: string;
-    email?: string;
-    phone?: string;
-  };
-}
-
-export interface ZoneClusterAssignment extends DbRow {
-  cluster_id: string;
-  model?: "hub" | "mobile" | null;
-  clusters?:
-    | {
-        id: string;
-        name?: string;
-      }
-    | {
-        id: string;
-        name?: string;
-      }[]
-    | null;
-}
-
-export interface ZoneKontikkiRow extends DbRow {
-  id: string;
-  kontikki_code?: string;
-  kontikki_name?: string | null;
-  status?: string;
-  module_id?: string | null;
-  port_id?: string | null;
-  kontikki_operators?: KontikkiOperatorAssignment[];
-}
 
 export interface Zone extends DbRow {
   id: string;
   zone_code?: string;
   registry_zone_id?: string | null;
-  registry?: ZoneRegistry | null;
   name?: string;
   zone_class?: ZoneClass;
   status?: ZoneStatus;
   contact_name?: string;
   email?: string;
   mobile_number?: string;
-  production_started_on?: string | null;
   zone_location?: LocationValue | null;
-  operation_model?: ZoneSiteModel | null;
-  partner_organization_id?: string | null;
-  is_individual_contributor?: boolean;
-  is_from_krishe?: boolean;
-  partner_organizations?: {
-    id: string;
-    org_name: string;
-  } | null;
   contract_url?: string | null;
   training_cert_url?: string | null;
   other_document_url?: string | null;
   other_document_urls?: string[] | null;
 }
 
-export interface ZoneDetail extends Zone {
-  zone_sites?: ZoneSite[];
-  zone_supervisors?: ZoneSupervisorAssignment[];
-  zone_clusters?: ZoneClusterAssignment[];
-  kontikkis?: ZoneKontikkiRow[];
-}
+export type ZoneDetail = Zone;
 
 export interface ZoneTableRow extends DbRow {
   id: string;
@@ -458,27 +381,12 @@ export interface ZoneTableRow extends DbRow {
   zone_class: string;
   contact_name: string;
   mobile_number: string;
-  models: string;
-  sites: number;
 }
 
 export interface AffiliationFields {
   partner_organization_id: string;
   is_individual_contributor: boolean;
   is_from_krishe: boolean;
-}
-
-export interface ZoneSiteDraft extends AffiliationFields {
-  clientId: string;
-  /** Persisted zone_sites.id. Absent until the site has been saved. */
-  id?: string;
-  site_name: string;
-  site_location: LocationValue | null;
-  boundaryPoints: { latitude: number; longitude: number }[];
-  site_manager_name: string;
-  site_manager_email: string;
-  site_manager_mobile: string;
-  villageIds: string[];
 }
 
 export interface UserTableRow extends DbRow {
@@ -501,10 +409,9 @@ export type MethaneCompensationStrategy =
   | "offsetting_from_scp_fraction"
   | "csi_approved_avoidance_of_ghg";
 
-export interface FeedstockZoneRef extends DbRow {
+export interface FeedstockClusterRef extends DbRow {
   id: string;
   name?: string;
-  zone_code?: string | null;
   registry?: string | null;
 }
 
@@ -512,7 +419,9 @@ export interface FeedstockDetail extends DbRow {
   id: string;
   name?: string | null;
   biomass_type: string;
-  zone_id: string;
+  cluster_id: string;
+  feedstock_class?: "woody" | "other" | null;
+  yield_ratio?: number | null;
   carbon_content_percent?: number | null;
   hc_ratio?: number | null;
   lab_status?: FeedstockLabStatus | null;
@@ -524,9 +433,9 @@ export interface FeedstockDetail extends DbRow {
   lab_report_image_url?: string | null;
   ghg_avoidance_approval_doc_url?: string | null;
   ghg_avoidance_approval_image_url?: string | null;
-  zone?:
-    | FeedstockZoneRef
-    | FeedstockZoneRef[]
+  cluster?:
+    | FeedstockClusterRef
+    | FeedstockClusterRef[]
     | null;
   created_at?: string;
   updated_at?: string;
@@ -536,8 +445,8 @@ export interface FeedstockTableRow extends DbRow {
   id: string;
   name: string;
   biomass_type: string;
-  zone: string;
-  zone_id: string;
+  cluster: string;
+  cluster_id: string;
   lab_status: string;
   carbon_content: string;
 }

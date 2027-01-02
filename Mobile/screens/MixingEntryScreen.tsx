@@ -12,6 +12,7 @@ import {
   MIXING_MATERIAL_TYPES,
   isRainbowMixVolumeAllowed,
   mixingMaterialLabel,
+  sampleQrCodesMatch,
   type MixingMaterialType,
 } from "@krishecarbon/shared";
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
@@ -21,6 +22,8 @@ import FormPicker from "../components/FormPicker";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
 import ReviewStatusBadge from "../components/ReviewStatusBadge";
+import SyncStatusBadge, { syncBadgeState } from "../components/SyncStatusBadge";
+import { subscribeSyncEvents } from "../services/syncService";
 import LocationPickerModal, {
   openMapPickerIfOnline,
 } from "../components/LocationPickerModal";
@@ -50,7 +53,7 @@ import { loadBiomassFarmerNames } from "../services/biomassCollectionService";
 import { directoryKilnUses, listPhoneFarmers } from "../services/phoneDirectory";
 import { getCurrentFarmLocation } from "../utils/location";
 import { startLocationCache } from "../services/locationCache";
-import { readQrCodeFromPhoto } from "../utils/readQrCode";
+import { useQrScanner } from "../hooks/useQrScanner";
 import { matchProducedBatch, producedBatchStoredId } from "../utils/producedBatches";
 import { colors, fonts, spacing, radius, typeScale } from "../constants/theme";
 
@@ -81,6 +84,10 @@ export default function MixingEntryScreen({ navigation, route }) {
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
   const [scanningBatch, setScanningBatch] = useState(false);
   const { qrNotice, showQrScanned } = useQrScannedNotice();
+  const { scanQr, scanner } = useQrScanner({
+    title: "Scan the QR",
+    hint: "Hold the sticker inside the frame. The ID is read as soon as the QR is clear.",
+  });
   const [locationLoading, setLocationLoading] = useState(false);
   const [mapVisible, setMapVisible] = useState(false);
   const [capturingKey, setCapturingKey] = useState<string | null>(null);
@@ -115,7 +122,7 @@ export default function MixingEntryScreen({ navigation, route }) {
       (mobileRuns?.runs ?? []).map((run) => ({
         value: run.id,
         label: run.batch_number || run.generated_batch_code || run.kontikki_code || "Kiln run",
-        subtitle: [run.kontikki_code, run.zone_name].filter(Boolean).join(" · "),
+        subtitle: [run.kontikki_code, run.cluster_name].filter(Boolean).join(" · "),
       })),
     [mobileRuns],
   );
@@ -123,29 +130,27 @@ export default function MixingEntryScreen({ navigation, route }) {
   const mobileRunHint = useMemo(() => {
     if (mixPath !== "mobile") {
       if (farmOptions.length === 0) {
-        return "No farmers are on this phone yet. Connect once, then choose the farmer for this mix.";
+        return "No farmers on this phone yet.";
       }
-      return "Choose the farmer before scanning the packed biochar.";
+      return "";
     }
     if (farmOptions.length === 0) {
-      return "No finished mobile kiln run is on this phone yet. Complete a kiln run and choose its farmer first.";
+      return "No finished mobile kiln run yet.";
     }
-    if (!entry?.farmId) return "Choose the farmer, then the finished kiln runs to mix.";
+    if (!entry?.farmId) return "";
     if (!mobileRuns) return "Loading kiln runs…";
     if (mobileRuns.runs.length === 0 && mobileRuns.unsyncedCount > 0) {
-      return "Finished kiln runs for this farmer are still only on this phone. Sync them, then choose the farmer again.";
+      return "Finished kiln runs are still only on this phone.";
     }
     if (mobileRuns.runs.length === 0) {
-      return "No finished kiln run is left to mix. A run still in progress, or already on another mix, is not listed.";
+      return "No finished kiln run left to mix.";
     }
-    const parts = [
-      "Select the finished kiln runs in this mix. A run still in progress is not listed. A run already on another mix cannot be selected again.",
-    ];
+    const parts: string[] = [];
     if (mobileRuns.unsyncedCount > 0) {
-      parts.push("Some finished runs are not synced yet. Sync them to add those.");
+      parts.push("Some finished runs are not synced yet.");
     }
     if (mobileRuns.mixedRegistries) {
-      parts.push("CSI and Rainbow runs must be separate mixing entries.");
+      parts.push("CSI and Rainbow runs stay in separate mixes.");
     }
     return parts.join(" ");
   }, [entry?.farmId, farmOptions.length, mixPath, mobileRuns]);
@@ -171,7 +176,7 @@ export default function MixingEntryScreen({ navigation, route }) {
   );
 
   const loadGenRef = useRef(0);
-  const loadEntry = useCallback(async () => {
+  const loadEntry = useCallback(async (replaceDraft = false) => {
     const gen = ++loadGenRef.current;
     try {
       await refreshMixingReviewStatuses();
@@ -182,9 +187,41 @@ export default function MixingEntryScreen({ navigation, route }) {
     if (gen !== loadGenRef.current) return;
     const view = await toMixingEntryView(row);
     if (gen !== loadGenRef.current) return;
-    setEntry(view);
-    setSelectedBatchIds(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId));
+    setEntry((current) => {
+      if (replaceDraft || !current || current.id !== view.id || view.status !== "draft") {
+        return view;
+      }
+      return {
+        ...current,
+        uploadStatus: view.uploadStatus,
+        syncError: view.syncError,
+        reviewStatus: view.reviewStatus,
+        reviewerNotes: view.reviewerNotes,
+        serverId: view.serverId,
+        status: view.status,
+      };
+    });
+    setSelectedBatchIds((current) =>
+      !replaceDraft && view.status === "draft" && current.length > 0
+        ? current
+        : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    );
   }, [entryId]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeSyncEvents((event) => {
+      if (
+        event.type === "mixingSyncComplete" ||
+        event.type === "mixingSyncStart" ||
+        event.type === "syncEnd"
+      ) {
+        void loadEntry();
+      }
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [loadEntry]);
 
   useEffect(() => {
     if (!entry || !isEditable || !mixPath) return;
@@ -192,17 +229,17 @@ export default function MixingEntryScreen({ navigation, route }) {
       void (async () => {
         await updateMixingEntryLocal(entryId, { kilnUse: "mobile" });
         await setMixingPyrolysisLinks(entryId, []);
-        await loadEntry();
+        await loadEntry(true);
       })();
     }
     if (mixPath === "hub" && entry.kilnUse === "mobile") {
       void (async () => {
         await updateMixingEntryLocal(entryId, { kilnUse: null, biocharKg: null });
         await setMixingPyrolysisLinks(entryId, []);
-        await loadEntry();
+        await loadEntry(true);
       })();
     }
-  }, [entry, entryId, isEditable, loadEntry, mixPath]);
+  }, [entry?.id, entry?.kilnUse, entryId, isEditable, loadEntry, mixPath]);
 
   useEffect(() => {
     if (mixPath !== "mobile" || !entry?.farmId || !isEditable) return;
@@ -224,7 +261,7 @@ export default function MixingEntryScreen({ navigation, route }) {
       );
       await setMixingPyrolysisLinks(entryId, keep);
       if (cancelled) return;
-      await loadEntry();
+      await loadEntry(true);
       Alert.alert(
         "Kiln run already mixed",
         "A kiln run on this mix is already on another mixing entry. It was removed.",
@@ -279,7 +316,7 @@ export default function MixingEntryScreen({ navigation, route }) {
         setPyrolysisBatches(batches);
         setKilnRunFarmers(kilnFarmers);
         setKilnUses({ hub: uses.hub, mobile: uses.mobile });
-        await loadEntry();
+        await loadEntry(true);
         const current = await toMixingEntryView(await getMixingEntry(entryId));
         const selected = current.pyrolysisLinks.map((link) =>
           batches.find((batch) => batch.id === link.pyrolysisBatchServerId),
@@ -291,7 +328,7 @@ export default function MixingEntryScreen({ navigation, route }) {
         });
         if (needsRefresh && selected.length > 0 && selected.every((batch) => batch != null)) {
           await setMixingPyrolysisLinks(entryId, selected as SelectablePyrolysisBatch[]);
-          await loadEntry();
+          await loadEntry(true);
         }
       } catch (err) {
         Alert.alert(
@@ -340,7 +377,6 @@ export default function MixingEntryScreen({ navigation, route }) {
         setSaving(true);
         try {
           await flushPendingSave();
-          await loadEntry();
         } catch (err) {
           console.warn("[mixing] auto-save failed:", err);
         } finally {
@@ -348,7 +384,7 @@ export default function MixingEntryScreen({ navigation, route }) {
         }
       }, 450);
     },
-    [isEditable, flushPendingSave, loadEntry],
+    [isEditable, flushPendingSave],
   );
 
   const flushPendingSaveRef = useRef(flushPendingSave);
@@ -411,7 +447,7 @@ export default function MixingEntryScreen({ navigation, route }) {
       });
       await setMixingPyrolysisLinks(entryId, []);
       if (!farmId) setMobileRuns(null);
-      await loadEntry();
+      await loadEntry(true);
     } catch (err) {
       Alert.alert(
         "Kiln runs",
@@ -438,7 +474,7 @@ export default function MixingEntryScreen({ navigation, route }) {
     setSaving(true);
     try {
       await setMixingPyrolysisLinks(entryId, selected);
-      await loadEntry();
+      await loadEntry(true);
     } catch (err) {
       Alert.alert(
         "Kiln runs",
@@ -507,9 +543,9 @@ export default function MixingEntryScreen({ navigation, route }) {
             batch_number:
               entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
                 ?.batchNumber ?? null,
-            zone_name:
+            cluster_name:
               entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
-                ?.zoneName ?? null,
+                ?.clusterName ?? null,
             protocol: (entry.pyrolysisLinks.find((link) => link.pyrolysisBatchServerId === serverId)
               ?.protocol ?? undefined) as SelectablePyrolysisBatch["protocol"],
             production_batch_id:
@@ -527,24 +563,15 @@ export default function MixingEntryScreen({ navigation, route }) {
       .filter((batch): batch is SelectablePyrolysisBatch => batch != null);
     setSelectedBatchIds(selected.map((batch) => batch.id));
     await setMixingPyrolysisLinks(entryId, selected);
-    await loadEntry();
+    await loadEntry(true);
   }
 
   async function handleScanBatch() {
     if (!entry || !isEditable) return;
     try {
       setScanningBatch(true);
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) {
-            throw new Error("No QR code is in this photo. Hold the sticker steady and scan again.");
-          }
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
+      const code = await scanQr();
+      if (!code) return;
       const batch = matchProducedBatch(pyrolysisBatches, code);
       if (!batch) {
         Alert.alert(
@@ -577,23 +604,14 @@ export default function MixingEntryScreen({ navigation, route }) {
     }
     try {
       setScanningBatch(true);
-      let code = "";
-      const photo = await captureAndSaveFieldPhoto({
-        inspectRaw: async (uri) => {
-          const value = await readQrCodeFromPhoto(uri);
-          if (!value) {
-            throw new Error("No QR code is in this photo. Hold the bag sticker steady and scan again.");
-          }
-          code = value;
-        },
-      });
-      if (!photo || !code) return;
+      const code = await scanQr();
+      if (!code) return;
       const packed = await findPackedBagByQr(code);
       if (!packed?.qrCode || packed.weightKg == null) {
         Alert.alert("Bag not packed", "Pack this bag, weigh it, and save it before delivering it.");
         return;
       }
-      if (entry.bagScans.some((scan) => scan.qrCode === packed.qrCode)) {
+      if (entry.bagScans.some((scan) => sampleQrCodesMatch(scan.qrCode, packed.qrCode))) {
         Alert.alert("Already scanned", "This bag is already on this delivery.");
         return;
       }
@@ -618,7 +636,7 @@ export default function MixingEntryScreen({ navigation, route }) {
       ) {
         await storeBatches([...selectedBatchIds, packed.pyrolysisBatchServerId]);
       } else {
-        await loadEntry();
+        await loadEntry(true);
       }
       showQrScanned(packed.qrCode);
     } catch (err) {
@@ -691,23 +709,10 @@ export default function MixingEntryScreen({ navigation, route }) {
   }
 
   async function handleSubmit() {
-    if (kilnUses?.hub && kilnUses.mobile && !pathChoice) {
-      Alert.alert("Choose the kiln", "Choose whether this mix is for a hub kiln or a mobile kiln.");
-      return;
-    }
-    const selected = pyrolysisBatches.filter((batch) => selectedBatchIds.includes(batch.id));
-    const includesRainbow = selected.some((batch) => batch.protocol === "rainbow");
-    if (includesRainbow && !isRainbowMixVolumeAllowed(entry?.materialToBiocharRatio)) {
-      Alert.alert(
-        "Rainbow mix",
-        "Biochar must be under half the mix by volume. Choose 2:1 or 3:1 material to biochar.",
-      );
-      return;
-    }
     setSubmitting(true);
     try {
       await submitMixingEntry(entryId);
-      await loadEntry();
+      await loadEntry(true);
       Alert.alert(
         "Submitted",
         "Mixing entry saved on device and queued for cloud sync.",
@@ -738,6 +743,7 @@ export default function MixingEntryScreen({ navigation, route }) {
     <ScreenShell>
       <ScreenHeader title="Mixing entry" onBack={() => navigation.goBack()} />
       <QrScannedNotice code={qrNotice} />
+      {scanner}
       <KeyboardSafeScroll
         ref={scrollRef}
         style={styles.container}
@@ -809,125 +815,6 @@ export default function MixingEntryScreen({ navigation, route }) {
           {saving ? <Text style={styles.saveHint}>Saving…</Text> : null}
         </View>
 
-        {kilnUses?.hub && kilnUses.mobile ? (
-          <View style={styles.sectionCard}>
-            <FormPicker
-              label="This mix is for *"
-              value={pathChoice ?? ""}
-              options={[
-                { value: "mobile", label: "Mobile kiln — this farmer's kiln runs" },
-                { value: "hub", label: "Hub kiln — scan packed bags" },
-              ]}
-              onValueChange={(value) =>
-                setPathChoice(value === "mobile" ? "mobile" : value === "hub" ? "hub" : null)
-              }
-              enabled={isEditable}
-            />
-          </View>
-        ) : null}
-
-        <View style={styles.sectionCard}>
-          <FormPicker
-            label={mixPath === "mobile" ? "Farmer from a kiln run *" : "Which farmer is this mix for? *"}
-            value={entry.farmId ?? ""}
-            options={farmOptions}
-            onValueChange={handleFarmChange}
-            enabled={isEditable}
-          />
-          <Text style={styles.sectionHint}>{mobileRunHint}</Text>
-          {mixPath === "mobile" && entry.farmId ? (
-            <FormMultiSelectDropdown
-              label="Kiln runs *"
-              placeholder="Select kiln runs"
-              values={entry.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId)}
-              options={mobileRunOptions}
-              onChange={(values) => void handleMobileRunsChange(values)}
-              emptyText="No finished kiln run is left to mix for this farmer."
-              enabled={isEditable}
-            />
-          ) : null}
-          {mixPath === "mobile" && entry.pyrolysisLinks.length > 0 ? (
-            <>
-              <Text style={styles.sectionTitle}>
-                {entry.pyrolysisLinks.length} kiln {entry.pyrolysisLinks.length === 1 ? "run" : "runs"}
-              </Text>
-              {entry.pyrolysisLinks.map((link) => (
-                <View key={link.id} style={styles.batchRow}>
-                  <View style={styles.batchCopy}>
-                    <Text style={styles.batchId}>
-                      {link.batchNumber || link.kontikkiCode || "Kiln run"}
-                    </Text>
-                    <Text style={styles.metaLine}>
-                      {[link.kontikkiCode, link.zoneName].filter(Boolean).join(" · ")}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-              {entry.biocharKg != null ? (
-                <Text style={styles.sectionTitle}>{entry.biocharKg} kg biochar</Text>
-              ) : null}
-            </>
-          ) : null}
-        </View>
-
-        {mixPath === "hub" ? (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Packed biochar *</Text>
-          <Text style={styles.sectionHint}>
-            Scan the QR on each packed bag for this farmer. One kiln run can be split across mixes. A bag can be mixed once.
-          </Text>
-          {entry.bagScans.length === 0 ? (
-            <Text style={styles.metaLine}>No bags scanned yet.</Text>
-          ) : (
-            entry.bagScans.map((scan) => (
-              <View key={scan.qrCode} style={styles.batchRow}>
-                <View style={styles.batchCopy}>
-                  <Text style={styles.batchId} selectable>
-                    {scan.qrCode}
-                  </Text>
-                  <Text style={styles.metaLine}>
-                    {scan.weightKg.toFixed(3)} kg
-                    {scan.productionBatchLabel ? ` · ${scan.productionBatchLabel}` : ""}
-                  </Text>
-                </View>
-                {isEditable ? (
-                  <Pressable
-                    style={styles.removeBatch}
-                    onPress={() => {
-                      const next = entry.bagScans.filter((item) => item.qrCode !== scan.qrCode);
-                      queueAutoSave({
-                        bagScans: next,
-                        biocharKg: next.reduce((sum, item) => sum + item.weightKg, 0),
-                      });
-                    }}
-                  >
-                    <Text style={styles.removeBatchText}>Remove</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))
-          )}
-          <Text style={styles.sectionTitle}>
-            Packed {entry.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0).toFixed(3)} kg
-          </Text>
-          <Text style={styles.metaLine}>
-            Production batch{" "}
-            {[
-              ...new Set(
-                entry.bagScans.map((scan) => scan.productionBatchLabel).filter(Boolean),
-              ),
-            ].join(", ") || "—"}
-          </Text>
-          {isEditable ? (
-            <PrimaryButton
-              title={scanningBatch ? "Scanning…" : "Scan bag QR"}
-              loading={scanningBatch}
-              onPress={() => void handleScanDeliveryBag()}
-            />
-          ) : null}
-        </View>
-        ) : null}
-
         <View style={styles.sectionCard}>
           <PyrolysisPhotoSlot
             label="Biochar photo"
@@ -970,13 +857,6 @@ export default function MixingEntryScreen({ navigation, route }) {
             }}
             enabled={isEditable}
           />
-          {pyrolysisBatches.some(
-            (batch) => selectedBatchIds.includes(batch.id) && batch.protocol === "rainbow",
-          ) ? (
-            <Text style={styles.sectionHint}>
-              Rainbow: biochar must be under half the mix. Use 2:1 or 3:1 material to biochar.
-            </Text>
-          ) : null}
         </View>
 
         <View style={styles.sectionCard}>
@@ -1005,22 +885,6 @@ export default function MixingEntryScreen({ navigation, route }) {
           />
         </View>
 
-        <View style={styles.sectionCard}>
-          <FormInput
-            label="Comments (optional)"
-            placeholder="Any observations about this mixing"
-            value={entry.comment ?? ""}
-            onChangeText={(text) => queueAutoSave({ comment: text || null })}
-            multiline
-            editable={isEditable}
-            onFocus={() => {
-              setTimeout(() => {
-                scrollRef.current?.scrollToEnd({ animated: true });
-              }, 250);
-            }}
-          />
-        </View>
-
         {isEditable ? (
           <PrimaryButton
             title={submitting ? "Submitting…" : "Submit mixing entry"}
@@ -1029,6 +893,12 @@ export default function MixingEntryScreen({ navigation, route }) {
           />
         ) : (
           <View style={styles.reviewBox}>
+            <SyncStatusBadge
+              state={syncBadgeState({
+                submitted: entry.status === "submitted",
+                uploadStatus: entry.uploadStatus,
+              })}
+            />
             <ReviewStatusBadge status={entry.reviewStatus || "pending_review"} />
             {entry.reviewerNotes ? (
               <Text style={styles.readOnlyNote}>{entry.reviewerNotes}</Text>

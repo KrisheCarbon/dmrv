@@ -639,10 +639,6 @@ export default function SoilTestFormScreen({ route, navigation }) {
         <Text style={styles.section}>
           Sampling points * ({completedSites}/{MIN_SOIL_SAMPLE_SITES} minimum)
         </Text>
-        <Text style={styles.hint}>
-          Each photo must be taken inside the selected farm. Minimum{" "}
-          {MIN_SOIL_SAMPLE_SITES}.
-        </Text>
 
         {sampleSites.map((site) => {
           const photoUri = site.photo_uri || site.photo_url;
@@ -657,7 +653,6 @@ export default function SoilTestFormScreen({ route, navigation }) {
                 onAdd={() => captureSitePhoto(site.id)}
                 onRemove={() => removeSitePhoto(site.id)}
                 addLabel={photoUri ? `Retake ${site.name} photo` : `Take ${site.name} GPS photo`}
-                hint="Photograph this dig spot inside the farm."
                 metadata={
                   photoUri
                     ? [
@@ -711,7 +706,6 @@ export default function SoilTestFormScreen({ route, navigation }) {
               ? "Retake mixed sample photo"
               : "Take mixed sample photo"
           }
-          hint="Can be taken outside the farm. The place this photo was taken is saved."
           metadata={
             form.samplePhotoUri
               ? [
@@ -754,7 +748,6 @@ export default function SoilTestFormScreen({ route, navigation }) {
           addLabel={
             form.infoSheetPhotoUri ? "Retake info sheet photo" : "Take info sheet photo"
           }
-          hint="Can be taken off the farm. The place this photo was taken is saved."
           metadata={
             form.infoSheetPhotoUri
               ? [

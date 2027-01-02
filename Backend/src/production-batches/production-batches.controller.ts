@@ -9,6 +9,7 @@ import {
   type CreateProductionBatchPayload,
   type DensityPayload,
   type PlacesPayload,
+  type SetFeedstockClassPayload,
   type SetFeedstockPayload,
   type SetModelPayload,
 } from './production-batches.service';
@@ -51,6 +52,15 @@ export class ProductionBatchesController {
     @Body() body: SetFeedstockPayload,
   ) {
     return this.batches.setFeedstock(user, id, body);
+  }
+
+  @Patch(':id/feedstock-class')
+  setFeedstockClass(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: SetFeedstockClassPayload,
+  ) {
+    return this.batches.setFeedstockClass(user, id, body);
   }
 
   @Patch(':id/model')

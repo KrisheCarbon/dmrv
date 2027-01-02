@@ -8,6 +8,7 @@ import {
   type FieldPhotoMetadata,
   type GeoPoint,
   normalizeBagQrCode,
+  sampleQrCodesMatch,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
 import { serverUploadedAt, stampUploadedAt } from "../database/uploadStamp";
@@ -19,7 +20,6 @@ import {
   rowToApplicationEntry,
   rowToApplicationPyrolysisLink,
   rowToPyrolysisBatch,
-  syncQueueItemToRow,
   type ApplicationEntry,
 } from "../database/types";
 import { backendFetch, fetchMobileNetworkOverview } from "./backendApi";
@@ -27,6 +27,7 @@ import { directoryKontikkiIds } from "./phoneDirectory";
 import { uploadApplicationEntryMedia } from "../utils/applicationMediaUpload";
 import { getPackedBag, syncPackedBag } from "./packingService";
 import { getCurrentIST } from "./trustedtime";
+import { assertDraftEditable, enqueueSyncItem } from "./syncQueueEnqueue";
 import type { PackedBiocharBag } from "../database/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -39,7 +40,7 @@ export type ApplicationPyrolysisLinkView = {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  zoneName: string | null;
+  clusterName: string | null;
 };
 
 export type ApplicationEntryView = {
@@ -197,7 +198,7 @@ export async function toApplicationEntryView(
       pyrolysisBatchLocalId: link.pyrolysisBatchLocalId,
       kontikkiCode: link.kontikkiCode,
       batchNumber: link.batchNumber,
-      zoneName: link.zoneName,
+      clusterName: link.clusterName,
     })),
     bagLinks: bags.map((link) => ({
       id: link.id,
@@ -235,13 +236,10 @@ export function applicationDraftHasContent(entry: ApplicationEntryView): boolean
 export function applicationDraftSubtitle(entry: ApplicationEntryView): string {
   return [
     entry.farmName?.trim() || "Farmer not chosen",
-    entry.fieldCode,
-    entry.applicationBoundary.length >= 3 ? "Area drawn" : null,
     entry.bagLinks.length > 0
       ? `${entry.bagLinks.length} bag${entry.bagLinks.length === 1 ? "" : "s"}`
-      : entry.pyrolysisLinks.length > 0
-        ? `${entry.pyrolysisLinks.length} batch ID${entry.pyrolysisLinks.length === 1 ? "" : "s"}`
-        : null,
+      : null,
+    entry.mediaType === "photo" || entry.mediaLocalUri || entry.mediaUrl ? "Photo saved" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -369,6 +367,8 @@ export async function updateApplicationEntryLocal(
   entryId: string,
   patch: ApplicationEntryUpdate,
 ) {
+  const entry = await findEntryOrThrow(entryId);
+  assertDraftEditable(entry.status, entry.uploadStatus);
   const db = await getDb();
   const columns: Record<string, unknown> = {};
 
@@ -407,6 +407,8 @@ export async function setApplicationPyrolysisLinks(
   entryId: string,
   selected: SelectablePyrolysisBatch[],
 ) {
+  const entry = await findEntryOrThrow(entryId);
+  assertDraftEditable(entry.status, entry.uploadStatus);
   const db = await getDb();
 
   await db.withTransactionAsync(async () => {
@@ -421,7 +423,7 @@ export async function setApplicationPyrolysisLinks(
         pyrolysisBatchLocalId: batch.localBatchId ?? null,
         kontikkiCode: batch.kontikki_code ?? null,
         batchNumber: batch.batch_number ?? null,
-        zoneName: batch.zone_name ?? null,
+        clusterName: batch.cluster_name ?? null,
       });
       const { sql, args } = buildInsert("application_pyrolysis_links", {
         id: generateId(),
@@ -438,6 +440,8 @@ export async function setApplicationPyrolysisLinks(
 }
 
 export async function setApplicationBagLinks(entryId: string, bags: PackedBiocharBag[]) {
+  const entry = await findEntryOrThrow(entryId);
+  assertDraftEditable(entry.status, entry.uploadStatus);
   const db = await getDb();
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM application_bag_links WHERE application_entry_id = ?", [
@@ -486,7 +490,7 @@ export async function bagAlreadyDelivered(qr: string, exceptEntryId: string): Pr
   );
   return rows.some(
     (row) =>
-      normalizeBagQrCode(row.qr_code) === normalized && row.application_entry_id !== exceptEntryId,
+      sampleQrCodesMatch(row.qr_code, normalized) && row.application_entry_id !== exceptEntryId,
   );
 }
 
@@ -494,35 +498,9 @@ export function validateApplicationEntry(view: ApplicationEntryView): string[] {
   const errors: string[] = [];
 
   if (!view.farmId) errors.push("Select the farmer.");
-  if (!view.farmFieldId) errors.push("Select the farm plot.");
-  if (view.applicationBoundary.length < 3) {
-    errors.push("Draw where the biochar was applied on the farm.");
-  }
-  if ((view.kilnUse === "hub" || view.kilnUse === "mobile") && !view.mixingEntryId) {
-    errors.push("Select the mixed biochar for this farmer.");
-  }
-  if (
-    view.kilnUse !== "mobile" &&
-    view.kilnUse !== "hub" &&
-    view.bagLinks.length === 0 &&
-    view.pyrolysisLinks.length === 0
-  ) {
-    errors.push("Select a kiln run, or scan a bag QR.");
-  }
-  if (!view.mediaLocalUri || !view.mediaType) {
-    errors.push("Capture a photo or video.");
-  }
-  if (view.kilnUse !== "mobile" && view.kilnUse !== "hub" && view.bagLinks.length > 0) {
-    const delivered = view.bagLinks.reduce((sum, link) => sum + (link.weightKg ?? 0), 0);
-    if (!(delivered > 0)) errors.push("Each scanned bag needs a weight in kilograms.");
-    const batches = new Set(
-      view.bagLinks.map((link) => link.productionBatchLabel).filter((label) => label),
-    );
-    if (batches.size > 1) {
-      errors.push("Scan bags from one production batch on this delivery.");
-    }
-    if (!view.buyerName?.trim()) errors.push("Enter the buyer's name.");
-    if (!view.buyerContact?.trim()) errors.push("Enter the buyer's phone or contact.");
+  if (view.bagLinks.length === 0) errors.push("Scan each packed bag for this farmer.");
+  if (!view.mediaLocalUri || view.mediaType !== "photo") {
+    errors.push("Take the delivery photo.");
   }
 
   return errors;
@@ -543,32 +521,7 @@ export async function submitApplicationEntry(entryId: string) {
     ["submitted", "pending", Date.now(), entryId],
   );
 
-  const existing = await db.getAllAsync<any>(
-    "SELECT * FROM sync_queue WHERE entity_type = ? AND entity_local_id = ?",
-    ["application_entry", entryId],
-  );
-
-  const failed = existing.find((item) => item.status === "failed");
-
-  if (failed) {
-    await db.runAsync(
-      "UPDATE sync_queue SET status = ?, retries = ?, error_message = NULL WHERE id = ?",
-      ["pending", 0, failed.id],
-    );
-  } else if (existing.length === 0) {
-    const row = syncQueueItemToRow({
-      entityType: "application_entry",
-      entityLocalId: entryId,
-      operation: "create",
-      status: "pending",
-      retries: 0,
-      errorMessage: null,
-      createdAt: Date.now(),
-    });
-    const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-    await db.runAsync(sql, args);
-  }
-
+  await enqueueSyncItem("application_entry", entryId, "create");
   void triggerBackgroundSync();
 }
 
@@ -616,7 +569,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batchNumber ?? null,
       kontikki_id: row.kontikkiId,
       kontikki_code: row.kontikkiCode,
-      zone_name: row.zoneName ?? null,
+      cluster_name: row.clusterName ?? null,
       yield_percent: row.yieldPercent ?? null,
       sample_qr_code: row.sampleQrCode ?? null,
       generated_batch_code: row.generatedBatchCode ?? null,
@@ -642,89 +595,50 @@ export async function syncApplicationEntry(entry: ApplicationEntry) {
     throw new Error("Media type is required before sync.");
   }
 
-  for (const link of view.bagLinks) {
-    if (!link.packedBagLocalId) continue;
-    const packed = await getPackedBag(link.packedBagLocalId);
-    if (packed && packed.status !== "submitted" && !packed.serverId) {
-      throw new Error(`Save packed bag ${link.qrCode} before this application.`);
-    }
-    if (packed && !packed.serverId) {
-      await syncPackedBag(packed);
-    }
-  }
-
-  let mixingServerId: string | null = null;
-  let mixingRegistry: "csi" | "rainbow" | null = null;
-  if (view.kilnUse === "hub" || view.kilnUse === "mobile") {
-    if (!view.mixingEntryId) {
-      throw new Error("Select the mixed biochar for this farmer.");
-    }
-    const mix = await db.getFirstAsync<{
-      server_id: string | null;
-      protocol: string | null;
-    }>(
-      `SELECT e.server_id,
-              (SELECT protocol FROM mixing_pyrolysis_links
-                WHERE mixing_entry_id = e.id AND protocol IS NOT NULL
-                LIMIT 1) AS protocol
-       FROM mixing_entries e
-       WHERE e.id = ?`,
-      [view.mixingEntryId],
-    );
-    if (!mix?.server_id) {
-      throw new Error("Sync the mixing entry before this application.");
-    }
-    mixingServerId = mix.server_id;
-    mixingRegistry = mix.protocol === "rainbow" ? "rainbow" : "csi";
-  } else if (
-    view.kilnUse !== "mobile" &&
-    view.bagLinks.length === 0 &&
-    view.pyrolysisLinks.length === 0
-  ) {
-    throw new Error("Select a kiln run, or scan a bag QR, before sync.");
-  }
+  await Promise.all(
+    view.bagLinks.map(async (link) => {
+      if (!link.packedBagLocalId) return;
+      const packed = await getPackedBag(link.packedBagLocalId);
+      if (packed && packed.status !== "submitted" && !packed.serverId) {
+        throw new Error(`Save packed bag ${link.qrCode} before this delivery.`);
+      }
+      if (packed && !packed.serverId) {
+        await syncPackedBag(packed);
+      }
+    }),
+  );
 
   const uploadedMedia = await uploadApplicationEntryMedia(entry.id, {
     media_type: view.mediaType,
     media_local_uri: view.mediaLocalUri,
     media_url: view.mediaUrl,
   });
+  await db.runAsync(
+    "UPDATE application_entries SET media_url = ?, updated_at = ? WHERE id = ?",
+    [uploadedMedia.media_url ?? view.mediaUrl, Date.now(), entry.id],
+  );
 
   const payload: CreateApplicationEntryPayload = {
     applied_at: view.appliedAt,
     farm_id: view.farmId,
     farm_name: view.farmName,
-    farm_field_id: view.farmFieldId,
-    field_code: view.fieldCode,
-    application_boundary: view.applicationBoundary,
+    farm_field_id: null,
+    field_code: null,
+    application_boundary: null,
     location_lat: view.locationLat,
     location_lng: view.locationLng,
     location_address: view.locationAddress,
-    comment: view.comment,
-    buyer_name: view.kilnUse === "mobile" || view.kilnUse === "hub" ? null : view.buyerName,
-    buyer_contact: view.kilnUse === "mobile" || view.kilnUse === "hub" ? null : view.buyerContact,
-    bag_qr_codes:
-      view.kilnUse === "mobile" || view.kilnUse === "hub"
-        ? []
-        : view.bagLinks.map((link) => link.qrCode),
+    comment: null,
+    buyer_name: null,
+    buyer_contact: null,
+    bag_qr_codes: view.bagLinks.map((link) => link.qrCode),
     kiln_use: view.kilnUse,
-    mixing_entry_id: mixingServerId,
-    mixing_registry: mixingRegistry,
+    mixing_entry_id: null,
+    mixing_registry: null,
     media_type: view.mediaType,
     media_url: uploadedMedia.media_url,
     media_metadata: view.mediaMetadata,
-    pyrolysis_batch_ids:
-      view.kilnUse === "mobile" || view.kilnUse === "hub"
-        ? []
-        : view.bagLinks.length
-          ? [
-              ...new Set(
-                view.bagLinks
-                  .map((link) => link.pyrolysisBatchServerId)
-                  .filter((id): id is string => Boolean(id)),
-              ),
-            ]
-          : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    pyrolysis_batch_ids: [],
   };
 
   const created = await backendFetch<ApplicationEntryRecord>("/application-entries", {

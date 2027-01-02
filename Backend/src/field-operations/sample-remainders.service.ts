@@ -27,7 +27,7 @@ import { ObjectStorageService } from '../object-storage/object-storage.service';
 interface SiteSampleRow {
   id: string;
   production_batch_id: string;
-  zone_site_id: string | null;
+  cluster_site_id: string | null;
   remainder_kg: number | string | null;
 }
 
@@ -42,7 +42,7 @@ interface BatchSampleRow {
 interface SiteRow {
   production_batch_id: string;
   batch_code: string;
-  zone_name: string;
+  cluster_name: string;
   site_name: string;
   site_key: string;
 }
@@ -89,7 +89,7 @@ export class SampleRemaindersService {
     const stocks: SampleRemainderStock[] = [];
 
     for (const sample of siteSamples) {
-      const site = siteByKey.get(`${sample.production_batch_id}:${sample.zone_site_id ?? 'unassigned'}`);
+      const site = siteByKey.get(`${sample.production_batch_id}:${sample.cluster_site_id ?? 'unassigned'}`);
       const batch = batchById.get(sample.production_batch_id);
       const applied = applications.filter((row) => row.site_composite_sample_id === sample.id);
       stocks.push(
@@ -98,7 +98,7 @@ export class SampleRemaindersService {
           stockId: sample.id,
           productionBatchId: sample.production_batch_id,
           batchCode: site?.batch_code ?? batch?.batch_code ?? 'Batch',
-          zoneName: site?.zone_name ?? batch?.zone_name ?? 'Zone',
+          clusterName: site?.cluster_name ?? batch?.cluster_name ?? 'Cluster',
           siteName: site?.site_name ?? 'Site',
           weighedKg: asKg(sample.remainder_kg),
           retentionUntil: null,
@@ -118,7 +118,7 @@ export class SampleRemaindersService {
           stockId: sample.id,
           productionBatchId: sample.production_batch_id,
           batchCode: batch?.batch_code ?? 'Batch',
-          zoneName: batch?.zone_name ?? 'Zone',
+          clusterName: batch?.cluster_name ?? 'Cluster',
           siteName: null,
           weighedKg: asKg(sample.retention_kg),
           retentionUntil: String(sample.retention_until).slice(0, 10),
@@ -226,7 +226,7 @@ export class SampleRemaindersService {
     stockId: string;
     productionBatchId: string;
     batchCode: string;
-    zoneName: string;
+    clusterName: string;
     siteName: string | null;
     weighedKg: number | null;
     retentionUntil: string | null;
@@ -263,7 +263,7 @@ export class SampleRemaindersService {
       stock_id: input.stockId,
       production_batch_id: input.productionBatchId,
       batch_code: input.batchCode,
-      zone_name: input.zoneName,
+      cluster_name: input.clusterName,
       site_name: input.siteName,
       weighed_kg: input.weighedKg,
       applied_kg: appliedKg,
@@ -413,7 +413,7 @@ export class SampleRemaindersService {
   private async siteSamples(): Promise<SiteSampleRow[]> {
     const { data, error } = await this.db
       .from('rainbow_site_composite_samples')
-      .select('id, production_batch_id, zone_site_id, remainder_kg')
+      .select('id, production_batch_id, cluster_site_id, remainder_kg')
       .order('collected_at', { ascending: false })
       .limit(500);
     if (error) throw new BadRequestException(error.message);
@@ -433,7 +433,7 @@ export class SampleRemaindersService {
   private async sites(): Promise<SiteRow[]> {
     const { data, error } = await this.db
       .from('closed_rainbow_production_batch_sites')
-      .select('production_batch_id, batch_code, zone_name, site_name, site_key')
+      .select('production_batch_id, batch_code, cluster_name, site_name, site_key')
       .limit(1000);
     if (error) throw new BadRequestException(error.message);
     return (data ?? []) as SiteRow[];

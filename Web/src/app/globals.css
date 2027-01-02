@@ -44,6 +44,7 @@
   --color-status-warning-bg: var(--status-warning-bg);
   --color-status-error: var(--status-error);
   --color-status-error-bg: var(--status-error-bg);
+  --radius-sheet: 22px;
   --font-sans: var(--font-satoshi), "Satoshi";
   --font-mono: var(--font-satoshi), "Satoshi";
 }

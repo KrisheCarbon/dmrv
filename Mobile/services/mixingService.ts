@@ -1,6 +1,5 @@
 import {
   mixingMaterialLabel,
-  rainbowDeliveryProblems,
   toPostgresJson,
   type AvailableMixingPyrolysisBatch,
   type FieldPhotoMetadata,
@@ -17,13 +16,13 @@ import {
   rowToMixingEntry,
   rowToMixingPyrolysisLink,
   rowToPyrolysisBatch,
-  syncQueueItemToRow,
   type MixingEntry,
 } from "../database/types";
 import { backendFetch, fetchMobileNetworkOverview } from "./backendApi";
 import { directoryKilnUses, directoryKontikkiIds } from "./phoneDirectory";
 import { uploadMixingEntryPhotos } from "../utils/mixingPhotoUpload";
 import { getCurrentIST } from "./trustedtime";
+import { assertDraftEditable, enqueueSyncItem } from "./syncQueueEnqueue";
 
 const LOCAL_SYNC_STATUS = "local";
 
@@ -33,7 +32,7 @@ export type MixingPyrolysisLinkView = {
   pyrolysisBatchLocalId: string | null;
   kontikkiCode: string | null;
   batchNumber: string | null;
-  zoneName: string | null;
+  clusterName: string | null;
   protocol: string | null;
   productionBatchId: string | null;
 };
@@ -186,7 +185,7 @@ export async function toMixingEntryView(entry: MixingEntry): Promise<MixingEntry
       pyrolysisBatchLocalId: link.pyrolysisBatchLocalId,
       kontikkiCode: link.kontikkiCode,
       batchNumber: link.batchNumber,
-      zoneName: link.zoneName,
+      clusterName: link.clusterName,
       protocol: link.protocol,
       productionBatchId: link.productionBatchId,
     })),
@@ -346,6 +345,8 @@ export type MixingEntryUpdate = {
 };
 
 export async function updateMixingEntryLocal(entryId: string, patch: MixingEntryUpdate) {
+  const entry = await findEntryOrThrow(entryId);
+  assertDraftEditable(entry.status, entry.uploadStatus);
   const db = await getDb();
   const columns: Record<string, unknown> = {};
 
@@ -410,6 +411,8 @@ export async function setMixingPyrolysisLinks(
   entryId: string,
   selected: SelectablePyrolysisBatch[],
 ) {
+  const entry = await findEntryOrThrow(entryId);
+  assertDraftEditable(entry.status, entry.uploadStatus);
   const db = await getDb();
 
   await db.withTransactionAsync(async () => {
@@ -422,7 +425,7 @@ export async function setMixingPyrolysisLinks(
         pyrolysisBatchLocalId: batch.localBatchId ?? null,
         kontikkiCode: batch.kontikki_code ?? null,
         batchNumber: batch.batch_number ?? null,
-        zoneName: batch.zone_name ?? null,
+        clusterName: batch.cluster_name ?? null,
         protocol: batch.protocol ?? null,
         productionBatchId: batch.production_batch_id ?? null,
       });
@@ -491,14 +494,14 @@ export async function listUnmixedMobileRunsForFarmer(
     kontikki_id: string;
     kontikki_code: string;
     batch_number: string | null;
-    zone_name: string | null;
+    cluster_name: string | null;
     protocol: "csi" | "rainbow";
   }>(
-    `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, zone_name, 'csi' AS protocol
+    `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, cluster_name, 'csi' AS protocol
      FROM pyrolysis_batches
      WHERE submission_status = 'submitted' AND source_farm_id = ?
      UNION ALL
-     SELECT server_id, id, kontikki_id, kontikki_code, batch_number, zone_name, 'rainbow' AS protocol
+     SELECT server_id, id, kontikki_id, kontikki_code, batch_number, cluster_name, 'rainbow' AS protocol
      FROM rainbow_pyrolysis_batches
      WHERE submission_status = 'submitted' AND source_farm_id = ?`,
     [farmId, farmId],
@@ -512,7 +515,7 @@ export async function listUnmixedMobileRunsForFarmer(
       batch_number: row.batch_number,
       kontikki_id: row.kontikki_id,
       kontikki_code: row.kontikki_code,
-      zone_name: row.zone_name,
+      cluster_name: row.cluster_name,
       protocol: row.protocol,
       source: "local",
       localBatchId: row.id,
@@ -561,25 +564,8 @@ export async function listMobileKilnRunFarmers(): Promise<
 export function validateMixingEntry(view: MixingEntryView): string[] {
   const errors: string[] = [];
 
-  if (!view.farmId) {
-    errors.push(
-      view.kilnUse === "mobile"
-        ? "Select a farmer who already finished a kiln run."
-        : "Choose the farmer this mix is for.",
-    );
-  }
   if (view.locationLat == null || view.locationLng == null) {
     errors.push("Capture mixing location (GPS or map).");
-  }
-  const mobileMix = view.kilnUse === "mobile";
-  if (mobileMix && view.pyrolysisLinks.length === 0) {
-    errors.push("Select the finished kiln runs in this mix.");
-  }
-  if (!mobileMix && view.bagScans.length === 0) {
-    errors.push("Scan the QR on each packed biochar bag.");
-  }
-  if (!mobileMix && view.pyrolysisLinks.length === 0) {
-    errors.push("The scanned bags are not linked to a kiln run.");
   }
   if (!view.biocharPhotoLocalUri) errors.push("Biochar photo is required.");
   if (!view.materialType) errors.push("Select mixing material.");
@@ -588,27 +574,6 @@ export function validateMixingEntry(view: MixingEntryView): string[] {
   }
   if (!view.substratePhotoLocalUri) errors.push("Substrate material photo is required.");
   if (!view.mixingPhotoLocalUri) errors.push("Mixing photo is required.");
-  if (!mobileMix && view.pyrolysisLinks.some((link) => link.protocol === "rainbow")) {
-    errors.push(
-      ...rainbowDeliveryProblems({
-        bagCode: view.bagCode,
-        bagQrCodes: view.bagScans.map((scan) => scan.qrCode),
-        biocharKg:
-          view.bagScans.length > 0
-            ? view.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0)
-            : view.biocharKg,
-        buyerName: view.buyerName,
-        buyerContact: view.buyerContact,
-        address: view.locationAddress,
-        productionBatchIds:
-          view.bagScans.length > 0
-            ? view.bagScans.map((scan) => scan.productionBatchId || scan.productionBatchLabel)
-            : view.pyrolysisLinks
-                .filter((link) => link.protocol === "rainbow")
-                .map((link) => link.productionBatchId),
-      }),
-    );
-  }
 
   return errors;
 }
@@ -628,32 +593,7 @@ export async function submitMixingEntry(entryId: string) {
     ["submitted", "pending", Date.now(), entryId],
   );
 
-  const existing = await db.getAllAsync<any>(
-    "SELECT * FROM sync_queue WHERE entity_type = ? AND entity_local_id = ?",
-    ["mixing_entry", entryId],
-  );
-
-  const failed = existing.find((item) => item.status === "failed");
-
-  if (failed) {
-    await db.runAsync(
-      "UPDATE sync_queue SET status = ?, retries = ?, error_message = NULL WHERE id = ?",
-      ["pending", 0, failed.id],
-    );
-  } else if (existing.length === 0) {
-    const row = syncQueueItemToRow({
-      entityType: "mixing_entry",
-      entityLocalId: entryId,
-      operation: "create",
-      status: "pending",
-      retries: 0,
-      errorMessage: null,
-      createdAt: Date.now(),
-    });
-    const { sql, args } = buildInsert("sync_queue", { id: generateId(), ...row });
-    await db.runAsync(sql, args);
-  }
-
+  await enqueueSyncItem("mixing_entry", entryId, "create");
   void triggerBackgroundSync();
 }
 
@@ -703,7 +643,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batchNumber ?? null,
       kontikki_id: row.kontikkiId,
       kontikki_code: row.kontikkiCode,
-      zone_name: row.zoneName ?? null,
+      cluster_name: row.clusterName ?? null,
       yield_percent: row.yieldPercent ?? null,
       sample_qr_code: row.sampleQrCode ?? null,
       generated_batch_code: row.generatedBatchCode ?? null,
@@ -722,11 +662,11 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
     batch_number: string | null;
     generated_batch_code: string | null;
     sample_qr_code: string | null;
-    zone_name: string | null;
+    cluster_name: string | null;
     yield_percent: number | null;
   }>(
     `SELECT server_id, id, kontikki_id, kontikki_code, batch_number, generated_batch_code,
-            sample_qr_code, zone_name, yield_percent
+            sample_qr_code, cluster_name, yield_percent
      FROM rainbow_pyrolysis_batches
      WHERE submission_status = 'submitted' AND server_id IS NOT NULL`,
   );
@@ -747,7 +687,7 @@ export async function fetchAvailablePyrolysisBatches(): Promise<SelectablePyroly
       batch_number: row.batch_number,
       kontikki_id: row.kontikki_id,
       kontikki_code: row.kontikki_code,
-      zone_name: row.zone_name,
+      cluster_name: row.cluster_name,
       yield_percent: row.yield_percent,
       sample_qr_code: row.sample_qr_code,
       generated_batch_code: row.generated_batch_code,
@@ -776,12 +716,6 @@ export async function syncMixingEntry(entry: MixingEntry) {
   }
 
   const mobileMix = view.kilnUse === "mobile";
-  if (mobileMix && view.pyrolysisLinks.length === 0) {
-    throw new Error("Select the finished kiln runs in this mix.");
-  }
-  if (!mobileMix && view.pyrolysisLinks.length === 0) {
-    throw new Error("At least one pyrolysis batch must be linked before sync.");
-  }
 
   const uploadedPhotos = await uploadMixingEntryPhotos(entry.id, {
     biochar_photo_local_uri: view.biocharPhotoLocalUri,
@@ -791,6 +725,18 @@ export async function syncMixingEntry(entry: MixingEntry) {
     mixing_photo_local_uri: view.mixingPhotoLocalUri,
     mixing_photo_url: view.mixingPhotoUrl,
   });
+  await db.runAsync(
+    `UPDATE mixing_entries
+     SET biochar_photo_url = ?, substrate_photo_url = ?, mixing_photo_url = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      uploadedPhotos.biochar_photo_url ?? view.biocharPhotoUrl,
+      uploadedPhotos.substrate_photo_url ?? view.substratePhotoUrl,
+      uploadedPhotos.mixing_photo_url ?? view.mixingPhotoUrl,
+      Date.now(),
+      entry.id,
+    ],
+  );
 
   const payload: CreateMixingEntryPayload = {
     started_at: view.startedAt,
@@ -808,27 +754,13 @@ export async function syncMixingEntry(entry: MixingEntry) {
     substrate_photo_metadata: view.substratePhotoMetadata,
     mixing_photo_url: uploadedPhotos.mixing_photo_url,
     mixing_photo_metadata: view.mixingPhotoMetadata,
-    bag_code: mobileMix ? null : view.bagCode,
-    bag_qr_codes: mobileMix ? [] : view.bagScans.map((scan) => scan.qrCode),
-    biochar_kg: mobileMix
-      ? null
-      : view.bagScans.length
-        ? view.bagScans.reduce((sum, scan) => sum + scan.weightKg, 0)
-        : view.biocharKg,
-    buyer_name: mobileMix ? null : view.buyerName,
-    buyer_contact: mobileMix ? null : view.buyerContact,
+    bag_code: null,
+    bag_qr_codes: [],
+    biochar_kg: view.biocharKg,
+    buyer_name: null,
+    buyer_contact: null,
     kiln_use: mobileMix ? "mobile" : null,
-    pyrolysis_batch_ids: mobileMix
-      ? [...new Set(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId))]
-      : view.bagScans.some((scan) => scan.pyrolysisBatchServerId)
-        ? [
-            ...new Set(
-              view.bagScans
-                .map((scan) => scan.pyrolysisBatchServerId)
-                .filter((id): id is string => Boolean(id)),
-            ),
-          ]
-        : view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId),
+    pyrolysis_batch_ids: [...new Set(view.pyrolysisLinks.map((link) => link.pyrolysisBatchServerId))],
   };
 
   const created = await backendFetch<MixingEntryRecord>("/mixing-entries", {

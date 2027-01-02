@@ -6,6 +6,8 @@ import type { ClusterVillageInput, ClusterVillageRecord } from "@krishecarbon/sh
 
 export interface ClusterSavePayload {
   name: string;
+  registry: string;
+  operation_model?: string | null;
   villages: ClusterVillageInput[];
   supervisor_ids: string[];
   climapreneur_ids: string[];

@@ -12,6 +12,8 @@ android/app/build/
 android/build/
 android/.gradle/
 android/app/.cxx/
+android/**/.cxx/
+android/**/build/
 android/local.properties
 ios/Pods/
 ios/build/

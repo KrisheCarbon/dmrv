@@ -13,7 +13,7 @@ import {
   normalizeKontikkiPhotoPaths,
 } from "@/lib/uploadKontikkiAssets";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "../kontikkiLib";
-import { formatZoneRegistry } from "../../zones/zoneLib";
+import { formatClusterRegistry } from "../../clusters/clusterLib";
 import type { KontikkiDetail } from "@/types";
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -129,9 +129,9 @@ export default function KontikkiViewPage() {
     return <p className="text-sm text-red-600">Kontikki not found.</p>;
   }
 
-  const zone = Array.isArray(data.zone)
-    ? data.zone[0]
-    : data.zone;
+  const cluster = Array.isArray(data.cluster)
+    ? data.cluster[0]
+    : data.cluster;
 
   const topPhotos = normalizeKontikkiPhotoPaths(
     data.top_photo_urls,
@@ -195,14 +195,14 @@ export default function KontikkiViewPage() {
           <DetailRow label="Kontikki name">
             {data.kontikki_name?.trim() || "—"}
           </DetailRow>
-          <DetailRow label="Under the zone">
+          <DetailRow label="Under the cluster">
             {data.use_model === "mobile" ? "Mobile" : data.use_model === "hub" ? "Hub" : "—"}
           </DetailRow>
           <DetailRow label="Hub site">
             {(() => {
-              const site = Array.isArray(data.zone_site)
-                ? data.zone_site[0]
-                : data.zone_site;
+              const site = Array.isArray(data.cluster_site)
+                ? data.cluster_site[0]
+                : data.cluster_site;
               return site?.site_name?.trim() || "—";
             })()}
           </DetailRow>
@@ -226,21 +226,21 @@ export default function KontikkiViewPage() {
             )}
           </DetailRow>
 
-          <DetailRow label="Zone">
-            {zone?.id || data.zone_id ? (
+          <DetailRow label="Cluster">
+            {cluster?.id || data.cluster_id ? (
               <Link
-                href={`/network/zones/${zone?.id ?? data.zone_id}`}
+                href={`/network/clusters/${cluster?.id ?? data.cluster_id}`}
                 className="font-medium text-brand-dark hover:underline"
               >
-                {zone?.name ?? "View zone"}
+                {cluster?.name ?? "View cluster"}
               </Link>
             ) : (
               "—"
             )}
-            {zone?.registry ? (
+            {cluster?.registry ? (
               <span className="mt-1 block text-xs text-neutral-500">
-                {formatZoneRegistry(zone.registry)}
-                {zone.registry === "rainbow" || zone.registry === "both"
+                {formatClusterRegistry(cluster.registry)}
+                {cluster.registry === "rainbow" || cluster.registry === "both"
                   ? " · hardware module ID is required"
                   : ""}
               </span>

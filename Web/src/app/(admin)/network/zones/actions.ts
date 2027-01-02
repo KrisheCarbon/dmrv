@@ -4,21 +4,10 @@ import { backendFetch, backendQuery } from "@/lib/backendApi";
 import type { ZoneDetail } from "@/types";
 import type { ZoneSavePayload } from "./zoneLib";
 
-export type { ZoneSavePayload, ZoneSitePayload } from "./zoneLib";
-
-export interface ZoneClusterClaim {
-  cluster_id: string;
-  zone_id: string;
-  zone_name: string;
-  model: "hub" | "mobile";
-}
+export type { ZoneSavePayload } from "./zoneLib";
 
 export async function listZones() {
   return backendQuery<ZoneDetail[]>("/zones");
-}
-
-export async function listZoneClusterClaims() {
-  return backendQuery<ZoneClusterClaim[]>("/zones/cluster-claims");
 }
 
 export async function getZone(id: string) {

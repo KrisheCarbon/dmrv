@@ -1,27 +1,39 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import PrimaryButton from "./PrimaryButton";
 import { colors, fonts, radius, spacing, typeScale } from "../constants/theme";
 import type { ClusterRecordCard } from "../services/clusterRecords";
 
-/** Submitted work from other people this user can see. View only. */
+/** Submitted work from other people this user can see. */
 export default function ClusterRecordList({
   title,
-  note = "Visible to this cluster. Submitted entries cannot be edited.",
+  note,
   rows,
+  onEdit,
+  editingId,
 }: {
   title: string;
   note?: string;
   rows: ClusterRecordCard[];
+  onEdit?: (id: string) => void;
+  editingId?: string | null;
 }) {
   if (rows.length === 0) return null;
   return (
     <View style={styles.wrap}>
       <Text style={styles.heading}>{title}</Text>
-      <Text style={styles.note}>{note}</Text>
+      {note ? <Text style={styles.note}>{note}</Text> : null}
       {rows.map((row) => (
         <View key={row.id} style={styles.card}>
           <Text style={styles.title}>{row.title}</Text>
           {row.subtitle ? <Text style={styles.subtitle}>{row.subtitle}</Text> : null}
+          {onEdit ? (
+            <PrimaryButton
+              title="Edit"
+              onPress={() => onEdit(row.id)}
+              loading={editingId === row.id}
+            />
+          ) : null}
         </View>
       ))}
     </View>
@@ -49,7 +61,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   title: {
     fontFamily: fonts.medium,

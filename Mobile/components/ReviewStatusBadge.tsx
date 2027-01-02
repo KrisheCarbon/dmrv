@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import { fonts, radius, spacing } from "../constants/theme";
+import { fonts, radius, spacing, typeScale } from "../constants/theme";
 import {
   reviewStatusColors,
   reviewStatusLabel,
@@ -28,11 +28,10 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    paddingVertical: spacing.xs,
   },
   label: {
     fontFamily: fonts.medium,
-    fontSize: 11,
-    letterSpacing: 0.2,
+    fontSize: typeScale.label,
   },
 });

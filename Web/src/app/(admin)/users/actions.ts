@@ -275,23 +275,23 @@ export interface RoleChangeNamedItem {
 export interface RoleChangeKontikkiItem {
   id: string;
   code: string;
-  zoneId: string | null;
-  zoneName: string;
+  clusterId: string | null;
+  clusterName: string;
 }
 
 export interface RoleChangeImpact {
   currentRole: string;
   operatorKontikkis: RoleChangeKontikkiItem[];
-  supervisedZones: RoleChangeNamedItem[];
+  supervisedClusters: RoleChangeNamedItem[];
   pendingSoilSamples: number;
   hasBankAccount: boolean;
-  zones: RoleChangeNamedItem[];
+  clusters: RoleChangeNamedItem[];
   otherSupervisors: RoleChangeNamedItem[];
 }
 
 export interface RoleChangePlan {
   keepOperatorAssignments: boolean;
-  zoneIds: string[];
+  clusterIds: string[];
   reassignSoilSamplesTo: string | null;
 }
 
@@ -299,7 +299,7 @@ function asName(
   value: { name?: string } | { name?: string }[] | null | undefined,
 ): string {
   const row = Array.isArray(value) ? value[0] : value;
-  return row?.name?.trim() || "Unnamed zone";
+  return row?.name?.trim() || "Unnamed cluster";
 }
 
 async function getUserRoleChangeImpactOrThrow(
@@ -321,7 +321,7 @@ async function getUserRoleChangeImpactOrThrow(
     supervisorLinks,
     soilCount,
     bankAccount,
-    zones,
+    clusters,
     supervisors,
   ] = await Promise.all([
     (await rows())
@@ -329,8 +329,8 @@ async function getUserRoleChangeImpactOrThrow(
       .select("kontikki_id")
       .eq("operator_id", id),
     (await rows())
-      .from("zone_supervisors")
-      .select("zone_id")
+      .from("cluster_supervisors")
+      .select("cluster_id")
       .eq("supervisor_id", id),
     (await rows())
       .from("soil_tests")
@@ -343,7 +343,7 @@ async function getUserRoleChangeImpactOrThrow(
       .eq("user_id", id)
       .maybeSingle(),
     (await rows())
-      .from("zones")
+      .from("clusters")
       .select("id, name")
       .order("name"),
     (await rows())
@@ -358,7 +358,7 @@ async function getUserRoleChangeImpactOrThrow(
   if (supervisorLinks.error) throw new Error(supervisorLinks.error.message);
   if (soilCount.error) throw new Error(soilCount.error.message);
   if (bankAccount.error) throw new Error(bankAccount.error.message);
-  if (zones.error) throw new Error(zones.error.message);
+  if (clusters.error) throw new Error(clusters.error.message);
   if (supervisors.error) throw new Error(supervisors.error.message);
 
   const kontikkiIds = (operatorLinks.data ?? []).map(
@@ -370,7 +370,7 @@ async function getUserRoleChangeImpactOrThrow(
     const { data: kontikkis, error: kontikkiError } = await (await rows())
       .from("kontikkis")
       .select(
-        "id, kontikki_code, zone_id, zone:zones ( id, name )",
+        "id, kontikki_code, cluster_id, cluster:clusters ( id, name )",
       )
       .in("id", kontikkiIds)
       .order("kontikki_code");
@@ -378,36 +378,36 @@ async function getUserRoleChangeImpactOrThrow(
     if (kontikkiError) throw new Error(kontikkiError.message);
 
     operatorKontikkis = (kontikkis ?? []).map((row) => {
-      const zone = Array.isArray(row.zone)
-        ? row.zone[0]
-        : row.zone;
+      const cluster = Array.isArray(row.cluster)
+        ? row.cluster[0]
+        : row.cluster;
       return {
         id: row.id,
         code: row.kontikki_code,
-        zoneId: (row.zone_id as string | null) ?? zone?.id ?? null,
-        zoneName: asName(zone),
+        clusterId: (row.cluster_id as string | null) ?? cluster?.id ?? null,
+        clusterName: asName(cluster),
       };
     });
   }
 
-  const zoneNameById = new Map(
-    (zones.data ?? []).map((row) => [row.id as string, asName(row)]),
+  const clusterNameById = new Map(
+    (clusters.data ?? []).map((row) => [row.id as string, asName(row)]),
   );
-  const supervisedZones = (supervisorLinks.data ?? []).map((row) => {
-    const zoneId = row.zone_id as string;
+  const supervisedClusters = (supervisorLinks.data ?? []).map((row) => {
+    const clusterId = row.cluster_id as string;
     return {
-      id: zoneId,
-      name: zoneNameById.get(zoneId) ?? "Unnamed zone",
+      id: clusterId,
+      name: clusterNameById.get(clusterId) ?? "Unnamed cluster",
     };
   });
 
   return {
     currentRole: target.role,
     operatorKontikkis,
-    supervisedZones,
+    supervisedClusters,
     pendingSoilSamples: soilCount.count ?? 0,
     hasBankAccount: Boolean(bankAccount.data),
-    zones: (zones.data ?? []).map((row) => ({
+    clusters: (clusters.data ?? []).map((row) => ({
       id: row.id as string,
       name: asName(row),
     })),
@@ -427,26 +427,26 @@ async function applyRoleChangePlan(
   if (!isClimapreneurSupervisorSwap(fromRole, toRole)) return;
 
   const keepOperators = plan?.keepOperatorAssignments ?? true;
-  const zoneIds = [...new Set(plan?.zoneIds ?? [])].filter(Boolean);
+  const clusterIds = [...new Set(plan?.clusterIds ?? [])].filter(Boolean);
 
   if (toRole === "supervisor") {
-    if (zoneIds.length === 0) {
+    if (clusterIds.length === 0) {
       throw new Error(
-        "Assign at least one zone. Supervisors belong to a zone site.",
+        "Assign at least one cluster. Supervisors belong to a cluster site.",
       );
     }
 
     const { error: deleteError } = await (await rows())
-      .from("zone_supervisors")
+      .from("cluster_supervisors")
       .delete()
       .eq("supervisor_id", userId);
     if (deleteError) throw new Error(deleteError.message);
 
     const { error: insertError } = await (await rows())
-      .from("zone_supervisors")
+      .from("cluster_supervisors")
       .insert(
-        zoneIds.map((zone_id) => ({
-          zone_id,
+        clusterIds.map((cluster_id) => ({
+          cluster_id,
           supervisor_id: userId,
         })),
       );
@@ -478,7 +478,7 @@ async function applyRoleChangePlan(
     }
 
     const { error: unlinkError } = await (await rows())
-      .from("zone_supervisors")
+      .from("cluster_supervisors")
       .delete()
       .eq("supervisor_id", userId);
     if (unlinkError) throw new Error(unlinkError.message);

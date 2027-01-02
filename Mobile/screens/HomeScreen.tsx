@@ -67,7 +67,7 @@ const BASE_MODULES = [
   {
     id: "packing",
     title: "Packing",
-    desc: "Pack hub-kiln biochar into bags and scan each bag QR",
+    desc: "Scan the bag QR, photograph the bag, and weigh it",
     active: true,
     screen: "PackingDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
@@ -76,7 +76,7 @@ const BASE_MODULES = [
   {
     id: "mixing",
     title: "Mixing",
-    desc: "Record mixing & application details",
+    desc: "Record material and mixing photos",
     active: true,
     screen: "MixingDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
@@ -84,8 +84,8 @@ const BASE_MODULES = [
   },
   {
     id: "application",
-    title: "Application",
-    desc: "Record biochar application on farms",
+    title: "Delivery",
+    desc: "Scan packed bags for a farmer and take the delivery photo",
     active: true,
     screen: "ApplicationDashboard",
     roles: ["admin", "manager", "supervisor", "climapreneur"],
@@ -118,7 +118,7 @@ const BASE_MODULES = [
   {
     id: "inspections",
     title: "Inspections",
-    desc: "Zone visits, reports, and photos",
+    desc: "Cluster visits, reports, and photos",
     active: true,
     screen: "Inspections",
     roles: ["admin", "manager"]
@@ -129,14 +129,6 @@ const BASE_MODULES = [
     desc: "Production batches, site samples, and the final lab sample",
     active: true,
     screen: "SiteCompositeSample",
-    roles: ["admin", "manager", "supervisor"]
-  },
-  {
-    id: "sample-remainder",
-    title: "Sample remainder",
-    desc: "Weigh leftover sample biochar and apply it",
-    active: true,
-    screen: "SampleRemainder",
     roles: ["admin", "manager", "supervisor"]
   }
 ];
@@ -163,6 +155,10 @@ const TONE = {
     text: colors.textSecondary
   }
 };
+
+function firstName(fullName: string) {
+  return fullName.trim().split(/\s+/)[0] || "";
+}
 
 function formatLastSynced(syncedAt: number | null) {
   if (!syncedAt) return "Not synced yet";
@@ -281,7 +277,6 @@ export default function HomeScreen({ navigation }) {
   const [directorySyncedAt, setDirectorySyncedAt] = useState<number | null>(null);
   const [inProgressPyrolysis, setInProgressPyrolysis] = useState([]);
   const [unreadUpdates, setUnreadUpdates] = useState(0);
-  const [latestUpdateTitle, setLatestUpdateTitle] = useState<string | null>(null);
   const [kilnUses, setKilnUses] = useState<{ hub: boolean; mobile: boolean } | null>(null);
 
   useEffect(() => {
@@ -297,19 +292,20 @@ export default function HomeScreen({ navigation }) {
       profile = await getUserProfile();
       setUserRole(profile);
       if (profile) {
-        setUserName(profile.full_name);
+        setUserName(firstName(profile.full_name));
       }
     } finally {
       setLoading(false);
     }
 
     try {
-      const [summary, pyrolysisSync, mixingSync, applicationSync, biomassSync] = await Promise.all([
+      const [summary, pyrolysisSync, mixingSync, applicationSync, biomassSync, packingSync] = await Promise.all([
         getSyncStatusSummary(profile?.id, profile?.role),
         getEntitySyncSummary("pyrolysis_sessions", profile?.id),
         getEntitySyncSummary("mixing_entries", profile?.id),
         getEntitySyncSummary("application_entries", profile?.id),
-        getEntitySyncSummary("biomass_collections", profile?.id)
+        getEntitySyncSummary("biomass_collections", profile?.id),
+        getEntitySyncSummary("packed_biochar_bags", profile?.id)
       ]);
       setSync(summary);
       setSyncByModule({
@@ -317,7 +313,8 @@ export default function HomeScreen({ navigation }) {
         pyrolysis: pyrolysisSync,
         mixing: mixingSync,
         application: applicationSync,
-        biomass: biomassSync
+        biomass: biomassSync,
+        packing: packingSync
       });
 
       if (profile?.id) {
@@ -350,9 +347,6 @@ export default function HomeScreen({ navigation }) {
     try {
       const inbox = await listUpdateInbox();
       setUnreadUpdates(inbox.unread_count);
-      setLatestUpdateTitle(
-        inbox.messages.find((message) => !message.read)?.title ?? null
-      );
     } catch {
       // Updates need a connection. The home screen still works offline.
     }
@@ -433,7 +427,11 @@ export default function HomeScreen({ navigation }) {
     }
   }
 
+  const canClearOfflineData =
+    userRole?.role === "admin" || userRole?.role === "manager";
+
   async function handleClearOfflineData() {
+    if (!canClearOfflineData) return;
     setMenuVisible(false);
     Alert.alert(
       "Clear offline data",
@@ -448,10 +446,7 @@ export default function HomeScreen({ navigation }) {
               await resetOfflineAppData();
               setDismissedCardIds([]);
               await loadSummary();
-              Alert.alert(
-                "Offline data cleared",
-                "WatermelonDB and local photos on this device were removed."
-              );
+              Alert.alert("Offline data deleted");
             } catch (error) {
               Alert.alert(
                 "Could not clear data",
@@ -498,74 +493,40 @@ export default function HomeScreen({ navigation }) {
         contentContainerStyle={styles.content}
       >
         <View style={styles.topBar}>
-          <View style={styles.topBarLeft}>
+          <View style={styles.brandLockup}>
             <Image
               source={logos.symbolWhiteBg}
               style={styles.logoMark}
               resizeMode="contain"
             />
-            <Text style={styles.greeting} numberOfLines={2}>
-              Hello{userName ? `, ${userName}` : ""}
+            <Text style={styles.brandName} numberOfLines={1}>
+              KriSHE Carbon
             </Text>
           </View>
-          <View style={styles.topActions}>
-            <TouchableOpacity
-              style={styles.bellBtn}
-              onPress={() => navigation.navigate("Updates")}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={
-                unreadUpdates > 0
-                  ? `Updates, ${unreadUpdates} unread`
-                  : "Updates, no unread messages"
-              }
-            >
-              <View style={styles.bellBody} />
-              <View style={styles.bellBase} />
-              {unreadUpdates > 0 ? <View style={styles.bellDot} /> : null}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.profileBtn}
-              onPress={() => {
-                void openMenu();
-              }}
-              activeOpacity={0.85}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.profileRole} numberOfLines={1}>
-                {userRole?.role_label || "···"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {unreadUpdates > 0 ? (
-          <Pressable
-            style={styles.updateCard}
-            onPress={() => navigation.navigate("Updates")}
+          <TouchableOpacity
+            style={styles.profileBtn}
+            onPress={() => {
+              void openMenu();
+            }}
+            activeOpacity={0.85}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
             accessibilityLabel={
-              unreadUpdates === 1
-                ? "1 new update"
-                : `${unreadUpdates} new updates`
+              unreadUpdates > 0
+                ? `${userRole?.role_label || "Menu"}, ${unreadUpdates} unread notifications`
+                : userRole?.role_label || "Menu"
             }
           >
-            <View style={styles.updateDot} />
-            <View style={styles.updateCopy}>
-              <Text style={styles.updateTitle}>
-                {unreadUpdates === 1
-                  ? "New update"
-                  : `${unreadUpdates} new updates`}
-              </Text>
-              {latestUpdateTitle ? (
-                <Text style={styles.updatePreview} numberOfLines={2}>
-                  {latestUpdateTitle}
-                </Text>
-              ) : null}
-            </View>
-            <Text style={styles.updateChevron}>›</Text>
-          </Pressable>
-        ) : null}
+            <Text style={styles.profileRole} numberOfLines={1}>
+              {userRole?.role_label || "···"}
+            </Text>
+            {unreadUpdates > 0 ? <View style={styles.notifyUnreadDot} /> : null}
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.greeting} numberOfLines={1}>
+          Hello{userName ? `, ${userName}` : ""}
+        </Text>
 
         {showHeroCard && heroCard ? (
           <View style={styles.heroCard}>
@@ -688,13 +649,17 @@ export default function HomeScreen({ navigation }) {
               style={styles.menuItem}
               onPress={() => {
                 setMenuVisible(false);
-                Alert.alert(
-                  "Profile",
-                  "Profile settings will be available in a future update."
-                );
+                navigation.navigate("Updates");
               }}
             >
-              <Text style={styles.menuItemText}>Profile</Text>
+              <Text style={styles.menuItemText}>Notifications</Text>
+              {unreadUpdates > 0 ? (
+                <Text style={styles.menuSyncTime} numberOfLines={1}>
+                  {unreadUpdates === 1
+                    ? "1 unread"
+                    : `${unreadUpdates} unread`}
+                </Text>
+              ) : null}
             </TouchableOpacity>
 
             {userRole?.role &&
@@ -727,15 +692,21 @@ export default function HomeScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.menuItem, styles.menuItemDangerSection]}
-              onPress={handleClearOfflineData}
-            >
-              <Text style={styles.menuItemDanger}>Clear offline data</Text>
-            </TouchableOpacity>
+            {canClearOfflineData ? (
+              <TouchableOpacity
+                style={[styles.menuItem, styles.menuItemDangerSection]}
+                onPress={handleClearOfflineData}
+              >
+                <Text style={styles.menuItemDanger}>Clear offline data</Text>
+              </TouchableOpacity>
+            ) : null}
 
             <TouchableOpacity
-              style={[styles.menuItem, styles.menuItemLast]}
+              style={[
+                styles.menuItem,
+                styles.menuItemLast,
+                !canClearOfflineData && styles.menuItemDangerSection,
+              ]}
               onPress={handleLogout}
             >
               <Text style={styles.menuItemDanger}>Log out</Text>
@@ -774,10 +745,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     gap: spacing.sm
   },
-  topBarLeft: {
+  brandLockup: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -785,98 +756,36 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm
   },
   logoMark: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     backgroundColor: colors.white
   },
-  topActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm
+  brandName: {
+    flexShrink: 1,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body,
+    color: colors.brunswick
   },
-  bellBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.brunswick,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  bellBody: {
-    width: 14,
-    height: 12,
-    borderWidth: 2,
-    borderColor: colors.brunswick,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2
-  },
-  bellBase: {
-    width: 18,
-    height: 2,
-    marginTop: 2,
-    borderRadius: 1,
-    backgroundColor: colors.brunswick
-  },
-  bellDot: {
+  notifyUnreadDot: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    width: 10,
-    height: 10,
+    right: 2,
+    bottom: 2,
+    width: 12,
+    height: 12,
     borderRadius: radius.pill,
-    backgroundColor: colors.success,
+    backgroundColor: colors.warning,
     borderWidth: 2,
     borderColor: colors.white
   },
-  updateCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.successBg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    minHeight: 48
-  },
-  updateDot: {
-    width: 10,
-    height: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.success
-  },
-  updateCopy: {
-    flex: 1
-  },
-  updateTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.body,
-    color: colors.success
-  },
-  updatePreview: {
-    marginTop: 2,
-    fontFamily: fonts.regular,
-    fontSize: typeScale.label,
-    color: colors.text
-  },
-  updateChevron: {
-    fontSize: typeScale.title,
-    color: colors.textSecondary
-  },
   profileBtn: {
-    minWidth: 48,
-    maxWidth: 140,
+    minWidth: 56,
+    maxWidth: 148,
     height: 48,
     borderRadius: radius.pill,
     backgroundColor: colors.chartreuse,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.sm
+    paddingHorizontal: spacing.md
   },
   profileRole: {
     fontFamily: fonts.bold,
@@ -886,12 +795,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3
   },
   greeting: {
-    flex: 1,
     fontSize: typeScale.title,
     fontFamily: fonts.bold,
     color: colors.brunswick,
     letterSpacing: -0.5,
-    lineHeight: 28
+    lineHeight: 28,
+    marginBottom: spacing.lg
   },
   heroCard: {
     backgroundColor: colors.brunswick,

@@ -8,7 +8,11 @@ import {
   updateCluster,
 } from "./actions";
 import type { ClusterDetail, ClusterPerson, ClusterVillage } from "@/types";
-import { villagePlaceLine, type ClusterVillageInput } from "@krishecarbon/shared";
+import {
+  villagePlaceLine,
+  type ClusterVillageInput,
+} from "@krishecarbon/shared";
+import { formatClusterRegistry } from "./clusterLib";
 import { unwrapQuery } from "@/lib/queryResult";
 
 interface ClusterFormProps {
@@ -24,7 +28,7 @@ const inputClass =
   "w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20";
 const labelClass = "text-sm font-medium text-neutral-700";
 const sectionEyebrowClass =
-  "text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-400";
+  "text-xs font-medium uppercase tracking-[0.18em] text-neutral-500";
 
 function personLabel(person: ClusterPerson) {
   const name = person.full_name.trim() || "Unnamed";
@@ -139,6 +143,9 @@ export default function ClusterForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState(data?.name ?? "");
+  const [registry, setRegistry] = useState(data?.registry ?? "");
+  const [operationModel, setOperationModel] = useState(data?.operation_model ?? "");
+  const registryLocked = Boolean(isEdit && data?.registry);
   const [villageDraft, setVillageDraft] = useState<ClusterVillageInput>(
     emptyVillageDraft,
   );
@@ -219,6 +226,10 @@ export default function ClusterForm({
       setError("Cluster name is required.");
       return;
     }
+    if (registry !== "csi" && registry !== "rainbow" && registry !== "both") {
+      setError("Choose CSI or Rainbow.");
+      return;
+    }
     if (villages.length === 0) {
       setError("Add at least one village.");
       return;
@@ -227,6 +238,8 @@ export default function ClusterForm({
     setLoading(true);
     const payload = {
       name: name.trim(),
+      registry,
+      operation_model: operationModel || null,
       villages,
       supervisor_ids: supervisorIds,
       climapreneur_ids: climapreneurIds,
@@ -257,7 +270,7 @@ export default function ClusterForm({
             Cluster details
           </h3>
           <p className="mt-1 text-sm text-neutral-500">
-            Name the cluster, add the villages it covers with their location,
+            Name the cluster, choose CSI or Rainbow, add the villages it covers,
             and assign the field team on the ground.
           </p>
         </div>
@@ -270,6 +283,42 @@ export default function ClusterForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className={labelClass}>Registry *</label>
+          <select
+            className={inputClass}
+            value={registry}
+            disabled={registryLocked}
+            onChange={(event) => setRegistry(event.target.value)}
+          >
+            <option value="">Select CSI or Rainbow</option>
+            <option value="csi">CSI</option>
+            <option value="rainbow">Rainbow</option>
+            {registry === "both" ? (
+              <option value="both">{formatClusterRegistry("both")}</option>
+            ) : null}
+          </select>
+          <p className="text-xs text-neutral-500">
+            {registryLocked
+              ? "Registry cannot be changed after it is set. CSI and Rainbow use different production records."
+              : "This decides whether field staff run CSI or Rainbow pyrolysis for this cluster."}
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className={labelClass}>Operating model</label>
+          <select
+            className={inputClass}
+            value={operationModel}
+            onChange={(event) => setOperationModel(event.target.value)}
+          >
+            <option value="">Not set</option>
+            <option value="hub">Hub</option>
+            <option value="mobile">Mobile</option>
+            <option value="both">Hub and mobile</option>
+          </select>
         </div>
       </section>
 

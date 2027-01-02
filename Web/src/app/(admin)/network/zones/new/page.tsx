@@ -20,7 +20,7 @@ export default function NewZonePage() {
           Add zone
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          Register a new zone, assign supervisors, and upload documents.
+          Register a new zone, its zone head, and documents.
         </p>
       </div>
 

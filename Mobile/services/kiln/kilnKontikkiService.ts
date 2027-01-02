@@ -7,7 +7,7 @@ export interface KilnKontikkiOption {
   id: string;
   kontikki_code: string;
   module_id: string;
-  zone_name?: string | null;
+  cluster_name?: string | null;
   status: string;
 }
 
@@ -19,7 +19,7 @@ function mapKontikki(row: NetworkKontikki): KilnKontikkiOption | null {
     id: row.id,
     kontikki_code: row.kontikki_code,
     module_id: moduleId,
-    zone_name: row.zone?.name ?? null,
+    cluster_name: row.cluster?.name ?? null,
     status: row.status,
   };
 }
