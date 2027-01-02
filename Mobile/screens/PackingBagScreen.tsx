@@ -8,6 +8,7 @@ import {
 import ScreenHeader, { ScreenShell } from "../components/ScreenHeader";
 import KeyboardSafeScroll from "../components/KeyboardSafeScroll";
 import FormInput from "../components/FormInput";
+import FormPicker from "../components/FormPicker";
 import PrimaryButton from "../components/PrimaryButton";
 import PyrolysisPhotoSlot from "../components/PyrolysisPhotoSlot";
 import QrScannedNotice, { useQrScannedNotice } from "../components/QrScannedNotice";
@@ -21,11 +22,13 @@ import {
   deletePackedDraft,
   findPackedBagByQr,
   getPackedBag,
+  listPackableRuns,
   packedBagHasContent,
   packedBagReady,
   parseBagMetadata,
   submitPackedBag,
   updatePackedBagLocal,
+  type PackableRun,
 } from "../services/packingService";
 import { useQrScanner } from "../hooks/useQrScanner";
 import { readQrCodeFromPhoto } from "../utils/readQrCode";
@@ -34,6 +37,9 @@ export default function PackingBagScreen({ navigation, route }) {
   const bagId = route.params?.bagId as string;
   const leavingRef = useRef(false);
   const [bag, setBag] = useState<PackedBiocharBag | null>(null);
+  const [runs, setRuns] = useState<PackableRun[]>([]);
+  const [unsyncedCount, setUnsyncedCount] = useState(0);
+  const [runsLoading, setRunsLoading] = useState(true);
   const [weightText, setWeightText] = useState("");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,7 +50,10 @@ export default function PackingBagScreen({ navigation, route }) {
   });
 
   const load = useCallback(async (replaceDraft = false) => {
-    const nextBag = await getPackedBag(bagId);
+    const [nextBag, packable] = await Promise.all([getPackedBag(bagId), listPackableRuns()]);
+    setRuns(packable.runs);
+    setUnsyncedCount(packable.unsyncedCount);
+    setRunsLoading(false);
     setBag((current) => {
       if (!replaceDraft && current && current.id === nextBag?.id && nextBag.status === "draft") {
         return {
@@ -104,10 +113,45 @@ export default function PackingBagScreen({ navigation, route }) {
   }, [navigation, bagId]);
 
   const locked = bag?.status === "submitted";
+  const kilnRunOptions = (() => {
+    const options = runs.map((run) => ({
+      value: run.pickerValue,
+      label: run.kilnRunId,
+      hint: run.kontikkiCode && run.kontikkiCode !== run.kilnRunId ? run.kontikkiCode : undefined,
+    }));
+    const selectedId = bag?.pyrolysisBatchServerId || bag?.pyrolysisBatchLocalId;
+    if (selectedId && !options.some((option) => option.value === selectedId)) {
+      options.unshift({
+        value: selectedId,
+        label: bag?.batchNumber || bag?.kontikkiCode || "Kiln run",
+        hint: bag?.kontikkiCode ?? undefined,
+      });
+    }
+    return options;
+  })();
+  const kilnRunEmptyText = "No submitted kiln runs yet.";
 
   async function savePatch(patch: Parameters<typeof updatePackedBagLocal>[1]) {
     await updatePackedBagLocal(bagId, patch);
     await load(true);
+  }
+
+  function chooseRun(pickerValue: string) {
+    const run = runs.find(
+      (item) =>
+        item.pickerValue === pickerValue ||
+        item.serverId === pickerValue ||
+        item.localId === pickerValue,
+    );
+    if (!run) return;
+    void savePatch({
+      pyrolysisBatchLocalId: run.localId,
+      pyrolysisBatchServerId: run.serverId,
+      protocol: run.protocol,
+      kontikkiCode: run.kontikkiCode,
+      batchNumber: run.kilnRunId,
+      productionBatchLabel: run.productionBatchLabel,
+    });
   }
 
   async function scanBagQr() {
@@ -240,8 +284,28 @@ export default function PackingBagScreen({ navigation, route }) {
           />
         ) : null}
 
+        <FormPicker
+          label="1. Kiln run ID *"
+          placeholder="Select the kiln run"
+          value={bag.pyrolysisBatchServerId || bag.pyrolysisBatchLocalId || ""}
+          options={kilnRunOptions}
+          onValueChange={chooseRun}
+          enabled={!locked}
+          searchable
+          searchPlaceholder="Search kiln run ID"
+          loading={runsLoading}
+          emptyText={kilnRunEmptyText}
+        />
+        {unsyncedCount > 0 && !locked ? (
+          <Text style={styles.hint}>
+            {unsyncedCount === 1
+              ? "1 submitted kiln run is still uploading. You can pack it now."
+              : `${unsyncedCount} submitted kiln runs are still uploading. You can pack them now.`}
+          </Text>
+        ) : null}
+
         <View style={styles.idCard}>
-          <Text style={styles.idLabel}>1. ID from QR code</Text>
+          <Text style={styles.idLabel}>2. ID from QR code</Text>
           <Text style={styles.idValue} selectable>
             {capturing === "qr"
               ? "Point the camera at the QR"
@@ -257,7 +321,7 @@ export default function PackingBagScreen({ navigation, route }) {
         </View>
 
         <PyrolysisPhotoSlot
-          label="2. Photo of the bag with the QR"
+          label="3. Photo of the bag with the QR"
           required
           localUri={bag.packPhotoLocalUri}
           remoteUrl={bag.packPhotoUrl}
@@ -276,7 +340,7 @@ export default function PackingBagScreen({ navigation, route }) {
           }
         />
         <PyrolysisPhotoSlot
-          label="3. Weighing"
+          label="4. Weighing"
           required
           localUri={bag.weighPhotoLocalUri}
           remoteUrl={bag.weighPhotoUrl}
@@ -362,5 +426,11 @@ const styles = StyleSheet.create({
     fontSize: typeScale.body,
     lineHeight: 22,
     color: colors.text,
+  },
+  hint: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body,
+    lineHeight: 22,
+    color: colors.textSecondary,
   },
 });

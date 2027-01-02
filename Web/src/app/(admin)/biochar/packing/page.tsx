@@ -51,6 +51,7 @@ export default function PackingPage() {
         qr_code: bag.qr_code,
         weight: formatKg(bag.weight_kg),
         weight_kg: bag.weight_kg,
+        kiln_run_id: bag.batch_number?.trim() || "—",
         production_batch: bag.production_batch_label?.trim() || "—",
         kontikki_code: bag.kontikki_code?.trim() || "—",
         protocol: protocolLabel(bag.protocol),
@@ -73,7 +74,7 @@ export default function PackingPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Packing</h1>
           <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-            Bags packed after a kiln run, with the QR, weight, production batch, and photos.
+            Bags packed after a kiln run, with the kiln run ID, QR, weight, production batch, and photos.
             {bags.length > 0
               ? ` ${bags.length.toLocaleString("en-IN")} bags, ${formatKg(totalKg)} in total.`
               : ""}
@@ -86,6 +87,7 @@ export default function PackingPage() {
             { label: "Packed", key: "packed_at" },
             { label: "Bag QR", key: "qr_code" },
             { label: "Weight (kg)", key: "weight_kg" },
+            { label: "Kiln run ID", key: "kiln_run_id" },
             { label: "Production batch", key: "production_batch" },
             { label: "Kontikki", key: "kontikki_code" },
             { label: "Protocol", key: "protocol" },
@@ -111,6 +113,7 @@ export default function PackingPage() {
           { key: "packed_at", label: "Packed" },
           { key: "qr_code", label: "Bag QR" },
           { key: "weight", label: "Weight" },
+          { key: "kiln_run_id", label: "Kiln run ID" },
           { key: "production_batch", label: "Production batch" },
           { key: "kontikki_code", label: "Kontikki" },
           { key: "protocol", label: "Protocol" },
@@ -140,6 +143,12 @@ export default function PackingPage() {
             </div>
             <dl className="grid grid-cols-2 gap-3 px-4 py-4 text-sm">
               <div>
+                <dt className="text-text-secondary">Kiln run ID</dt>
+                <dd className="font-medium text-neutral-950">
+                  {selected.batch_number?.trim() || "—"}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-text-secondary">Production batch</dt>
                 <dd className="font-medium text-neutral-950">
                   {selected.production_batch_label?.trim() || "—"}
@@ -152,10 +161,6 @@ export default function PackingPage() {
               <div>
                 <dt className="text-text-secondary">Protocol</dt>
                 <dd className="font-medium text-neutral-950">{protocolLabel(selected.protocol)}</dd>
-              </div>
-              <div>
-                <dt className="text-text-secondary">Batch number</dt>
-                <dd className="font-medium text-neutral-950">{selected.batch_number?.trim() || "—"}</dd>
               </div>
               <div className="col-span-2">
                 <dt className="text-text-secondary">Packed by</dt>

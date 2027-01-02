@@ -267,7 +267,8 @@ function syncErrorMessage(err: unknown) {
 function isWaitingOnDependency(message: string) {
   return (
     message.includes("Sync the farmer first") ||
-    message.includes("Sync the selected farms first")
+    message.includes("Sync the selected farms first") ||
+    message.includes("Sync the kiln run first")
   );
 }
 
@@ -416,17 +417,6 @@ async function runSyncQueue() {
       "SELECT * FROM sync_queue WHERE status = ? ORDER BY created_at ASC",
       ["pending"],
     );
-    const syncOrder: Record<string, number> = {
-      farmer: 0,
-      field: 1,
-      consent: 2,
-      soil_test: 3,
-    };
-    pendingItems.sort(
-      (a, b) =>
-        (syncOrder[a.entity_type] ?? 9) - (syncOrder[b.entity_type] ?? 9) ||
-        a.created_at - b.created_at,
-    );
 
     // Farmer, farm, and kontikki basics refresh on their own 5-minute timer.
     // Opening one farmer downloads that profile. This queue only uploads.
@@ -435,7 +425,7 @@ async function runSyncQueue() {
       await Promise.all([
         pendingItems.length > 0
           ? processPendingSyncItems(pendingItems, userId)
-          : Promise.resolve({ synced: 0, failed: 0 }),
+          : Promise.resolve({ synced: 0, failed: 0, waiting: 0 }),
         syncEncryptedKilnBatches()
           .then(() => ({ synced: 0, failed: 0 }))
           .catch((err) => {
@@ -455,12 +445,11 @@ async function runSyncQueue() {
           return { synced: 0, failed: 1 };
         }),
       ]);
-    result = queueResult;
     result = {
       synced:
-        result.synced + sampleSync.synced + batchSampleSync.synced + remainderSync.synced,
+        queueResult.synced + sampleSync.synced + batchSampleSync.synced + remainderSync.synced,
       failed:
-        result.failed +
+        queueResult.failed +
         kilnBatchSync.failed +
         sampleSync.failed +
         batchSampleSync.failed +
@@ -478,32 +467,19 @@ async function runSyncQueue() {
 async function processPendingSyncItems(pendingItems: any[], userId: string) {
   emitSyncEvent({ type: "syncStart" });
 
-  const farmers = pendingItems.filter((item) => item.entity_type === "farmer");
-  const pyrolysis = pendingItems.filter((item) => item.entity_type === "pyrolysis_session");
-  const fieldsAndConsents = pendingItems.filter(
-    (item) => item.entity_type === "field" || item.entity_type === "consent",
-  );
-  const soilTests = pendingItems.filter((item) => item.entity_type === "soil_test");
-  const modules = pendingItems.filter((item) =>
-    item.entity_type === "mixing_entry" ||
-    item.entity_type === "application_entry" ||
-    item.entity_type === "biomass_collection" ||
-    item.entity_type === "packed_bag",
-  );
-  const unknown = pendingItems.filter(
-    (item) =>
-      ![
-        "farmer",
-        "pyrolysis_session",
-        "field",
-        "consent",
-        "soil_test",
-        "mixing_entry",
-        "application_entry",
-        "biomass_collection",
-        "packed_bag",
-      ].includes(item.entity_type),
-  );
+  const knownTypes = new Set([
+    "farmer",
+    "pyrolysis_session",
+    "field",
+    "consent",
+    "soil_test",
+    "mixing_entry",
+    "application_entry",
+    "biomass_collection",
+    "packed_bag",
+  ]);
+  const unknown = pendingItems.filter((item) => !knownTypes.has(item.entity_type));
+  const ready = pendingItems.filter((item) => knownTypes.has(item.entity_type));
 
   const db = await getDb();
   for (const item of unknown) {
@@ -513,29 +489,24 @@ async function processPendingSyncItems(pendingItems: any[], userId: string) {
     );
   }
 
-  const farmerParts = await Promise.all(
-    farmers.map((item) => processQueueItemsSequential([item], userId)),
+  // Every submitted entry starts together. A farmer problem cannot hold up
+  // kiln runs, mixing, packing, delivery, or any other module.
+  const parts = await Promise.all(
+    ready.map((item) => processQueueItemsSequential([item], userId)),
   );
-  const rest = [...pyrolysis, ...fieldsAndConsents, ...modules];
-  const restParts = await Promise.all(
-    rest.map((item) => processQueueItemsSequential([item], userId)),
-  );
-  const soilParts = await Promise.all(
-    soilTests.map((item) => processQueueItemsSequential([item], userId)),
-  );
-
-  const parts = [...farmerParts, ...restParts, ...soilParts];
   const synced = parts.reduce((sum, part) => sum + part.synced, 0);
   const failed = parts.reduce((sum, part) => sum + part.failed, unknown.length);
+  const waiting = parts.reduce((sum, part) => sum + part.waiting, 0);
 
   emitSyncEvent({ type: "syncEnd", synced, failed });
-  return { synced, failed };
+  return { synced, failed, waiting };
 }
 
 async function processQueueItemsSequential(pendingItems: any[], userId: string) {
   const db = await getDb();
   let synced = 0;
   let failed = 0;
+  let waiting = 0;
 
   for (const item of pendingItems) {
     if (item.entity_type === "biomass_collection") {
@@ -571,8 +542,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
         const message = syncErrorMessage(err);
         console.warn("[sync] biomass collection sync failed:", item.entity_local_id, message);
         failed += 1;
-        const waiting = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waiting);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
 
         syncingBiomassCollectionIds.delete(item.entity_local_id);
@@ -613,8 +585,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
       } catch (err) {
         const message = syncErrorMessage(err);
         failed += 1;
-        const waiting = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waiting);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
         await db.withTransactionAsync(async () => {
           await db.runAsync(
@@ -659,8 +632,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
         const message = syncErrorMessage(err);
         console.warn("[sync] application entry sync failed:", item.entity_local_id, message);
         failed += 1;
-        const waiting = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waiting);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
 
         syncingApplicationEntryIds.delete(item.entity_local_id);
@@ -715,8 +689,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
         const message = syncErrorMessage(err);
         console.warn("[sync] mixing entry sync failed:", item.entity_local_id, message);
         failed += 1;
-        const waiting = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waiting);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
 
         syncingMixingEntryIds.delete(item.entity_local_id);
@@ -786,8 +761,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
         const message = syncErrorMessage(err);
         console.warn("[sync] pyrolysis session sync failed:", item.entity_local_id, message);
         failed += 1;
-        const waiting = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waiting);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
 
         syncingPyrolysisSessionIds.delete(item.entity_local_id);
@@ -869,8 +845,9 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
           message,
         );
         failed += 1;
-        const waitingOnFarmer = isWaitingOnDependency(message);
-        const retry = nextRetryState(message, item.retries, waitingOnFarmer);
+        const waitingOnParent = isWaitingOnDependency(message);
+        if (waitingOnParent) waiting += 1;
+        const retry = nextRetryState(message, item.retries, waitingOnParent);
         const retries = retry.retries;
         const table =
           item.entity_type === "field"
@@ -962,7 +939,7 @@ async function processQueueItemsSequential(pendingItems: any[], userId: string) 
     }
   }
 
-  return { synced, failed };
+  return { synced, failed, waiting };
 }
 
 function cropsToApiFormat(crops: FarmerCrop[]): FarmCropRecord[] {

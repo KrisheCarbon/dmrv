@@ -779,8 +779,9 @@ export {
   packedBagWeightKg,
   packedBagExtraQrCodes,
   isPackedBagComplete,
+  packableKilnRunId,
 } from "./packedBags";
-export type { PackedBagRecord, CreatePackedBagPayload } from "./packedBags";
+export type { PackedBagRecord, CreatePackedBagPayload, PackableKilnRun } from "./packedBags";
 export {
   KILN_USES,
   isKilnUse,

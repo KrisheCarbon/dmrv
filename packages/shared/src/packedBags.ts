@@ -27,6 +27,34 @@ export interface PackedBagRecord {
   updated_at?: string;
 }
 
+/** A submitted kiln run that packing can attach a bag to. `id` is the server kiln-run id. */
+export interface PackableKilnRun {
+  id: string;
+  kiln_run_code?: string | null;
+  kontikki_id: string;
+  kontikki_code: string;
+  batch_number?: string | null;
+  generated_batch_code?: string | null;
+  protocol: "csi" | "rainbow";
+  production_batch_id?: string | null;
+  production_batch_code?: string | null;
+}
+
+export function packableKilnRunId(run: {
+  kiln_run_code?: string | null;
+  generated_batch_code?: string | null;
+  batch_number?: string | null;
+  kontikki_code?: string | null;
+}): string {
+  return (
+    run.kiln_run_code?.trim() ||
+    run.generated_batch_code?.trim() ||
+    run.batch_number?.trim() ||
+    run.kontikki_code?.trim() ||
+    "Kiln run"
+  );
+}
+
 export interface CreatePackedBagPayload {
   qr_code: string;
   extra_qr_codes?: string[] | null;
@@ -67,6 +95,7 @@ export function isPackedBagComplete(bag: {
   extra_qr_codes?: Array<string | null | undefined> | null;
   weight_kg?: number | null;
   production_batch_label?: string | null;
+  pyrolysis_batch_id?: string | null;
   qr_photo_local_uri?: string | null;
   qr_photo_url?: string | null;
   pack_photo_local_uri?: string | null;
@@ -75,7 +104,8 @@ export function isPackedBagComplete(bag: {
   weigh_photo_url?: string | null;
 }): boolean {
   return Boolean(
-    normalizeBagQrCode(bag.qr_code) &&
+    bag.pyrolysis_batch_id?.trim() &&
+      normalizeBagQrCode(bag.qr_code) &&
       packedBagWeightKg(bag.weight_kg) != null &&
       (bag.pack_photo_local_uri || bag.pack_photo_url) &&
       (bag.weigh_photo_local_uri || bag.weigh_photo_url),

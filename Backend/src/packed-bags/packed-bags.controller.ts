@@ -10,6 +10,11 @@ import { PackedBagsService } from './packed-bags.service';
 export class PackedBagsController {
   constructor(private readonly packedBagsService: PackedBagsService) {}
 
+  @Get('kiln-runs')
+  listKilnRuns(@AuthUser() user: AuthenticatedUser) {
+    return this.packedBagsService.listPackableKilnRuns(user);
+  }
+
   @Get()
   list(@AuthUser() user: AuthenticatedUser, @Query('qr') qr?: string) {
     if (qr?.trim()) return this.packedBagsService.findByQr(user, qr);

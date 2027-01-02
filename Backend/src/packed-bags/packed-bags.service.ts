@@ -11,19 +11,25 @@ import {
   escapeIlikeExact,
   isPackedBagComplete,
   normalizeBagQrCode,
+  packableKilnRunId,
   packedBagExtraQrCodes,
   qrLookupValues,
   packedBagWeightKg,
   type CreatePackedBagPayload,
+  type PackableKilnRun,
   type PackedBagRecord,
 } from '@krishecarbon/shared';
 import { DATABASE_CLIENT } from '../database/database.module';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { assertSupervisorCannotEnter } from '../farms/farm-visibility';
+import { MobileNetworkService } from '../mobile-network/mobile-network.service';
 
 @Injectable()
 export class PackedBagsService {
-  constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly db: DatabaseClient,
+    private readonly mobileNetworkService: MobileNetworkService,
+  ) {}
 
   async listBags(user: AuthenticatedUser): Promise<PackedBagRecord[]> {
     if (canAccessWebPortal(user.role)) {
@@ -81,19 +87,28 @@ export class PackedBagsService {
         ...payload,
         qr_code: qr,
         weight_kg: weight,
+        pyrolysis_batch_id: payload.pyrolysis_batch_id,
         pack_photo_url: payload.pack_photo_url,
         weigh_photo_url: payload.weigh_photo_url,
       })
     ) {
       throw new BadRequestException(
-        'Scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.',
+        'Select the kiln run, scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.',
       );
     }
 
     const existing = await this.findByQr(user, qr);
     if (existing) throw new BadRequestException('This bag QR is already packed.');
 
-    const label = await this.resolveProductionLabel(payload);
+    const kilnRun = await this.requirePackableKilnRun(user, payload.pyrolysis_batch_id);
+    const packedPayload: CreatePackedBagPayload = {
+      ...payload,
+      pyrolysis_batch_id: kilnRun.id,
+      protocol: kilnRun.protocol,
+      kontikki_code: kilnRun.kontikki_code,
+      batch_number: packableKilnRunId(kilnRun),
+    };
+    const label = await this.resolveProductionLabel(packedPayload);
 
     const { data, error } = await this.db
       .from('packed_biochar_bags')
@@ -103,10 +118,10 @@ export class PackedBagsService {
         extra_qr_codes: extraQrCodes,
         weight_kg: weight,
         production_batch_label: label,
-        pyrolysis_batch_id: payload.pyrolysis_batch_id ?? null,
-        protocol: payload.protocol ?? null,
-        kontikki_code: payload.kontikki_code ?? null,
-        batch_number: payload.batch_number ?? null,
+        pyrolysis_batch_id: kilnRun.id,
+        protocol: kilnRun.protocol,
+        kontikki_code: kilnRun.kontikki_code,
+        batch_number: packableKilnRunId(kilnRun),
         qr_photo_url: payload.qr_photo_url ?? null,
         qr_photo_metadata: payload.qr_photo_metadata ?? null,
         pack_photo_url: payload.pack_photo_url ?? null,
@@ -126,6 +141,85 @@ export class PackedBagsService {
     }
 
     return this.mapBag(data as Record<string, unknown>);
+  }
+
+  async listPackableKilnRuns(user: AuthenticatedUser): Promise<PackableKilnRun[]> {
+    this.assertMobileAccess(user);
+    const overview = await this.mobileNetworkService.getOverview(user);
+    const hubKontikkiIds = overview.kontikkis
+      .filter((row) => row.use_model !== 'mobile')
+      .map((row) => row.id);
+    if (hubKontikkiIds.length === 0) return [];
+
+    const byId = new Map<string, PackableKilnRun>();
+    const rainbow = await this.listSubmittedRainbowRuns(hubKontikkiIds);
+    const csi = await this.listCompletedCsiRuns(hubKontikkiIds);
+    for (const run of [...rainbow, ...csi]) {
+      if (!byId.has(run.id)) byId.set(run.id, run);
+    }
+    return [...byId.values()].sort((left, right) =>
+      packableKilnRunId(left).localeCompare(packableKilnRunId(right)),
+    );
+  }
+
+  private async requirePackableKilnRun(
+    user: AuthenticatedUser,
+    batchId: string | null | undefined,
+  ): Promise<PackableKilnRun> {
+    const id = batchId?.trim();
+    if (!id) throw new BadRequestException('Select the kiln run this bag comes from.');
+    const runs = await this.listPackableKilnRuns(user);
+    const run = runs.find((item) => item.id === id);
+    if (!run) {
+      throw new BadRequestException(
+        'That kiln run is not available for packing. Choose a synced kiln run.',
+      );
+    }
+    return run;
+  }
+
+  private async listSubmittedRainbowRuns(kontikkiIds: string[]): Promise<PackableKilnRun[]> {
+    const { data, error } = await this.db
+      .from('rainbow_pyrolysis_batches')
+      .select(
+        'id, kontikki_id, kontikki_code, batch_number, generated_batch_code, kiln_run_code, production_batch_id, submission_status',
+      )
+      .eq('submission_status', 'submitted')
+      .in('kontikki_id', kontikkiIds)
+      .order('created_at', { ascending: false });
+    if (error) throw new BadRequestException(error.message);
+    return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+      id: String(row.id),
+      kiln_run_code: (row.kiln_run_code as string) ?? null,
+      kontikki_id: String(row.kontikki_id),
+      kontikki_code: String(row.kontikki_code ?? ''),
+      batch_number: (row.batch_number as string) ?? null,
+      generated_batch_code: (row.generated_batch_code as string) ?? null,
+      protocol: 'rainbow' as const,
+      production_batch_id: (row.production_batch_id as string) ?? null,
+    }));
+  }
+
+  private async listCompletedCsiRuns(kontikkiIds: string[]): Promise<PackableKilnRun[]> {
+    const { data, error } = await this.db
+      .from('csi_pyrolysis_batches')
+      .select(
+        'id, kontikki_id, kontikki_code, batch_number, generated_batch_code, pyrolysis_completed, submission_status',
+      )
+      .eq('pyrolysis_completed', true)
+      .eq('submission_status', 'submitted')
+      .in('kontikki_id', kontikkiIds)
+      .order('created_at', { ascending: false });
+    if (error) throw new BadRequestException(error.message);
+    return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+      id: String(row.id),
+      kiln_run_code: null,
+      kontikki_id: String(row.kontikki_id),
+      kontikki_code: String(row.kontikki_code ?? ''),
+      batch_number: (row.batch_number as string) ?? null,
+      generated_batch_code: (row.generated_batch_code as string) ?? null,
+      protocol: 'csi' as const,
+    }));
   }
 
   private async resolveProductionLabel(payload: CreatePackedBagPayload): Promise<string | null> {

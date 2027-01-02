@@ -8,7 +8,6 @@ import { getStoredAuthUser } from "./auth";
 import {
   collectLocalDrafts,
   countLocalOffline,
-  uploadMobileLocalDrafts,
 } from "./mobileLocalDraftsService";
 import { processSyncQueue } from "./syncService";
 
@@ -114,7 +113,6 @@ async function tick() {
     if (!user) return;
 
     const command = await heartbeat();
-    void uploadMobileLocalDrafts().catch(() => undefined);
 
     if (command?.pull_requested) {
       await uploadDump(command.dump_id);

@@ -110,6 +110,7 @@ export default function PackingDashboardScreen({ navigation }) {
               <Text style={styles.cardTitle}>{item.qrCode || "QR not scanned"}</Text>
               <Text style={styles.cardMeta}>
                 {[
+                  item.batchNumber || item.kontikkiCode,
                   item.productionBatchLabel,
                   item.weightKg != null ? `${item.weightKg} kg` : "Weight missing",
                   packedBagReady(item) ? "Ready" : "Incomplete",

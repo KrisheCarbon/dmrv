@@ -1,11 +1,13 @@
 import {
   isPackedBagComplete,
   normalizeBagQrCode,
+  packableKilnRunId,
   packedBagExtraQrCodes,
   sampleQrCodesMatch,
   toPostgresJson,
   type CreatePackedBagPayload,
   type FieldPhotoMetadata,
+  type PackableKilnRun,
   type PackedBagRecord,
 } from "@krishecarbon/shared";
 import { getDb } from "../database/db";
@@ -18,14 +20,24 @@ import { backendFetch } from "./backendApi";
 import { getCurrentIST } from "./trustedtime";
 import { uploadPackedBagPhotos } from "../utils/packingPhotoUpload";
 import { assertDraftEditable, enqueueSyncItem } from "./syncQueueEnqueue";
+import { directoryKilnUses } from "./phoneDirectory";
 
 export type PackableRun = {
-  localId: string;
+  localId: string | null;
   serverId: string | null;
+  pickerValue: string;
   protocol: "csi" | "rainbow";
+  kontikkiId: string;
   kontikkiCode: string;
+  kilnRunId: string;
   batchNumber: string | null;
+  productionBatchLabel: string | null;
   label: string;
+};
+
+export type PackableRunList = {
+  runs: PackableRun[];
+  unsyncedCount: number;
 };
 
 export type PackedBagUpdate = Partial<{
@@ -62,33 +74,121 @@ export function parseBagMetadata(json: string | null): FieldPhotoMetadata | null
   }
 }
 
-export async function listPackableRuns(): Promise<PackableRun[]> {
+export async function listPackableRuns(): Promise<PackableRunList> {
   const db = await getDb();
+  const uses = await directoryKilnUses().catch(() => null);
   const csi = await db.getAllAsync<any>(
-    `SELECT id, server_id, kontikki_code, batch_number, generated_batch_code
-     FROM pyrolysis_batches WHERE pyrolysis_completed = 1`,
+    `SELECT id, server_id, kontikki_id, kontikki_code, batch_number, generated_batch_code, submission_status
+     FROM pyrolysis_batches
+     WHERE pyrolysis_completed = 1 AND submission_status = 'submitted'`,
   );
   const rainbow = await db.getAllAsync<any>(
-    `SELECT id, server_id, kontikki_code, batch_number, generated_batch_code
+    `SELECT id, server_id, kontikki_id, kontikki_code, batch_number, generated_batch_code, kiln_run_code
      FROM rainbow_pyrolysis_batches WHERE submission_status = 'submitted'`,
   );
-  const runs: PackableRun[] = [
-    ...csi.map((row) => toRun(row, "csi")),
-    ...rainbow.map((row) => toRun(row, "rainbow")),
-  ];
-  return runs.sort((a, b) => a.label.localeCompare(b.label));
+
+  const localRows = [
+    ...csi.map((row) => ({ row, protocol: "csi" as const })),
+    ...rainbow.map((row) => ({ row, protocol: "rainbow" as const })),
+  ].filter(({ row }) => isHubKontikki(row.kontikki_id, uses));
+
+  const unsyncedCount = localRows.filter(({ row }) => !row.server_id).length;
+  const byKey = new Map<string, PackableRun>();
+  for (const { row, protocol } of localRows) {
+    rememberRun(byKey, toRun(row, protocol));
+  }
+
+  try {
+    const remote = await backendFetch<PackableKilnRun[]>("/packed-bags/kiln-runs");
+    for (const row of remote) {
+      rememberRun(byKey, fromServerRun(row));
+    }
+  } catch {
+    // Stay with the submitted kiln runs already on this phone when the list cannot be loaded.
+  }
+
+  const unique = new Map<string, PackableRun>();
+  for (const run of byKey.values()) {
+    unique.set(run.pickerValue, run);
+  }
+
+  return {
+    runs: [...unique.values()].sort((a, b) => a.label.localeCompare(b.label)),
+    unsyncedCount,
+  };
+}
+
+function isHubKontikki(
+  kontikkiId: string | null | undefined,
+  uses: { useByKontikki: Map<string, "hub" | "mobile"> } | null,
+): boolean {
+  if (!kontikkiId || !uses || uses.useByKontikki.size === 0) return true;
+  return uses.useByKontikki.get(kontikkiId) !== "mobile";
+}
+
+function rememberRun(byKey: Map<string, PackableRun>, run: PackableRun) {
+  const keys = [run.serverId, run.localId, run.pickerValue].filter(
+    (value): value is string => Boolean(value),
+  );
+  let existing: PackableRun | undefined;
+  for (const key of keys) {
+    existing = byKey.get(key);
+    if (existing) break;
+  }
+  const merged: PackableRun = existing
+    ? {
+        ...existing,
+        localId: existing.localId || run.localId,
+        serverId: existing.serverId || run.serverId,
+        kilnRunId: existing.kilnRunId !== "Kiln run" ? existing.kilnRunId : run.kilnRunId,
+        batchNumber: existing.batchNumber || run.batchNumber,
+        productionBatchLabel: existing.productionBatchLabel || run.productionBatchLabel,
+        kontikkiCode: existing.kontikkiCode || run.kontikkiCode,
+        label: existing.kilnRunId !== "Kiln run" ? existing.label : run.label,
+        pickerValue: existing.serverId || run.serverId || existing.localId || run.localId || run.pickerValue,
+      }
+    : run;
+  for (const key of [merged.serverId, merged.localId, merged.pickerValue]) {
+    if (key) byKey.set(key, merged);
+  }
 }
 
 function toRun(row: Record<string, any>, protocol: "csi" | "rainbow"): PackableRun {
-  const batchNumber = row.batch_number || row.generated_batch_code || null;
-  const label = [row.kontikki_code, batchNumber].filter(Boolean).join(" · ");
+  const kilnRunId = packableKilnRunId({
+    kiln_run_code: row.kiln_run_code,
+    generated_batch_code: row.generated_batch_code,
+    batch_number: row.batch_number,
+    kontikki_code: row.kontikki_code,
+  });
+  const localId = row.id ?? null;
+  const serverId = row.server_id ? String(row.server_id) : null;
   return {
-    localId: row.id,
-    serverId: row.server_id ?? null,
+    localId,
+    serverId,
+    pickerValue: serverId || localId || kilnRunId,
     protocol,
+    kontikkiId: row.kontikki_id,
     kontikkiCode: row.kontikki_code,
-    batchNumber,
-    label: label || row.kontikki_code,
+    kilnRunId,
+    batchNumber: row.batch_number || row.generated_batch_code || kilnRunId,
+    productionBatchLabel: row.generated_batch_code || kilnRunId,
+    label: kilnRunId,
+  };
+}
+
+function fromServerRun(row: PackableKilnRun): PackableRun {
+  const kilnRunId = packableKilnRunId(row);
+  return {
+    localId: null,
+    serverId: row.id,
+    pickerValue: row.id,
+    protocol: row.protocol,
+    kontikkiId: row.kontikki_id,
+    kontikkiCode: row.kontikki_code,
+    kilnRunId,
+    batchNumber: row.batch_number || row.generated_batch_code || kilnRunId,
+    productionBatchLabel: row.production_batch_code || row.generated_batch_code || kilnRunId,
+    label: kilnRunId,
   };
 }
 
@@ -276,6 +376,7 @@ export function packedBagReady(bag: PackedBiocharBag): boolean {
   return isPackedBagComplete({
     qr_code: bag.qrCode,
     weight_kg: bag.weightKg,
+    pyrolysis_batch_id: bag.pyrolysisBatchServerId || bag.pyrolysisBatchLocalId,
     pack_photo_local_uri: bag.packPhotoLocalUri,
     pack_photo_url: bag.packPhotoUrl,
     weigh_photo_local_uri: bag.weighPhotoLocalUri,
@@ -287,7 +388,9 @@ export async function submitPackedBag(id: string) {
   const bag = await getPackedBag(id);
   if (!bag) throw new Error("This bag is not on the phone.");
   if (!packedBagReady(bag)) {
-    throw new Error("Scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.");
+    throw new Error(
+      "Select the kiln run, scan the QR, photograph the bag with the QR, photograph the weighing, and enter the weight.",
+    );
   }
   const duplicate = await findPackedBagByQr(bag.qrCode ?? "");
   if (duplicate && duplicate.id !== bag.id) {
@@ -323,9 +426,51 @@ export async function syncPackedBag(bag: PackedBiocharBag) {
   return task;
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function kilnRunServerIdForBag(bag: PackedBiocharBag): Promise<string> {
+  if (bag.pyrolysisBatchServerId) return bag.pyrolysisBatchServerId;
+  if (!bag.pyrolysisBatchLocalId) {
+    throw new Error("Select the kiln run this bag comes from.");
+  }
+
+  const deadline = Date.now() + 90_000;
+  while (true) {
+    const db = await getDb();
+    const rainbow = await db.getFirstAsync<{ server_id: string | null; sync_status: string | null }>(
+      "SELECT server_id, sync_status FROM rainbow_pyrolysis_batches WHERE id = ?",
+      [bag.pyrolysisBatchLocalId],
+    );
+    const csi = rainbow
+      ? null
+      : await db.getFirstAsync<{ server_id: string | null; sync_status: string | null }>(
+          "SELECT server_id, sync_status FROM pyrolysis_batches WHERE id = ?",
+          [bag.pyrolysisBatchLocalId],
+        );
+    const row = rainbow ?? csi;
+    if (row?.server_id) {
+      await db.runAsync(
+        "UPDATE packed_biochar_bags SET pyrolysis_batch_server_id = ?, updated_at = ? WHERE id = ?",
+        [row.server_id, Date.now(), bag.id],
+      );
+      return row.server_id;
+    }
+    if (row?.sync_status === "error") {
+      throw new Error("This kiln run could not sync. Retry the kiln run, then this bag.");
+    }
+    if (Date.now() >= deadline) {
+      throw new Error("Sync the kiln run first, then this bag will upload.");
+    }
+    await sleep(400);
+  }
+}
+
 async function syncPackedBagNow(bag: PackedBiocharBag) {
   const latest = (await getPackedBag(bag.id)) ?? bag;
   if (latest.serverId) return;
+  const kilnRunServerId = await kilnRunServerIdForBag(latest);
   const photos = await uploadPackedBagPhotos(latest);
   const dbAfterPhotos = await getDb();
   await dbAfterPhotos.runAsync(
@@ -340,7 +485,7 @@ async function syncPackedBagNow(bag: PackedBiocharBag) {
     extra_qr_codes: latest.extraQrCodes,
     weight_kg: latest.weightKg ?? 0,
     production_batch_label: latest.productionBatchLabel,
-    pyrolysis_batch_id: latest.pyrolysisBatchServerId,
+    pyrolysis_batch_id: kilnRunServerId,
     protocol: latest.protocol,
     kontikki_code: latest.kontikkiCode,
     batch_number: latest.batchNumber,
