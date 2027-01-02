@@ -168,18 +168,21 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   // exist on a device, so new columns added to an existing table need an
   // explicit ALTER here. Guarded with a column-existence check so this is
   // safe to run on every launch, on both old and fresh installs.
-  // Phones that already stored a cluster under the old producer column names
-  // keep those rows. Rename before adding the new column, or the old values
-  // would be left behind an empty column.
-  await renameColumnIfPresent(db, "cluster_villages", "producer_registry", "cluster_registry");
-  await renameColumnIfPresent(db, "pyrolysis_batches", "producer_name", "cluster_name");
-  await renameColumnIfPresent(db, "mixing_pyrolysis_links", "producer_name", "cluster_name");
-  await renameColumnIfPresent(db, "application_pyrolysis_links", "producer_name", "cluster_name");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_id", "cluster_id");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_site_id", "cluster_site_id");
-  await renameColumnIfPresent(db, "biomass_collections", "producer_name", "cluster_name");
-  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_id", "cluster_id");
-  await renameColumnIfPresent(db, "rainbow_pyrolysis_batches", "producer_name", "cluster_name");
+  // Phones that already stored a cluster under the old producer or zone column
+  // names keep those rows. Rename before adding the new column, or the old
+  // values would be left behind an empty column. Zone names must be renamed
+  // too: a phone that already ran the producer-to-zone migration no longer
+  // has producer_id, so a producer-only rename leaves zone_id in place and
+  // the next kiln-run insert fails with "no column named cluster_id".
+  await adoptClusterColumn(db, "cluster_villages", ["producer_registry", "zone_registry"], "cluster_registry");
+  await adoptClusterColumn(db, "pyrolysis_batches", ["producer_name", "zone_name"], "cluster_name");
+  await adoptClusterColumn(db, "mixing_pyrolysis_links", ["producer_name", "zone_name"], "cluster_name");
+  await adoptClusterColumn(db, "application_pyrolysis_links", ["producer_name", "zone_name"], "cluster_name");
+  await adoptClusterColumn(db, "biomass_collections", ["producer_id", "zone_id"], "cluster_id");
+  await adoptClusterColumn(db, "biomass_collections", ["producer_site_id", "zone_site_id"], "cluster_site_id");
+  await adoptClusterColumn(db, "biomass_collections", ["producer_name", "zone_name"], "cluster_name");
+  await adoptClusterColumn(db, "rainbow_pyrolysis_batches", ["producer_id", "zone_id"], "cluster_id");
+  await adoptClusterColumn(db, "rainbow_pyrolysis_batches", ["producer_name", "zone_name"], "cluster_name");
 
   await addColumnIfMissing(db, "pyrolysis_batches", "submission_status", "TEXT NOT NULL DEFAULT 'draft'");
   await addColumnIfMissing(db, "application_entries", "location_lat", "REAL");
@@ -191,7 +194,14 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   await addColumnIfMissing(db, "application_entries", "buyer_contact", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "farm_field_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "field_code", "TEXT");
+  await addColumnIfMissing(db, "biomass_collections", "cluster_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "cluster_site_id", "TEXT");
+  await addColumnIfMissing(db, "biomass_collections", "cluster_name", "TEXT");
+  await addColumnIfMissing(db, "pyrolysis_batches", "cluster_name", "TEXT");
+  await addColumnIfMissing(db, "mixing_pyrolysis_links", "cluster_name", "TEXT");
+  await addColumnIfMissing(db, "application_pyrolysis_links", "cluster_name", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "cluster_id", "TEXT");
+  await addColumnIfMissing(db, "rainbow_pyrolysis_batches", "cluster_name", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kontikki_id", "TEXT");
   await addColumnIfMissing(db, "biomass_collections", "kiln_use", "TEXT");
   await addColumnIfMissing(db, "directory_kontikkis", "kontikki_code", "TEXT");
@@ -446,6 +456,39 @@ async function renameColumnIfPresent(
   await withLockRetry(() =>
     db.execAsync(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`),
   );
+}
+
+async function copyColumnIfPresent(
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  from: string,
+  to: string,
+) {
+  const columns = await withLockRetry(() =>
+    db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`),
+  );
+  const names = new Set(columns.map((row) => row.name));
+  if (!names.has(from) || !names.has(to)) return;
+  await withLockRetry(() =>
+    db.execAsync(
+      `UPDATE ${table} SET ${to} = ${from} WHERE (${to} IS NULL OR ${to} = '') AND ${from} IS NOT NULL AND ${from} != ''`,
+    ),
+  );
+}
+
+/** Rename the first old column that is still present, then fill any empty new values. */
+async function adoptClusterColumn(
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  fromNames: string[],
+  to: string,
+) {
+  for (const from of fromNames) {
+    await renameColumnIfPresent(db, table, from, to);
+  }
+  for (const from of fromNames) {
+    await copyColumnIfPresent(db, table, from, to);
+  }
 }
 
 async function migrateSiteCompositeSiteKey(db: SQLite.SQLiteDatabase): Promise<void> {
