@@ -291,6 +291,8 @@ function workflowStepLabel(section: string) {
       return "Moisture";
     case "layers":
       return "Layers";
+    case "volume":
+      return "Level";
     case "quench":
     case "quenching":
       return "Quenching";
@@ -883,6 +885,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             } else if (
               section === "moisture" ||
               section === "layers" ||
+              section === "volume" ||
               section === "quench"
             ) {
               const readings = payload.moisture_readings ?? moistureDraftRef.current;
@@ -1223,7 +1226,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
   function saveProcessDraft(
     patch: Partial<PyrolysisKontikkiData>,
-    section: "layers" | "quench" = "layers",
+    section: "layers" | "volume" | "quench" = "layers",
   ) {
     setInfoDraft((prev) => {
       const next = { ...prev, ...patch };
@@ -1320,13 +1323,22 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     }
   }
 
-  async function handleProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
+  async function handleProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
     await reviewCapturedPhoto(kind, async (photo) => {
       if (kind === "flame") {
         saveProcessDraft({
           flame_curtain_photo_local_uri: photo.uri,
           flame_curtain_photo_metadata: photo.metadata,
         });
+      } else if (kind === "volume") {
+        saveProcessDraft(
+          {
+            volume_level_photo_local_uri: photo.uri,
+            volume_level_photo_metadata: photo.metadata,
+            volume_level_photo_url: null,
+          },
+          "volume",
+        );
       } else if (kind === "quench-start") {
         saveProcessDraft({
           quench_start_photo_local_uri: photo.uri,
@@ -1341,13 +1353,22 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     });
   }
 
-  function handleRemoveProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
+  function handleRemoveProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
     if (kind === "flame") {
       saveProcessDraft({
         flame_curtain_photo_local_uri: null,
         flame_curtain_photo_url: null,
         flame_curtain_photo_metadata: null,
       });
+    } else if (kind === "volume") {
+      saveProcessDraft(
+        {
+          volume_level_photo_local_uri: null,
+          volume_level_photo_url: null,
+          volume_level_photo_metadata: null,
+        },
+        "volume",
+      );
     } else if (kind === "quench-start") {
       saveProcessDraft({
         quench_start_photo_local_uri: null,
@@ -1922,7 +1943,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
               );
           const unlocked = true;
           const savedAt =
-            section === "layers" || section === "quench"
+            section === "layers" || section === "volume" || section === "quench"
               ? null
               : sectionSavedAt(section as PyrolysisKontikkiWorkflowSection);
           const title = isRainbow
@@ -2272,6 +2293,21 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       onRemove={() => handleRemoveProcessPhoto("flame")}
                     />
                   ) : null}
+                </View>
+              ) : null}
+
+              {section === "volume" ? (
+                <View style={styles.form}>
+                  <PyrolysisPhotoSlot
+                    label="Biochar level in the kiln"
+                    required
+                    localUri={infoDraft.volume_level_photo_local_uri}
+                    remoteUrl={infoDraft.volume_level_photo_url}
+                    metadata={infoDraft.volume_level_photo_metadata}
+                    capturing={capturingKey === "volume"}
+                    onCapture={() => handleProcessPhoto("volume")}
+                    onRemove={() => handleRemoveProcessPhoto("volume")}
+                  />
                 </View>
               ) : null}
 

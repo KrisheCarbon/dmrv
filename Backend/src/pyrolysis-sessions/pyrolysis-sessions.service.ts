@@ -1291,6 +1291,10 @@ export class PyrolysisSessionsService {
               : payload.quench_end_photo_url,
           quenchVideo: payload.quench_video_url,
           quenchPhotoCount: filled.length,
+          volumeLevelPhoto:
+            payload.volume_level_photo_url !== undefined
+              ? payload.volume_level_photo_url
+              : existing.volume_level_photo_url,
         },
         payload.moisture,
         feedstockName,
@@ -1301,7 +1305,7 @@ export class PyrolysisSessionsService {
       );
       if (!ok) {
         throw new BadRequestException(
-          'Finish the moisture photos first, then photograph at least 5 layers. After the last layer, photograph the flame curtain, then record quenching.',
+          'Finish the moisture photos first, then photograph at least 5 layers. After the last layer, photograph the flame curtain, then photograph the biochar level, then record quenching.',
         );
       }
     }

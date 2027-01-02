@@ -226,6 +226,18 @@ function KontikkiCard({
                     ),
                   },
                   {
+                    key: "volume",
+                    label: "Level",
+                    done: hasPhoto(
+                      row.payload.volume_level_photo_local_uri,
+                      row.payload.volume_level_photo_url,
+                    ),
+                    started: hasPhoto(
+                      row.payload.volume_level_photo_local_uri,
+                      row.payload.volume_level_photo_url,
+                    ),
+                  },
+                  {
                     key: "quench",
                     label: "Quenching",
                     done: isRainbowQuenchComplete({

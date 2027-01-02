@@ -127,9 +127,9 @@ export type RainbowProcessProof = {
   quenchPhotoCount?: number;
 };
 
-/** Biochar level, liters, and kilograms are no longer recorded on the kiln run. */
-export function isRainbowVolumeRecorded(_proof?: RainbowProcessProof | null): boolean {
-  return true;
+/** Level is the photo of the biochar surface. Liters and kilograms are not entered on the kiln run. */
+export function isRainbowVolumeRecorded(proof?: RainbowProcessProof | null): boolean {
+  return Boolean(proof?.volumeLevelPhoto);
 }
 
 export interface RainbowQuenchPhoto {
@@ -193,6 +193,7 @@ export const RAINBOW_KONTIKKI_SECTIONS = [
   "info",
   "moisture",
   "layers",
+  "volume",
   "quench",
   "yield",
   "sample",
@@ -385,7 +386,7 @@ export function isRainbowLayerPhotosComplete(
   return Boolean(proof?.flameCurtainPhoto);
 }
 
-/** Moisture, then every layer and the flame curtain. */
+/** Moisture, then every layer and the flame curtain. The biochar level is its own step. */
 export function isRainbowLayeringComplete(
   readings: MoistureReading[],
   loads: RainbowBiomassLoad[],
@@ -448,6 +449,7 @@ export function isRainbowProductionComplete(
   } else if (!isRainbowLayerPhotosComplete(loads, proof)) {
     return false;
   }
+  if (!isRainbowVolumeRecorded(proof)) return false;
   return isRainbowQuenchComplete(proof);
 }
 
@@ -457,6 +459,7 @@ export function rainbowWorkflowSectionLabel(
   if (section === "info") return "Batch info";
   if (section === "moisture") return "Moisture readings";
   if (section === "layers") return "Pyrolysis layers";
+  if (section === "volume") return "Biochar level";
   if (section === "quench") return "Quenching";
   if (section === "yield") return "Biochar on the ground";
   if (section === "sample") return "Sample";
@@ -474,6 +477,9 @@ export function rainbowWorkflowSectionSubtitle(
   }
   if (section === "layers") {
     return "Photograph at least 5 layers, then the flame curtain after the last layer.";
+  }
+  if (section === "volume") {
+    return "Photograph the biochar surface in the kiln before quenching.";
   }
   if (section === "quench") {
     return "Start and end photos, or one video.";
@@ -542,12 +548,15 @@ export function isRainbowSectionCompleted(
   if (section === "info") return Boolean(input?.infoComplete) || flags.infoCompleted;
   if (section === "moisture") return moistureSectionDone(input);
   if (section === "layers") return layeringSectionDone(loads, proof, input);
+  if (section === "volume") return isRainbowVolumeRecorded(proof);
   if (section === "quench") return isRainbowQuenchComplete(proof);
   if (section === "yield") {
     if (input?.requireGroundPour) return Boolean(input.groundPourPhoto);
     return (
       flags.yieldCompleted ||
-      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
+      (layeringSectionDone(loads, proof, input) &&
+        isRainbowVolumeRecorded(proof) &&
+        isRainbowQuenchComplete(proof))
     );
   }
   if (section === "sample") {
@@ -568,15 +577,24 @@ export function isRainbowSectionUnlocked(
   if (section === "layers") {
     return (Boolean(input?.infoComplete) || flags.infoCompleted) && moistureSectionDone(input);
   }
-  if (section === "quench") return layeringSectionDone(loads, proof, input);
+  if (section === "volume") return layeringSectionDone(loads, proof, input);
+  if (section === "quench") {
+    return layeringSectionDone(loads, proof, input) && isRainbowVolumeRecorded(proof);
+  }
   if (section === "yield") {
-    return layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof);
+    return (
+      layeringSectionDone(loads, proof, input) &&
+      isRainbowVolumeRecorded(proof) &&
+      isRainbowQuenchComplete(proof)
+    );
   }
   if (section === "sample") {
     if (input?.requireGroundPour && !input.groundPourPhoto) return false;
     return (
       flags.yieldCompleted ||
-      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
+      (layeringSectionDone(loads, proof, input) &&
+        isRainbowVolumeRecorded(proof) &&
+        isRainbowQuenchComplete(proof))
     );
   }
   return false;
@@ -643,6 +661,7 @@ export function rainbowKontikkiWorkflowProgress(
     add(isRainbowBiomassLoadComplete(loads[index] ?? { id: "", sequence: index + 1 }));
   }
   add(hasPhoto(data.flame_curtain_photo_local_uri, data.flame_curtain_photo_url) || Boolean(proof?.flameCurtainPhoto));
+  add(hasPhoto(data.volume_level_photo_local_uri, data.volume_level_photo_url) || Boolean(proof?.volumeLevelPhoto));
 
   if (proof?.quenchVideo || data.quench_video_local_uri || data.quench_video_url) {
     add(true);
