@@ -4,7 +4,7 @@ import type { PyrolysisKontikkiData } from "@krishecarbon/shared";
 import { PYROLYSIS_STAGE_KEYS } from "@krishecarbon/shared";
 import { publicObjectUrl, uploadStorageObject } from "../services/objectStorage";
 import { canUploadToCloud } from "../services/syncService";
-import { applyBatchPayload, assembleBatchPayload } from "../services/batchData";
+import { applyBatchPayload } from "../services/batchData";
 import {
   PYROLYSIS_BUCKET,
   buildPyrolysisPhotoPath,
@@ -132,6 +132,7 @@ export async function uploadPyrolysisBatchPhotos(
   serverBatchId: string,
   localBatchId: string,
   data: PyrolysisKontikkiData,
+  options?: { persistLocal?: boolean },
 ): Promise<PyrolysisKontikkiData> {
   const next: PyrolysisKontikkiData = { ...data };
   const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
@@ -299,7 +300,7 @@ export async function uploadPyrolysisBatchPhotos(
 
   await Promise.all(uploads);
 
-  if (localBatchId) {
+  if (localBatchId && options?.persistLocal !== false) {
     await applyBatchPayload(localBatchId, next);
   }
   return next;
@@ -323,7 +324,9 @@ export async function uploadRainbowPhotos(
   loads: typeof loads;
 }> {
   const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
-  const next = await uploadPyrolysisBatchPhotos(serverBatchId, localBatchId, data);
+  const next = await uploadPyrolysisBatchPhotos(serverBatchId, localBatchId, data, {
+    persistLocal: false,
+  });
   const [nextLoads, flameUrl, volumeUrl, withQuench, spots, pileUrl, bagUrl] = await Promise.all([
     Promise.all(
       loads.map(async (load, index) => {
