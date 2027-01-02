@@ -44,9 +44,9 @@ export function useQrScanner(options?: { title?: string; hint?: string }) {
       });
     }
 
-    const raw = await captureRawFieldPhoto({ includeBase64: true });
+    const raw = await captureRawFieldPhoto();
     if (!raw) return null;
-    const code = await readQrCodeFromPhoto(raw.uri, raw.base64);
+    const code = await readQrCodeFromPhoto(raw.uri);
     if (!code) {
       throw new Error(
         "The photo was taken, but the sticker ID could not be read. Fill the frame with the QR and scan again.",

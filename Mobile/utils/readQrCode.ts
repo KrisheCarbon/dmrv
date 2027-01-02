@@ -7,6 +7,24 @@ import jsQR from "jsqr";
 import { normalizeSampleQrCode } from "@krishecarbon/shared";
 import { isLiveQrScannerAvailable } from "./liveQrScanner";
 
+const NATIVE_SCAN_TIMEOUT_MS = 4000;
+const PHOTO_READ_TIMEOUT_MS = 8000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promise
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        resolve(null);
+      });
+  });
+}
+
 async function readQrWithExpoCamera(uri: string): Promise<string | null> {
   if (!isLiveQrScannerAvailable()) return null;
   try {
@@ -23,24 +41,22 @@ async function readQrWithExpoCamera(uri: string): Promise<string | null> {
 }
 
 /**
- * Reads a sample sticker from a camera photo. The camera's own JPEG bytes
- * are tried first, then resized copies, so the printed ID is returned.
+ * Reads a sample sticker from a camera photo. Native scan is tried first,
+ * then resized copies. The original full-resolution JPEG is not decoded in
+ * JavaScript, because that can freeze the phone after the shutter.
  */
 export async function readQrCodeFromPhoto(
   uri: string,
-  base64?: string | null,
+  _base64?: string | null,
 ): Promise<string | null> {
-  const native = await readQrWithExpoCamera(uri);
+  return withTimeout(readQrCodeFromPhotoNow(uri), PHOTO_READ_TIMEOUT_MS);
+}
+
+async function readQrCodeFromPhotoNow(uri: string): Promise<string | null> {
+  const native = await withTimeout(readQrWithExpoCamera(uri), NATIVE_SCAN_TIMEOUT_MS);
   if (native) return native;
 
-  const direct = await decodeJpegBytes(base64ToBytes(base64));
-  if (direct) return direct;
-
   const localUri = await copyForDecode(uri);
-  const fileBytes = await readPhotoBytes(localUri);
-  const fromFile = await decodeJpegBytes(fileBytes);
-  if (fromFile) return fromFile;
-
   const attempts: Array<() => Promise<string | null>> = [
     () => decodeAtWidth(localUri, 1400),
     () => decodeCropped(localUri, 0.72),

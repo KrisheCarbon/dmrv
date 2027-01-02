@@ -1561,10 +1561,16 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   async function handleSamplePacketPhoto() {
     try {
       setCapturingKey("sample-packet");
-      const raw = await captureRawFieldPhoto({ includeBase64: true });
+      const raw = await captureRawFieldPhoto();
       if (!raw) return;
-      const packetCode = (await readQrCodeFromPhoto(raw.uri, raw.base64)) ?? "";
       const current = sampleDraftRef.current;
+      const storedUri = await persistPyrolysisPhoto(raw.uri);
+      await persistSampleDraft({
+        ...current,
+        sample_packet_photo_local_uri: storedUri,
+        sample_packet_photo_url: null,
+      });
+      const packetCode = (await readQrCodeFromPhoto(storedUri)) ?? "";
       const stored = current.sample_qr_code.trim();
       if (packetCode && stored && !sampleQrCodesMatch(packetCode, stored)) {
         Alert.alert(
@@ -1573,14 +1579,13 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         );
       }
       const code = stored || packetCode;
-      let photoUri = raw.uri;
+      let photoUri = storedUri;
       let photoMetadata: FieldPhotoMetadata | null = null;
       try {
-        const photo = await saveCapturedFieldPhoto(raw.uri, { exif: raw.exif });
+        const photo = await saveCapturedFieldPhoto(storedUri, { exif: raw.exif });
         photoUri = photo.uri;
         photoMetadata = photo.metadata;
       } catch (photoErr) {
-        photoUri = await persistPyrolysisPhoto(raw.uri);
         if (photoErr instanceof LocationUnavailableError) {
           Alert.alert(
             "Sample photo saved",
@@ -1589,7 +1594,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         }
       }
       const next = {
-        ...current,
+        ...sampleDraftRef.current,
         sample_qr_code: code,
         sample_id: code,
         sample_packet_photo_local_uri: photoUri,
