@@ -160,11 +160,22 @@ export function formatQuenchDuration(seconds: number | null | undefined): string
   return `${minutes} min ${rest} sec`;
 }
 
+function quenchPhotoKey(
+  local?: string | null,
+  remote?: string | null,
+): string | null {
+  return local || remote || null;
+}
+
 export function isRainbowQuenchComplete(proof?: RainbowProcessProof | null): boolean {
   if (!proof) return false;
   if (proof.quenchVideo) return true;
   if ((proof.quenchPhotoCount ?? 0) >= 2) return true;
-  return Boolean(proof.quenchStartPhoto && proof.quenchEndPhoto);
+  return Boolean(
+    proof.quenchStartPhoto &&
+      proof.quenchEndPhoto &&
+      proof.quenchStartPhoto !== proof.quenchEndPhoto,
+  );
 }
 
 /** Start and end photos count even when they were saved outside the quench photo list. */
@@ -184,24 +195,27 @@ export function rainbowQuenchProofFromData(data: {
   const photos = (data.quench_photos ?? []).filter(
     (photo) => photo.photo_local_uri || photo.photo_url,
   );
-  const start =
-    data.quench_start_photo_local_uri ||
-    data.quench_start_photo_url ||
-    photos[0]?.photo_local_uri ||
-    photos[0]?.photo_url ||
-    null;
+  const photoKeys = photos
+    .map((photo) => quenchPhotoKey(photo.photo_local_uri, photo.photo_url))
+    .filter((key): key is string => Boolean(key));
   const end =
-    data.quench_end_photo_local_uri ||
-    data.quench_end_photo_url ||
-    (photos.length >= 2
-      ? photos[photos.length - 1]?.photo_local_uri || photos[photos.length - 1]?.photo_url
-      : null);
+    quenchPhotoKey(data.quench_end_photo_local_uri, data.quench_end_photo_url) ||
+    (photoKeys.length >= 2 ? photoKeys[photoKeys.length - 1] : null);
+  const startFromSlot = quenchPhotoKey(
+    data.quench_start_photo_local_uri,
+    data.quench_start_photo_url,
+  );
+  const startFromList = photoKeys.find((key) => key !== end) ?? null;
+  const start = startFromSlot || startFromList;
+  const distinct = new Set(
+    [...photoKeys, start, end].filter((key): key is string => Boolean(key)),
+  );
   return {
     lastLayerConfirmed: Boolean(data.last_layer_confirmed),
     quenchStartPhoto: start,
     quenchEndPhoto: end,
     quenchVideo: data.quench_video_local_uri || data.quench_video_url,
-    quenchPhotoCount: Math.max(photos.length, Number(Boolean(start)) + Number(Boolean(end))),
+    quenchPhotoCount: distinct.size,
   };
 }
 
@@ -705,12 +719,17 @@ export function rainbowKontikkiWorkflowProgress(
     add(true);
     add(true);
   } else {
-    const quenchPhotos = Math.max(
-      proof?.quenchPhotoCount ?? 0,
-      (data.quench_photos ?? []).filter((photo) => photo.photo_local_uri || photo.photo_url).length,
-      Number(Boolean(proof?.quenchStartPhoto || data.quench_start_photo_local_uri || data.quench_start_photo_url)) +
-        Number(Boolean(proof?.quenchEndPhoto || data.quench_end_photo_local_uri || data.quench_end_photo_url)),
-    );
+    const quenchPhotos = rainbowQuenchProofFromData({
+      quench_photos: data.quench_photos,
+      quench_start_photo_local_uri:
+        data.quench_start_photo_local_uri || proof?.quenchStartPhoto,
+      quench_start_photo_url: data.quench_start_photo_url,
+      quench_end_photo_local_uri:
+        data.quench_end_photo_local_uri || proof?.quenchEndPhoto,
+      quench_end_photo_url: data.quench_end_photo_url,
+      quench_video_local_uri: data.quench_video_local_uri,
+      quench_video_url: data.quench_video_url,
+    }).quenchPhotoCount ?? 0;
     add(quenchPhotos >= 1);
     add(quenchPhotos >= 2);
   }

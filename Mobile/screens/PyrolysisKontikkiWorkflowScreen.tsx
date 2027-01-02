@@ -32,6 +32,7 @@ import {
   normalizeStageSavedAt,
   pyrolysisWorkflowSectionLabel,
   rainbowKontikkiWorkflowProgress,
+  rainbowQuenchProofFromData,
   rainbowWorkflowSectionLabel,
   sampleQrCodesMatch,
   type FieldPhotoMetadata,
@@ -133,11 +134,6 @@ function fittedRainbowMoisture<T extends { reading: number | null; photo_local_u
 }
 
 function draftProof(data: PyrolysisKontikkiData): RainbowProcessProof {
-  const photos = (data.quench_photos ?? []).filter(
-    (photo) => photo.photo_local_uri || photo.photo_url,
-  );
-  const first = photos[0];
-  const last = photos.length >= 2 ? photos[photos.length - 1] : undefined;
   return {
     lastLayerConfirmed: Boolean(data.last_layer_confirmed),
     flameCurtainPhoto: data.flame_curtain_photo_local_uri || data.flame_curtain_photo_url,
@@ -145,28 +141,16 @@ function draftProof(data: PyrolysisKontikkiData): RainbowProcessProof {
     volumePercent: data.volume_percent ?? null,
     biocharVolumeLiters: data.biochar_volume_liters ?? null,
     biocharMassKg: data.biochar_mass_kg ?? null,
-    quenchStartPhoto:
-      data.quench_start_photo_local_uri ||
-      data.quench_start_photo_url ||
-      first?.photo_local_uri ||
-      first?.photo_url,
-    quenchEndPhoto:
-      data.quench_end_photo_local_uri ||
-      data.quench_end_photo_url ||
-      last?.photo_local_uri ||
-      last?.photo_url,
-    quenchVideo: data.quench_video_local_uri || data.quench_video_url,
-    quenchPhotoCount: Math.max(
-      photos.length,
-      Number(
-        Boolean(data.quench_start_photo_local_uri || data.quench_start_photo_url),
-      ) + Number(Boolean(data.quench_end_photo_local_uri || data.quench_end_photo_url)),
-    ),
+    ...rainbowQuenchProofFromData(data),
   };
 }
 
 function quenchPhotoFilled(photo?: RainbowQuenchPhoto | null): boolean {
   return Boolean(photo?.photo_local_uri || photo?.photo_url);
+}
+
+function quenchPhotoKey(photo?: RainbowQuenchPhoto | null): string | null {
+  return photo?.photo_local_uri || photo?.photo_url || null;
 }
 
 function quenchStartSlot(data: PyrolysisKontikkiData): RainbowQuenchPhoto {
@@ -178,7 +162,13 @@ function quenchStartSlot(data: PyrolysisKontikkiData): RainbowQuenchPhoto {
       photo_metadata: data.quench_start_photo_metadata,
     };
   }
-  const first = (data.quench_photos ?? []).find(quenchPhotoFilled);
+  const endKey =
+    data.quench_end_photo_local_uri ||
+    data.quench_end_photo_url ||
+    null;
+  const first = (data.quench_photos ?? []).find(
+    (photo) => quenchPhotoFilled(photo) && quenchPhotoKey(photo) !== endKey,
+  );
   return first ?? { id: "quench-start" };
 }
 
@@ -880,8 +870,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
           if (isRainbow) {
             if (section === "info") {
               await saveRainbowInfoLocal(kontikkiRowId, {
-                ...infoDraftRef.current,
                 ...payload,
+                ...infoDraftRef.current,
               });
             } else if (
               section === "moisture" ||
@@ -895,8 +885,8 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                 kontikkiRowId,
                 loads ?? biomassLoadsRef.current,
                 {
-                  ...infoDraftRef.current,
                   ...payload,
+                  ...infoDraftRef.current,
                   moisture_readings: readings,
                 },
               );
@@ -1270,8 +1260,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         photo_url: null,
         photo_metadata: photo.metadata,
       };
-      const start = slot === "start" ? next : quenchStartSlot(infoDraft);
-      const end = slot === "end" ? next : quenchEndSlot(infoDraft);
+      const draft = infoDraftRef.current;
+      const start = slot === "start" ? next : quenchStartSlot(draft);
+      const end = slot === "end" ? next : quenchEndSlot(draft);
       saveQuenchSlots(
         quenchPhotoFilled(start) ? start : null,
         quenchPhotoFilled(end) ? end : null,
@@ -1280,8 +1271,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   }
 
   function handleRemoveQuenchSlot(slot: "start" | "end") {
-    const start = slot === "start" ? null : quenchStartSlot(infoDraft);
-    const end = slot === "end" ? null : quenchEndSlot(infoDraft);
+    const draft = infoDraftRef.current;
+    const start = slot === "start" ? null : quenchStartSlot(draft);
+    const end = slot === "end" ? null : quenchEndSlot(draft);
     saveQuenchSlots(
       quenchPhotoFilled(start) ? start : null,
       quenchPhotoFilled(end) ? end : null,
