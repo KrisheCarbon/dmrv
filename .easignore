@@ -34,7 +34,21 @@ Mobile/android/app/build/
 Mobile/android/build/
 Mobile/android/.gradle/
 Mobile/android/app/.cxx/
+Mobile/android/**/.cxx/
+Mobile/android/**/build/
 Mobile/android/local.properties
 Mobile/ios/Pods/
 Mobile/ios/build/
 Mobile/ios/Podfile.lock
+
+# EAS may evaluate ignore paths from Mobile/ rather than the repo root.
+android/app/build/
+android/build/
+android/.gradle/
+android/app/.cxx/
+android/**/.cxx/
+android/**/build/
+android/local.properties
+ios/Pods/
+ios/build/
+ios/Podfile.lock
