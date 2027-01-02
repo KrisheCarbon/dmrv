@@ -210,6 +210,9 @@ begin
     'next_rainbow_production_batch_number', 'assign_rainbow_production_batch_code'
   );
 
+  -- Triggers still point at these functions, so drop them before the rewrite.
+  drop trigger if exists rainbow_production_batches_assign_code on rainbow_production_batches;
+
   for rec in select * from fn_defs loop
     execute 'drop function ' || rec.sig;
   end loop;
@@ -225,6 +228,10 @@ begin
     execute format('grant execute on function %s to web_anon', replace(rec.sig, 'zone', 'cluster'));
   end loop;
 end $$;
+
+create trigger rainbow_production_batches_assign_code
+  before insert or update on rainbow_production_batches
+  for each row execute function public.assign_rainbow_production_batch_code();
 
 create view closed_rainbow_production_batches as
 select
