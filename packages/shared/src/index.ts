@@ -50,6 +50,8 @@ export {
   toDmrvViewerField,
   withoutPeopleForDmrvViewer,
   canManageUsers,
+  FIELD_DEVICE_RECOVERY_ROLES,
+  canRecoverFieldDevices,
   UPDATE_SEND_ROLES,
   canSendUpdates,
   ONLINE_TRAINING_MANAGE_ROLES,

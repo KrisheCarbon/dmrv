@@ -172,6 +172,13 @@ export function canManageUsers(role: string): boolean {
   return isUserRole(role) && USER_MANAGEMENT_ROLES.includes(role);
 }
 
+/** Roles that can see field phones and pull a phone's offline recovery copy. */
+export const FIELD_DEVICE_RECOVERY_ROLES: readonly UserRole[] = ["admin", "manager"];
+
+export function canRecoverFieldDevices(role: string): boolean {
+  return isUserRole(role) && FIELD_DEVICE_RECOVERY_ROLES.includes(role);
+}
+
 /** Roles that can write an operational update and choose who receives it. */
 export const UPDATE_SEND_ROLES: readonly UserRole[] = ["admin"];
 

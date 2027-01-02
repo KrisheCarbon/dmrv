@@ -88,6 +88,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/operations/intents", label: "Intents" },
       { href: "/operations/queries", label: "Queries" },
       { href: "/operations/updates", label: "Updates" },
+      { href: "/operations/field-phones", label: "Field phones" },
     ],
   },
   {
@@ -149,7 +150,7 @@ export const DASHBOARD_SECTIONS = [
   {
     key: "operations",
     title: "Operations",
-    description: "Trainings, online trainings, inspections, intents, and field updates.",
+    description: "Trainings, online trainings, inspections, intents, field updates, and field phones.",
     href: "/operations",
     links: MAIN_NAV.find(
       (n): n is NavGroupConfig =>
