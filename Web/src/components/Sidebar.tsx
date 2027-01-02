@@ -9,17 +9,32 @@ import { ROLE_LABELS, type UserRole } from "@/lib/roles";
 
 interface SidebarProps {
   role: UserRole | string;
+  onClose?: () => void;
 }
 
-export default function Sidebar({ role }: SidebarProps) {
+export default function Sidebar({ role, onClose }: SidebarProps) {
   const pathname = usePathname();
   const navItems = getNavForRole(role);
 
   return (
     <nav className="p-4 space-y-1 mt-2">
-      <p className="px-4 pb-3 text-xs font-medium uppercase tracking-wide text-gray-400">
-        {ROLE_LABELS[role as UserRole] ?? role}
-      </p>
+      <div className="flex items-center justify-between gap-2 px-2 pb-3 lg:px-4">
+        <p className="min-w-0 truncate text-xs font-medium uppercase tracking-wide text-gray-400">
+          {ROLE_LABELS[role as UserRole] ?? role}
+        </p>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Minimize sidebar"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-brand-dark hover:bg-brand-dark/5 lg:hidden"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
 
       {navItems.map((item) =>
         item.type === "item" ? (
@@ -67,7 +82,7 @@ function SidebarGroup({
           }`}
       >
         <img src={item.icon} className="h-5 w-5 opacity-80" alt="" />
-        <span className="flex-1 text-left">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
         <span className="text-xs text-gray-400">{open ? "▾" : "▸"}</span>
       </button>
 
@@ -116,7 +131,7 @@ function SidebarItem({
         <span className="absolute left-0 top-1 bottom-1 w-1 bg-brand-dark rounded-r" />
       )}
       <img src={icon} className="h-5 w-5 opacity-80" alt="" />
-      <span className="tracking-tight">{label}</span>
+      <span className="min-w-0 truncate tracking-tight">{label}</span>
     </Link>
   );
 }

@@ -68,8 +68,8 @@ export default function ClustersPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Clusters
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Village groups with assigned supervisors and climapreneurs.
+          <p className="mt-1 text-sm text-text-secondary">
+            Village groups, with the supervisors and climapreneurs assigned to them.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2.5">

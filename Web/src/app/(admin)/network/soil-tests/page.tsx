@@ -131,10 +131,10 @@ export default function NetworkSoilTestsPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Soil samples
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
+          <p className="mt-1 text-sm text-text-secondary">
             {readOnly
-              ? "Sample number, farmer, farms, crops, and lab report status. View only."
-              : "Mark samples received and upload the lab PDF. Climapreneurs see reports on the farmer record."}
+              ? "Soil samples, with farmer, crops, and lab report status. View only."
+              : "Soil samples, with farmer, crops, and lab report status."}
           </p>
         </div>
         <DownloadExcelButton

@@ -14,6 +14,7 @@ export default function KeyValueTable({ title, items }: KeyValueTableProps) {
       )}
 
       <DataTable
+        columnLayout={false}
         columns={[
           { key: "label", label: "Field" },
           { key: "value", label: "Value" },

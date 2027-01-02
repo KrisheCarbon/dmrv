@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { downloadExcelButtonClass } from "@/components/outlineButtonClass";
 
 export interface ExcelColumn<T> {
   label: string;
@@ -113,7 +114,7 @@ export default function DownloadExcelButton<T extends object>({
         type="button"
         onClick={() => void download()}
         disabled={pending}
-        className="inline-flex min-h-12 items-center rounded-xl border border-brand-dark bg-white px-4 text-sm font-medium text-brand-dark transition hover:bg-brand-surface disabled:opacity-50"
+        className={downloadExcelButtonClass}
       >
         {pending ? "Preparing Excel…" : "Download Excel"}
       </button>

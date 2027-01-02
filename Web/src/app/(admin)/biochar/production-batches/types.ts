@@ -50,6 +50,7 @@ export interface ProductionBatchSummary {
   days: number;
   place_count: number;
   kiln_count: number;
+  site_name: string;
 }
 
 export interface ProductionBatchDetail extends ProductionBatchSummary {

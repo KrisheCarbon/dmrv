@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  MIXING_ENTRY_REVIEW_STATUS_VALUES,
-  mixingEntryReviewStatusLabel,
   type MixingEntryReviewStatus,
   type MixingPyrolysisLinkRecord,
 } from "@krishecarbon/shared";
@@ -98,7 +96,6 @@ export default function MixingPage() {
     removeSearchFilter,
     clearSearchFilters,
   } = useSearchFilterChips();
-  const [statusFilter, setStatusFilter] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,18 +138,13 @@ export default function MixingPage() {
 
   const filteredRows = useMemo(
     () =>
-      rows.filter((row) => {
-        const matchesStatus = !statusFilter || row.status_raw === statusFilter;
-        const matchesQuery = matchesAllSearchTerms(
-          searchFilters,
-          row.search_index,
-        );
-        return matchesStatus && matchesQuery;
-      }),
-    [rows, searchFilters, statusFilter],
+      rows.filter((row) =>
+        matchesAllSearchTerms(searchFilters, row.search_index),
+      ),
+    [rows, searchFilters],
   );
 
-  const filtersActive = hasActiveListFilters(searchFilters, statusFilter);
+  const filtersActive = hasActiveListFilters(searchFilters);
 
   function handleEntrySubmitted(entry: MixingEntryDetail) {
     const reviewStatus = resolveReviewStatus(entry);
@@ -199,12 +191,12 @@ export default function MixingPage() {
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Mixing
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Select a row to review inline, or open an entry on its own page.
+          <p className="mt-1 text-sm text-text-secondary">
+            Each mixing entry, with the farm, operator, batch, and review status.
           </p>
         </div>
         <DownloadExcelButton
@@ -221,40 +213,27 @@ export default function MixingPage() {
         </div>
       ) : null}
 
-      <ListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        searchFilters={searchFilters}
-        onAddSearchFilter={addSearchFilter}
-        onRemoveSearchFilter={removeSearchFilter}
-        onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search farm, location, comment, operator, batch, reviewer notes…"
-        filteredCount={filteredRows.length}
-        totalCount={rows.length}
-        filters={[
-          {
-            id: "review-status",
-            label: "Review status",
-            value: statusFilter,
-            onChange: setStatusFilter,
-            options: [
-              { value: "", label: "All statuses" },
-              ...MIXING_ENTRY_REVIEW_STATUS_VALUES.map((status) => ({
-                value: status,
-                label: mixingEntryReviewStatusLabel(status),
-              })),
-            ],
-          },
-        ]}
-      />
-
       <DataTable
         loading={loading}
         emptyText={
-          filtersActive ? "No entries match your search or filters" : "No data found"
+          filtersActive ? "No entries match your search" : "No data found"
         }
         selectedRowId={selectedId}
         onRowClick={(row) => setSelectedId(String(row.id))}
+        toolbar={
+          <ListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            searchFilters={searchFilters}
+            onAddSearchFilter={addSearchFilter}
+            onRemoveSearchFilter={removeSearchFilter}
+            onClearSearchFilters={clearSearchFilters}
+            searchPlaceholder="Search farm, location, comment, operator, batch, reviewer notes…"
+            filteredCount={filteredRows.length}
+            totalCount={rows.length}
+            growSearch
+          />
+        }
         columns={[
           { key: "time", label: "Time" },
           {

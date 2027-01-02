@@ -68,6 +68,7 @@ export const MAIN_NAV: NavEntry[] = [
       { href: "/biochar/production-batches", label: "Production batches" },
       { href: "/biochar/samples", label: "Sample" },
       { href: "/biochar/mixing", label: "Mixing" },
+      { href: "/biochar/packing", label: "Packing" },
       { href: "/biochar/application", label: "Application" },
       { href: "/biochar/fuel", label: "Fuel" },
       { href: "/biochar/feedstock", label: "Feedstock" },

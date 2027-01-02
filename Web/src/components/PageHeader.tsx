@@ -18,7 +18,7 @@ export default function PageHeader({
   const Heading = level === "section" ? "h2" : "h1";
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1.5">
+      <div className="min-w-0 space-y-1.5">
         <div className="flex items-center gap-3">
           <Heading className={level === "section" ? "text-lg font-medium text-brand-dark" : "text-2xl font-bold text-brand-dark tracking-tight"}>{title}</Heading>
           {badge ? (
@@ -31,7 +31,7 @@ export default function PageHeader({
           <p className="max-w-2xl text-sm text-text-secondary">{description}</p>
         ) : null}
       </div>
-      {action ? <div className="flex-shrink-0">{action}</div> : null}
+      {action ? <div className="w-full sm:w-auto sm:flex-shrink-0">{action}</div> : null}
     </div>
   );
 }

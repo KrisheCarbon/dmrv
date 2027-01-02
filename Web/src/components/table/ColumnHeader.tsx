@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type SortState = "asc" | "desc" | null;
+
+export const BLANK_FILTER_VALUE = "";
+export const BLANK_FILTER_LABEL = "(Blanks)";
 
 function SortIcon({ state }: { state: SortState }) {
   return (
@@ -29,6 +32,17 @@ function SortIcon({ state }: { state: SortState }) {
   );
 }
 
+/** Three stacked lines that narrow like a reverse pyramid — the Excel filter mark. */
+function FilterIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden className="h-4 w-4">
+      <path d="M3.5 5.5h13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M6 10h8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M8.5 14.5h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function SearchIcon() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden className="h-4 w-4">
@@ -38,27 +52,18 @@ function SearchIcon() {
   );
 }
 
-function FilterIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden className="h-4 w-4">
-      <path
-        d="M3.5 5h13l-5 6v4.5l-3 1.5v-6z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+const iconButton =
+  "relative inline-flex h-8 w-8 items-center justify-center rounded-xl transition hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/30";
+
+export interface ColumnFilterState {
+  search: string;
+  selected: string[] | null;
 }
 
-const iconButton =
-  "relative inline-flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/30";
-
 /**
- * One table heading: the label, then small action icons beside it. Sort
- * cycles A→Z / Z→A; search (or filter, for fixed options) opens a box under
- * the heading. Every heading sits on the same line, whatever it offers.
+ * One table heading: the label, then sort and the Excel-style filter mark.
+ * The filter panel lists values in the column, with a search box and
+ * multi-select checkboxes.
  */
 export default function ColumnHeader({
   label,
@@ -68,51 +73,108 @@ export default function ColumnHeader({
   label: string;
   sort?: { state: SortState; onToggle: () => void };
   filter?: {
-    value: string;
-    onChange: (value: string) => void;
+    mode: "excel" | "search";
+    search: string;
+    selected: string[] | null;
+    values: string[];
     placeholder?: string;
-    options?: Array<{ value: string; label: string }>;
+    onSearch: (value: string) => void;
+    onSelected: (values: string[] | null) => void;
+    onClear: () => void;
   };
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [draftSearch, setDraftSearch] = useState(filter?.search ?? "");
   const anchorRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const filterActive = Boolean(filter?.value.trim());
+  const filterActive = Boolean(
+    filter && (filter.search.trim() || (filter.selected != null && filter.selected.length > 0)),
+  );
 
-  // The table scrolls sideways, so the panel is placed on the page itself.
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
-    const width = 240;
+    const width = 280;
     setPosition({
       top: rect.bottom + 6,
       left: Math.min(Math.max(8, rect.left - 8), window.innerWidth - width - 8),
     });
+    setDraftSearch(filter?.search ?? "");
     inputRef.current?.focus();
-  }, [open]);
+  }, [open, filter?.search]);
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
     function onPointer(event: MouseEvent) {
       const target = event.target as Node;
-      if (!panelRef.current?.contains(target) && !anchorRef.current?.contains(target)) close();
+      if (!panelRef.current?.contains(target) && !anchorRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
     }
     document.addEventListener("mousedown", onPointer);
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", () => setOpen(false));
     return () => {
       document.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
+      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  const visibleValues = useMemo(() => {
+    if (!filter) return [];
+    const term = draftSearch.trim().toLowerCase();
+    if (!term) return filter.values;
+    return filter.values.filter((value) => {
+      const labelText = value === BLANK_FILTER_VALUE ? BLANK_FILTER_LABEL : value;
+      return labelText.toLowerCase().includes(term);
+    });
+  }, [draftSearch, filter]);
+
+  const selectedSet = useMemo(() => {
+    if (!filter) return new Set<string>();
+    if (filter.selected == null) return new Set(filter.values);
+    return new Set(filter.selected);
+  }, [filter]);
+
+  const allVisibleSelected =
+    visibleValues.length > 0 && visibleValues.every((value) => selectedSet.has(value));
 
   function closeAndFocus() {
     setOpen(false);
     anchorRef.current?.focus();
+  }
+
+  function applySearch(next: string) {
+    setDraftSearch(next);
+    filter?.onSearch(next);
+  }
+
+  function toggleValue(value: string) {
+    if (!filter) return;
+    const next = new Set(selectedSet);
+    if (next.has(value)) next.delete(value);
+    else next.add(value);
+    if (next.size === filter.values.length) filter.onSelected(null);
+    else filter.onSelected([...next]);
+  }
+
+  function toggleSelectAll() {
+    if (!filter) return;
+    if (allVisibleSelected) {
+      const next = new Set(selectedSet);
+      for (const value of visibleValues) next.delete(value);
+      filter.onSelected([...next]);
+      return;
+    }
+    const next = new Set(selectedSet);
+    for (const value of visibleValues) next.add(value);
+    if (next.size === filter.values.length) filter.onSelected(null);
+    else filter.onSelected([...next]);
   }
 
   const sortLabel =
@@ -143,12 +205,12 @@ export default function ColumnHeader({
               ref={anchorRef}
               type="button"
               onClick={() => setOpen((value) => !value)}
-              aria-label={`${filter.options ? "Filter" : "Search"} ${label}`}
+              aria-label={`Filter ${label}`}
               aria-expanded={open}
-              title={`${filter.options ? "Filter" : "Search"} ${label}`}
+              title={`Filter ${label}`}
               className={`${iconButton} ${filterActive || open ? "text-brand-dark" : ""} ${open ? "bg-neutral-100" : ""}`}
             >
-              {filter.options ? <FilterIcon /> : <SearchIcon />}
+              <FilterIcon />
               {filterActive ? (
                 <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-green ring-2 ring-white" />
               ) : null}
@@ -161,66 +223,91 @@ export default function ColumnHeader({
         <div
           ref={panelRef}
           role="dialog"
-          aria-label={`${filter.options ? "Filter" : "Search"} ${label}`}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" || event.key === "Enter") {
-              event.preventDefault();
-              closeAndFocus();
-            }
-          }}
-          style={{ position: "fixed", top: position.top, left: position.left, width: 240 }}
+          aria-label={`Filter ${label}`}
+          style={{ position: "fixed", top: position.top, left: position.left, width: 280 }}
           className="z-40 rounded-xl border border-neutral-200 bg-white p-2 text-sm font-normal text-neutral-800 shadow-lg"
         >
-          {filter.options ? (
-            <ul className="max-h-64 overflow-auto py-0.5">
-              {[{ value: "", label: "All" }, ...filter.options].map((option) => {
-                const selected = (filter.value || "") === option.value;
-                return (
-                  <li key={option.value || "all"}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        filter.onChange(option.value);
-                        closeAndFocus();
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-neutral-100 ${
-                        selected ? "font-semibold text-brand-dark" : ""
-                      }`}
-                    >
-                      {option.label}
-                      {selected ? <span aria-hidden>✓</span> : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="flex items-center gap-2 rounded-lg border border-neutral-200 px-2.5 focus-within:border-brand-dark">
-              <span className="text-neutral-400">
-                <SearchIcon />
-              </span>
-              <input
-                ref={inputRef}
-                value={filter.value}
-                onChange={(event) => filter.onChange(event.target.value)}
-                placeholder={filter.placeholder || `Search ${label.toLowerCase()}`}
-                className="min-h-9 w-full bg-transparent text-sm outline-none"
-              />
-              {filterActive ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    filter.onChange("");
-                    inputRef.current?.focus();
-                  }}
-                  aria-label="Clear search"
-                  className="text-neutral-400 hover:text-neutral-900"
-                >
-                  ✕
-                </button>
-              ) : null}
+          <div className="flex items-center gap-2 rounded-xl border border-neutral-200 px-2.5 focus-within:border-brand-dark">
+            <span className="text-neutral-400">
+              <SearchIcon />
+            </span>
+            <input
+              ref={inputRef}
+              value={draftSearch}
+              onChange={(event) => applySearch(event.target.value)}
+              placeholder={filter.placeholder || `Search ${label.toLowerCase()}`}
+              className="min-h-9 w-full bg-transparent text-sm outline-none"
+            />
+            {draftSearch ? (
+              <button
+                type="button"
+                onClick={() => {
+                  applySearch("");
+                  inputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="text-text-secondary hover:text-neutral-900"
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+
+          {filter.mode === "excel" ? (
+            <div className="mt-2">
+              <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-2 hover:bg-neutral-50">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  className="h-4 w-4 accent-brand-dark"
+                />
+                <span className="font-medium">Select all</span>
+              </label>
+              <ul className="mt-1 max-h-64 overflow-auto">
+                {visibleValues.length === 0 ? (
+                  <li className="px-2 py-2 text-sm text-text-secondary">No matching values</li>
+                ) : (
+                  visibleValues.map((value) => {
+                    const shown = value === BLANK_FILTER_VALUE ? BLANK_FILTER_LABEL : value;
+                    return (
+                      <li key={value || "blank"}>
+                        <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-2 hover:bg-neutral-50">
+                          <input
+                            type="checkbox"
+                            checked={selectedSet.has(value)}
+                            onChange={() => toggleValue(value)}
+                            className="h-4 w-4 accent-brand-dark"
+                          />
+                          <span className="truncate">{shown}</span>
+                        </label>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
             </div>
-          )}
+          ) : null}
+
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-neutral-100 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftSearch("");
+                filter.onClear();
+              }}
+              className="min-h-10 rounded-xl px-2 text-sm font-medium text-brand-dark hover:underline"
+            >
+              Clear filter
+            </button>
+            <button
+              type="button"
+              onClick={closeAndFocus}
+              className="min-h-10 rounded-xl bg-brand-dark px-3 text-sm font-medium text-white hover:bg-brand-dark-hover"
+            >
+              Done
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

@@ -13,7 +13,6 @@ import {
   feedstockOptionLabel,
   feedstockSearchIndex,
   formatLabStatus,
-  LAB_STATUS_OPTIONS,
   clusterLabel,
   resolveFeedstockCluster,
 } from "./feedstockLib";
@@ -45,7 +44,6 @@ export default function FeedstockPage() {
     removeSearchFilter,
     clearSearchFilters,
   } = useSearchFilterChips();
-  const [labStatusFilter, setLabStatusFilter] = useState("");
   const router = useRouter();
 
   const fetchFeedstocks = useCallback(async () => {
@@ -93,19 +91,13 @@ export default function FeedstockPage() {
 
   const filteredRows = useMemo(
     () =>
-      rows.filter((row) => {
-        const matchesLabStatus =
-          !labStatusFilter || row.lab_status_raw === labStatusFilter;
-        const matchesQuery = matchesAllSearchTerms(
-          searchFilters,
-          row.search_index,
-        );
-        return matchesLabStatus && matchesQuery;
-      }),
-    [rows, searchFilters, labStatusFilter],
+      rows.filter((row) =>
+        matchesAllSearchTerms(searchFilters, row.search_index),
+      ),
+    [rows, searchFilters],
   );
 
-  const filtersActive = hasActiveListFilters(searchFilters, labStatusFilter);
+  const filtersActive = hasActiveListFilters(searchFilters);
   const readOnly = useIsDmrvViewer();
 
   return (
@@ -151,37 +143,24 @@ export default function FeedstockPage() {
         </div>
       ) : null}
 
-      <ListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        searchFilters={searchFilters}
-        onAddSearchFilter={addSearchFilter}
-        onRemoveSearchFilter={removeSearchFilter}
-        onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search name, biomass, cluster, lab notes, preparation instructions…"
-        filteredCount={filteredRows.length}
-        totalCount={rows.length}
-        filters={[
-          {
-            id: "lab-status",
-            label: "Lab status",
-            value: labStatusFilter,
-            onChange: setLabStatusFilter,
-            options: [
-              { value: "", label: "All lab statuses" },
-              ...LAB_STATUS_OPTIONS.map((option) => ({
-                value: option.value,
-                label: option.label,
-              })),
-            ],
-          },
-        ]}
-      />
-
       <DataTable
         loading={loading}
         emptyText={
-          filtersActive ? "No feedstock matches your search or filters" : "No data found"
+          filtersActive ? "No feedstock matches your search" : "No data found"
+        }
+        toolbar={
+          <ListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            searchFilters={searchFilters}
+            onAddSearchFilter={addSearchFilter}
+            onRemoveSearchFilter={removeSearchFilter}
+            onClearSearchFilters={clearSearchFilters}
+            searchPlaceholder="Search name, biomass, cluster, lab notes, preparation instructions…"
+            filteredCount={filteredRows.length}
+            totalCount={rows.length}
+            growSearch
+          />
         }
         columns={[
           { key: "name", label: "Name" },

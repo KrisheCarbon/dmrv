@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { outlineButtonClass } from "@/components/outlineButtonClass";
 import { getFarmerMapStats } from "./actions";
 import type {
   FarmerMapMetricSet,
@@ -201,17 +202,14 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl Sbold tracking-tight text-gray-900">Farmer stats</h1>
-          <p className="mt-1 max-w-3xl text-sm text-gray-500">
-            Farmer land is the max area entered when the farmer was onboarded.
-            Mapped acres and polygons are the farm plots drawn after that.
-            Climapreneur leads are invited accounts that have not signed in.
-            Farmer leads are profiles saved without a farm polygon yet.
+          <p className="mt-1 max-w-3xl text-sm text-text-secondary">
+            Farmer land, mapped plots, samples, biomass, and biochar, grouped by cluster and field staff.
           </p>
         </div>
-        <div className="flex shrink-0 items-start gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <DownloadExcelButton
             filename="stats.xlsx"
             sheets={[
@@ -264,14 +262,14 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
           <button
             type="button"
             onClick={() => void load()}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs Smedium text-gray-800 hover:bg-gray-50"
+            className={outlineButtonClass}
           >
             Refresh
           </button>
           <button
             type="button"
             onClick={onShowMap}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs Smedium text-gray-800 hover:bg-gray-50"
+            className={outlineButtonClass}
           >
             Map
           </button>
@@ -317,11 +315,8 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg Sbold text-gray-900">Clusters</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Farmer land is the sum of each farmer&apos;s max area in the cluster.
-                Polygons are the farm plots onboarded there. Biochar produced is
-                pyrolysis recorded by people assigned to the cluster, so someone
-                on two clusters is counted in both.
+              <p className="mt-1 text-sm text-text-secondary">
+                Farmer land, mapped plots, and biochar recorded in each cluster.
               </p>
             </div>
             <StatsTable
@@ -368,9 +363,8 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg Sbold text-gray-900">Climapreneurs</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Each row is the farmers, land, samples, biomass, and biochar
-                recorded by that climapreneur.
+              <p className="mt-1 text-sm text-text-secondary">
+                Farmers, land, samples, biomass, and biochar recorded by each climapreneur.
               </p>
             </div>
             <StatsTable
@@ -412,11 +406,8 @@ export default function FarmerStats({ onShowMap }: { onShowMap: () => void }) {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg Sbold text-gray-900">Supervisors</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Own work is what the supervisor recorded. Own + climapreneurs
-                adds climapreneurs assigned to the same clusters. A climapreneur
-                on more than one supervisor&apos;s clusters is included in each
-                of those team totals.
+              <p className="mt-1 text-sm text-text-secondary">
+                Work recorded by each supervisor, and the same totals with their climapreneurs.
               </p>
             </div>
             <StatsTable

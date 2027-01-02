@@ -51,6 +51,7 @@ export interface PyrolysisBatchListItem {
   operator_name: string;
   cluster_id?: string | null;
   cluster_name: string;
+  site_name: string;
   yield_percent?: number | null;
   volume_percent?: number | null;
   pyrolysis_completed: boolean;
@@ -160,6 +161,7 @@ export interface PyrolysisBatchDetail extends PyrolysisBatchRecord {
   operator_name: string;
   cluster_id?: string | null;
   cluster_name: string;
+  site_name: string;
   protocol: 'csi' | 'rainbow';
   kiln_use: 'hub' | 'mobile' | null;
   kiln_photo_url?: string | null;
@@ -242,7 +244,12 @@ const BATCH_LIST_SELECT = `
     cluster_id,
     cluster:clusters (
       id,
-      name
+      name,
+      cluster_sites ( id, site_name )
+    ),
+    cluster_site:cluster_sites (
+      id,
+      site_name
     )
   ),
   csi_pyrolysis_batch_status (
@@ -277,7 +284,12 @@ const BATCH_DETAIL_SELECT = `
     cluster_id,
     cluster:clusters (
       id,
-      name
+      name,
+      cluster_sites ( id, site_name )
+    ),
+    cluster_site:cluster_sites (
+      id,
+      site_name
     )
   ),
   csi_pyrolysis_batch_status (
@@ -612,7 +624,23 @@ export class PyrolysisBatchesService {
           cluster_id,
           cluster:clusters (
             id,
-            name
+            name,
+            cluster_sites ( id, site_name )
+          ),
+          cluster_site:cluster_sites (
+            id,
+            site_name
+          )
+        ),
+        rainbow_pyrolysis_batch_status (
+          id,
+          status,
+          reviewed_at,
+          reviewer_notes,
+          rainbow_pyrolysis_batch_status_flags (
+            target_type,
+            target_key,
+            notes
           )
         ),
         rainbow_pyrolysis_batch_status (
@@ -657,6 +685,7 @@ export class PyrolysisBatchesService {
         cluster_id: (kontikki?.cluster_id as string) ?? null,
         cluster_name:
           (cluster?.name as string) ?? (row.cluster_name as string) ?? '—',
+        site_name: this.siteName(kontikki),
         yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
         volume_percent: row.volume_percent != null ? Number(row.volume_percent) : null,
         pyrolysis_completed: Boolean(row.production_completed),
@@ -710,7 +739,33 @@ export class PyrolysisBatchesService {
           cluster_id,
           cluster:clusters (
             id,
-            name
+            name,
+            cluster_sites ( id, site_name )
+          ),
+          cluster_site:cluster_sites (
+            id,
+            site_name
+          )
+        ),
+        rainbow_pyrolysis_batch_status (
+          id,
+          batch_id,
+          status,
+          reviewer_notes,
+          reviewed_by,
+          reviewed_at,
+          created_at,
+          updated_at,
+          reviewer:reviewed_by (
+            id,
+            full_name
+          ),
+          rainbow_pyrolysis_batch_status_flags (
+            id,
+            target_type,
+            target_key,
+            status,
+            notes
           )
         ),
         rainbow_pyrolysis_batch_status (
@@ -765,6 +820,7 @@ export class PyrolysisBatchesService {
       operator_name: (operator?.full_name as string) ?? '—',
       cluster_id: (kontikki?.cluster_id as string) ?? (data.cluster_id as string) ?? null,
       cluster_name: (cluster?.name as string) ?? (data.cluster_name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       protocol: 'rainbow',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: (data.kiln_photo_url as string) ?? null,
@@ -853,6 +909,7 @@ export class PyrolysisBatchesService {
       uploaded_at: (row.uploaded_at as string) ?? (row.created_at as string) ?? null,
       cluster_id: (kontikki?.cluster_id as string) ?? null,
       cluster_name: (cluster?.name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       yield_percent: row.yield_percent != null ? Number(row.yield_percent) : null,
       pyrolysis_completed: Boolean(row.pyrolysis_completed),
       review_status: (batchStatus?.status as PyrolysisBatchStatusValue) ?? 'pending',
@@ -923,6 +980,7 @@ export class PyrolysisBatchesService {
       operator_name: (operator?.full_name as string) ?? '—',
       cluster_id: (kontikki?.cluster_id as string) ?? null,
       cluster_name: (cluster?.name as string) ?? '—',
+      site_name: this.siteName(kontikki),
       protocol: 'csi',
       kiln_use: this.kilnUse(kontikki?.use_model),
       kiln_photo_url: null,
@@ -1488,6 +1546,17 @@ export class PyrolysisBatchesService {
     if (value == null || value === '') return null;
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
+  }
+
+  private siteName(kontikki: Record<string, unknown> | null): string {
+    const site = this.unwrap(kontikki?.cluster_site);
+    const assigned = typeof site?.site_name === 'string' ? site.site_name.trim() : '';
+    if (assigned) return assigned;
+    const cluster = this.unwrap(kontikki?.cluster);
+    const names = this.unwrapArray(cluster?.cluster_sites)
+      .map((row) => (typeof row.site_name === 'string' ? row.site_name.trim() : ''))
+      .filter(Boolean);
+    return names.length > 0 ? names.join(', ') : '—';
   }
 
   private unwrap<T extends Record<string, unknown>>(value: unknown): T | null {

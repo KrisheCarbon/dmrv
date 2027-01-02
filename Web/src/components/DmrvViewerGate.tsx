@@ -5,9 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { dmrvViewerPathAllowed, isDmrvViewer } from "@/lib/roles";
 
 const PortalRoleContext = createContext("");
+const PortalUserContext = createContext("");
 
 export function usePortalRole() {
   return useContext(PortalRoleContext);
+}
+
+export function usePortalUserId() {
+  return useContext(PortalUserContext);
 }
 
 export function useIsDmrvViewer() {
@@ -16,9 +21,11 @@ export function useIsDmrvViewer() {
 
 export default function DmrvViewerGate({
   role,
+  userId = "",
   children,
 }: {
   role: string;
+  userId?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -30,5 +37,9 @@ export default function DmrvViewerGate({
   }, [blocked, router]);
 
   if (blocked) return null;
-  return <PortalRoleContext.Provider value={role}>{children}</PortalRoleContext.Provider>;
+  return (
+    <PortalRoleContext.Provider value={role}>
+      <PortalUserContext.Provider value={userId}>{children}</PortalUserContext.Provider>
+    </PortalRoleContext.Provider>
+  );
 }

@@ -10,6 +10,7 @@ import { listKontikkis } from "./actions";
 import {
   resolveOperatorNames,
   resolveClusterName,
+  resolveSiteName,
 } from "./kontikkiQueries";
 import { formatKontikkiCapacity, resolveKontikkiCapacity } from "./kontikkiLib";
 import type { KontikkiTableRow } from "@/types";
@@ -41,6 +42,7 @@ export default function KontikkisPage() {
             port_id: k.port_id?.trim() || "—",
             cluster: resolveClusterName(k),
             cluster_id: cluster?.id ?? k.cluster_id ?? null,
+            site_name: resolveSiteName(k),
             capacity: formatKontikkiCapacity(resolveKontikkiCapacity(k)),
             bulk_density:
               k.biochar_bulk_density_kg_m3 == null
@@ -152,6 +154,7 @@ export default function KontikkisPage() {
                 row.cluster
               ),
           },
+          { key: "site_name", label: "Site name" },
           { key: "capacity", label: "Capacity" },
           ...(readOnly ? [] : [{ key: "operators", label: "Operators" }]),
           { key: "status", label: "Status" },

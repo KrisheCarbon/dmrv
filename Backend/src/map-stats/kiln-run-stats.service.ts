@@ -298,27 +298,27 @@ export class KilnRunStatsService {
   }
 
   private async loadSites(): Promise<SiteRow[]> {
-    const zoneSites = await this.optionalPages<SiteRow>('zone_sites', (from, to) =>
-      this.db.from('zone_sites').select('id, site_name, zone_id').range(from, to),
-    );
-    if (zoneSites.length > 0) return zoneSites;
-    return this.optionalPages<SiteRow>('cluster_sites', (from, to) =>
+    const clusterSites = await this.optionalPages<SiteRow>('cluster_sites', (from, to) =>
       this.db.from('cluster_sites').select('id, site_name, cluster_id').range(from, to),
+    );
+    if (clusterSites.length > 0) return clusterSites;
+    return this.optionalPages<SiteRow>('zone_sites', (from, to) =>
+      this.db.from('zone_sites').select('id, site_name, zone_id').range(from, to),
     );
   }
 
   private async loadKontikkis(): Promise<KontikkiRow[]> {
-    const zoneKilns = await this.optionalPages<KontikkiRow>('kontikkis-zone', (from, to) =>
-      this.db
-        .from('kontikkis')
-        .select('id, zone_id, zone_site_id, module_id, port_id, kontikki_code')
-        .range(from, to),
-    );
-    if (zoneKilns.length > 0) return zoneKilns;
-    return this.optionalPages<KontikkiRow>('kontikkis-cluster', (from, to) =>
+    const clusterKilns = await this.optionalPages<KontikkiRow>('kontikkis-cluster', (from, to) =>
       this.db
         .from('kontikkis')
         .select('id, cluster_id, cluster_site_id, module_id, port_id, kontikki_code')
+        .range(from, to),
+    );
+    if (clusterKilns.length > 0) return clusterKilns;
+    return this.optionalPages<KontikkiRow>('kontikkis-zone', (from, to) =>
+      this.db
+        .from('kontikkis')
+        .select('id, zone_id, zone_site_id, module_id, port_id, kontikki_code')
         .range(from, to),
     );
   }
@@ -326,13 +326,6 @@ export class KilnRunStatsService {
   private async loadBatches(): Promise<BatchRow[]> {
     const photoFields =
       'id, session_id, kontikki_id, kontikki_code, submission_status, kiln_run_code, created_at, info_saved_at, kiln_photo_metadata, quench_photos, quench_start_photo_metadata, quench_end_photo_metadata, quench_video_metadata';
-    const zoneRows = await this.optionalPages<BatchRow>('rainbow_pyrolysis_batches-zone', (from, to) =>
-      this.db
-        .from('rainbow_pyrolysis_batches')
-        .select(`${photoFields}, zone_id, zone_name`)
-        .range(from, to),
-    );
-    if (zoneRows.length > 0) return zoneRows;
     const clusterRows = await this.optionalPages<BatchRow>(
       'rainbow_pyrolysis_batches-cluster',
       (from, to) =>
@@ -340,6 +333,13 @@ export class KilnRunStatsService {
           .from('rainbow_pyrolysis_batches')
           .select(`${photoFields}, cluster_id, cluster_name`)
           .range(from, to),
+    );
+    if (clusterRows.length > 0) return clusterRows;
+    const zoneRows = await this.optionalPages<BatchRow>('rainbow_pyrolysis_batches-zone', (from, to) =>
+      this.db
+        .from('rainbow_pyrolysis_batches')
+        .select(`${photoFields}, zone_id, zone_name`)
+        .range(from, to),
     );
     if (clusterRows.length > 0) return clusterRows;
     return this.optionalPages<BatchRow>('rainbow_pyrolysis_batches-basic', (from, to) =>

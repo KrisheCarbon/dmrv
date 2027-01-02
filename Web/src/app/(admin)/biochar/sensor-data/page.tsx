@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import DownloadExcelButton from "@/components/DownloadExcelButton";
+import { outlineButtonClass } from "@/components/outlineButtonClass";
 import PageHeader from "@/components/PageHeader";
 import DataTable from "@/components/table/DataTable";
 import TemperatureTimeChart from "@/components/charts/TemperatureTimeChart";
@@ -150,7 +151,7 @@ export default function SensorDataPage() {
           <button
             type="button"
             onClick={() => void loadBatches()}
-            className="min-h-12 rounded-xl border border-border px-4 text-sm text-brand-dark"
+            className={outlineButtonClass}
           >
             Refresh
           </button>

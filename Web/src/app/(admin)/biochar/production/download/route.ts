@@ -36,6 +36,7 @@ function listItemFromDetail(batch: PyrolysisBatchDetail): PyrolysisBatchListItem
     operator_name: batch.operator_name,
     cluster_id: batch.cluster_id ?? null,
     cluster_name: batch.cluster_name,
+    site_name: batch.site_name ?? null,
     yield_percent: numeric(batch.yield_percent),
     volume_percent: numeric(batch.volume_percent),
     pyrolysis_completed: Boolean(batch.pyrolysis_completed),

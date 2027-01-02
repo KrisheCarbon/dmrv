@@ -65,6 +65,7 @@ export interface DataTableColumn<T = Record<string, unknown>> {
   label: string;
   render?: (value: unknown, row: T) => ReactNode;
   sortable?: boolean;
+  /** Set false to hide the Excel filter on this column. Client tables filter every column by default. */
   filterable?: boolean;
   filterOptions?: Array<{ value: string; label: string }>;
   filterPlaceholder?: string;

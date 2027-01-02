@@ -2,7 +2,12 @@ import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { excelWhen } from "@/lib/excelEntry";
 import type { KilnRunTemperature } from "./kilnRunTemperature";
-import { formatBatchLabel, formatReviewStatus, type PyrolysisBatchListItem } from "./productionLib";
+import {
+  formatBatchLabel,
+  formatKilnRunDate,
+  formatReviewStatus,
+  type PyrolysisBatchListItem,
+} from "./productionLib";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 /** Excel holds 1,048,576 rows; leave room for the header. */
@@ -84,6 +89,7 @@ export async function buildKilnRunWorkbook(
     "Kiln runs",
     [
       { label: "Kiln run ID", value: (row) => row.kiln_run_code },
+      { label: "Date", value: (row) => formatKilnRunDate(row) },
       { label: "Batch", value: (row) => formatBatchLabel(row) },
       { label: "Kontikki", value: (row) => row.kontikki_code },
       {
@@ -91,6 +97,7 @@ export async function buildKilnRunWorkbook(
         value: (row) => (row.kiln_use === "mobile" ? "Mobile" : row.kiln_use === "hub" ? "Hub" : null),
       },
       { label: "Cluster", value: (row) => row.cluster_name },
+      { label: "Site name", value: (row) => row.site_name },
       { label: "Operator", value: (row) => row.operator_name },
       { label: "Session", value: (row) => row.session_status },
       {
@@ -140,6 +147,7 @@ export async function buildKilnRunWorkbook(
   };
   const temperatureColumns: Column<TemperatureRow>[] = [
     { label: "Kiln run ID", value: (row) => row.batch.kiln_run_code },
+    { label: "Date", value: (row) => formatKilnRunDate(row.batch) },
     { label: "Batch", value: (row) => row.label, width: 24 },
     { label: "Kontikki", value: (row) => row.batch.kontikki_code },
     { label: "Source", value: (row) => row.source, width: 18 },

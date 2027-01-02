@@ -160,10 +160,16 @@ const KONTIKKI_LIST_SELECT = `
   bottom_diameter_cm,
   depth_cm,
   cluster_id,
+  cluster_site_id,
   use_model,
   cluster:clusters (
     id,
-    name
+    name,
+    cluster_sites ( id, site_name )
+  ),
+  cluster_site:cluster_sites (
+    id,
+    site_name
   ),
   ${KONTIKKI_OPERATORS_SELECT}
 `;

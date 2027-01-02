@@ -58,6 +58,8 @@ export function resolveClusterName(row: {
   return biocharName ?? "—";
 }
 
+export { siteNameForKontikki as resolveSiteName } from "@/lib/siteNames";
+
 type OperatorAssignment = {
   operator_id?: string;
   users?: { full_name?: string } | { full_name?: string }[] | null;

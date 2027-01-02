@@ -98,6 +98,7 @@ export interface KontikkiDetail extends Kontikki {
     id: string;
     name: string;
     registry?: string | null;
+    cluster_sites?: Array<{ id: string; site_name?: string | null }> | null;
   };
 }
 
@@ -109,6 +110,7 @@ export interface KontikkiTableRow extends DbRow {
   port_id: string;
   cluster: string;
   cluster_id: string | null;
+  site_name: string;
   capacity: string;
   bulk_density: string;
   operators: string;

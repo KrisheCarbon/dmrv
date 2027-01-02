@@ -63,8 +63,8 @@ export default function PartnersPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Partners
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Manage partner organisations across your network.
+          <p className="mt-1 text-sm text-text-secondary">
+            Partner organisations, with base location, farmer count, and status.
           </p>
         </div>
         {readOnly ? null : (

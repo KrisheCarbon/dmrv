@@ -31,8 +31,8 @@ export default async function TransportPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-neutral-950">Transport</h1>
-          <p className="text-sm text-neutral-500">
-            Bags packed at a hub kiln, and the trip that took them out.
+          <p className="text-sm text-text-secondary">
+            Bags packed at a hub kiln, and the trip that moved them.
           </p>
         </div>
         <DownloadExcelButton

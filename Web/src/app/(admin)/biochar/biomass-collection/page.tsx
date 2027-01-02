@@ -11,11 +11,7 @@ import { hasActiveListFilters, matchesAllSearchTerms } from "@/lib/listFilters";
 import DownloadBiomassCollectionButton from "./DownloadBiomassCollectionButton";
 import BiocharRightDrawer, { BIOCHAR_DRAWER_OFFSET_CLASS } from "../BiocharRightDrawer";
 import BiomassCollectionPanel from "./BiomassCollectionPanel";
-import {
-  listBiomassCollections,
-  listBiomassDropSites,
-  type BiomassDropSiteOption,
-} from "./actions";
+import { listBiomassCollections } from "./actions";
 import {
   biomassCollectionSearchIndex,
   farmDistanceFlagText,
@@ -29,7 +25,6 @@ import {
 export default function BiomassCollectionPage() {
   const router = useRouter();
   const [rows, setRows] = useState<BiomassCollectionTableRow[]>([]);
-  const [dropSites, setDropSites] = useState<BiomassDropSiteOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -41,22 +36,17 @@ export default function BiomassCollectionPage() {
     removeSearchFilter,
     clearSearchFilters,
   } = useSearchFilterChips();
-  const [siteFilter, setSiteFilter] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const [listed, sites] = await Promise.all([
-        listBiomassCollections(),
-        listBiomassDropSites().catch(() => [] as BiomassDropSiteOption[]),
-      ]);
+      const listed = await listBiomassCollections();
       if (listed.error || !listed.data) {
         throw new Error(listed.error || "Failed to load biomass collections");
       }
       const data = listed.data;
-      setDropSites(sites);
       setRows(
         data.map((record) => {
           const distance = farmDistanceSummary(record);
@@ -92,7 +82,6 @@ export default function BiomassCollectionPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load biomass collections");
-      setDropSites([]);
       setRows([]);
     }
 
@@ -103,44 +92,15 @@ export default function BiomassCollectionPage() {
     load();
   }, [load]);
 
-  const siteOptions = useMemo(() => {
-    const byCluster = new Map<string, Map<string, string>>();
-    const addSite = (clusterName: string, siteId: string, siteName: string) => {
-      const name = siteName.trim();
-      if (!siteId || !name || name === "—") return;
-      const cluster = clusterName.trim() && clusterName.trim() !== "—"
-        ? clusterName.trim()
-        : "Cluster";
-      const sites = byCluster.get(cluster) ?? new Map<string, string>();
-      sites.set(siteId, name);
-      byCluster.set(cluster, sites);
-    };
-    for (const site of dropSites) {
-      addSite(site.cluster_name ?? "", site.id, site.site_name);
-    }
-    for (const row of rows) {
-      addSite(row.cluster_name, row.cluster_site_id, row.site_name);
-    }
-    return [...byCluster.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .flatMap(([cluster, sites]) =>
-        [...sites.entries()]
-          .sort((a, b) => a[1].localeCompare(b[1]))
-          .map(([value, label]) => ({ value, label, group: cluster })),
-      );
-  }, [dropSites, rows]);
-
   const filteredRows = useMemo(
     () =>
-      rows.filter(
-        (row) =>
-          (!siteFilter || row.cluster_site_id === siteFilter) &&
-          matchesAllSearchTerms(searchFilters, row.search_index),
+      rows.filter((row) =>
+        matchesAllSearchTerms(searchFilters, row.search_index),
       ),
-    [rows, searchFilters, siteFilter],
+    [rows, searchFilters],
   );
 
-  const filtersActive = hasActiveListFilters(searchFilters, siteFilter);
+  const filtersActive = hasActiveListFilters(searchFilters);
 
   return (
     <div
@@ -153,10 +113,8 @@ export default function BiomassCollectionPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
             Biomass collection
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Tractor loads photographed at a chosen farm plot, and again when unloaded at the
-            production site. A load more than 1 km from the farm polygon is flagged in yellow.
-            Within 1 km is shown in green. Farm acres come from the mapped plot.
+          <p className="mt-1 text-sm text-text-secondary">
+            Tractor loads photographed at the farm and again when unloaded at the production site.
           </p>
         </div>
         <DownloadBiomassCollectionButton />
@@ -168,34 +126,27 @@ export default function BiomassCollectionPage() {
         </div>
       ) : null}
 
-      <ListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        searchFilters={searchFilters}
-        onAddSearchFilter={addSearchFilter}
-        onRemoveSearchFilter={removeSearchFilter}
-        onClearSearchFilters={clearSearchFilters}
-        searchPlaceholder="Search farmer, plot, site, tractor number, operator…"
-        filteredCount={filteredRows.length}
-        totalCount={rows.length}
-        filters={[
-          {
-            id: "production-site",
-            label: "Production site",
-            value: siteFilter,
-            onChange: setSiteFilter,
-            options: [{ value: "", label: "All sites" }, ...siteOptions],
-          },
-        ]}
-      />
-
       <DataTable
         loading={loading}
         emptyText={
-          filtersActive ? "No trips match your search or filters" : "No data found"
+          filtersActive ? "No trips match your search" : "No data found"
         }
         selectedRowId={selectedId}
         onRowClick={(row) => setSelectedId(String(row.id))}
+        toolbar={
+          <ListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            searchFilters={searchFilters}
+            onAddSearchFilter={addSearchFilter}
+            onRemoveSearchFilter={removeSearchFilter}
+            onClearSearchFilters={clearSearchFilters}
+            searchPlaceholder="Search farmer, plot, site, tractor number, operator…"
+            filteredCount={filteredRows.length}
+            totalCount={rows.length}
+            growSearch
+          />
+        }
         columns={[
           { key: "loaded", label: "Loaded" },
           {

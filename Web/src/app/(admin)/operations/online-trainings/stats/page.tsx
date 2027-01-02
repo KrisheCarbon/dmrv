@@ -21,7 +21,7 @@ export default async function OnlineTrainingStatsPage() {
       </Link>
       <PageHeader
         title="Training progress"
-        description="Total progress counts every published video, recorded when someone watches in this portal. Open a person to see which modules are done."
+        description="How far each person has got through the published training videos."
       />
 
       {result.error ? (
