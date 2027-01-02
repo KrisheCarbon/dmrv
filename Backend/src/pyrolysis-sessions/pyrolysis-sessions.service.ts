@@ -1200,6 +1200,10 @@ export class PyrolysisSessionsService {
           payload.feedstock_photo_url !== undefined
             ? payload.feedstock_photo_url
             : existing.feedstock_photo_url,
+        feedstockQuantity:
+          payload.feedstock_quantity !== undefined
+            ? payload.feedstock_quantity
+            : existing.feedstock_quantity,
         kilnPhoto,
         requireSourceFarm: Boolean(
           (payload.source_farm_id !== undefined
@@ -1287,22 +1291,6 @@ export class PyrolysisSessionsService {
               : payload.quench_end_photo_url,
           quenchVideo: payload.quench_video_url,
           quenchPhotoCount: filled.length,
-          volumeLevelPhoto:
-            payload.volume_level_photo_url !== undefined
-              ? payload.volume_level_photo_url
-              : existing.volume_level_photo_url,
-          volumePercent:
-            payload.volume_percent !== undefined
-              ? payload.volume_percent
-              : existing.volume_percent,
-          biocharVolumeLiters:
-            payload.biochar_volume_liters !== undefined
-              ? payload.biochar_volume_liters
-              : existing.biochar_volume_liters,
-          biocharMassKg:
-            payload.biochar_mass_kg !== undefined
-              ? payload.biochar_mass_kg
-              : existing.biochar_mass_kg,
         },
         payload.moisture,
         feedstockName,
@@ -1313,7 +1301,7 @@ export class PyrolysisSessionsService {
       );
       if (!ok) {
         throw new BadRequestException(
-          'Finish the moisture photos first, then photograph at least 5 layers. After the last layer, photograph the flame curtain, then record the biochar level, volume, and kilograms, then record quenching.',
+          'Finish the moisture photos first, then photograph at least 5 layers. After the last layer, photograph the flame curtain, then record quenching.',
         );
       }
     }

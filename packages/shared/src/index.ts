@@ -518,6 +518,7 @@ export {
   emptyRainbowMoistureReadings,
   rainbowRequiredMoistureCount,
   rainbowMoistureMeanLimit,
+  resolveRainbowFeedstockClass,
   isRainbowInfoComplete,
   isRainbowMoistureComplete,
   isRainbowLayeringComplete,

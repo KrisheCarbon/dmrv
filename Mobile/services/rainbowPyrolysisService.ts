@@ -5,6 +5,7 @@ import {
   isRainbowProductionComplete,
   isRainbowSampleCollectionComplete,
   rainbowRequiredMoistureCount,
+  resolveRainbowFeedstockClass,
   RAINBOW_MIN_LAYER_COUNT,
   type RainbowFeedstockClass,
   type RainbowProcessProof,
@@ -412,10 +413,10 @@ export async function saveRainbowInfoLocal(
   await assertRainbowBatchEditable(batchId);
   const db = await getDb();
   const now = Date.now();
-  const feedstockClass: RainbowFeedstockClass | null =
-    data.feedstock_class === "woody" || data.feedstock_class === "other"
-      ? data.feedstock_class
-      : null;
+  const feedstockClass: RainbowFeedstockClass | null = resolveRainbowFeedstockClass(
+    data.feedstock_class,
+    data.feedstock_name,
+  );
   const kiln = await db.getFirstAsync<{
     kontikki_id: string;
     info_completed: number | null;
@@ -436,6 +437,7 @@ export async function saveRainbowInfoLocal(
     feedstockName: data.feedstock_name,
     feedstockClass,
     feedstockPhoto: data.feedstock_photo_local_uri || data.feedstock_photo_url,
+    feedstockQuantity: data.feedstock_quantity,
     kilnPhoto: data.kiln_photo_local_uri || data.kiln_photo_url,
     requireSourceFarm,
     sourceFarmId: data.source_farm_id,
@@ -676,7 +678,7 @@ export async function saveRainbowBiomassLoadsLocal(
     resolved,
     data?.moisture_readings,
     batch?.feedstockName,
-    batch?.feedstockClass,
+    resolveRainbowFeedstockClass(batch?.feedstockClass, batch?.feedstockName),
     data?.feedstock_quantity ?? batch?.feedstockQuantity,
   );
   const photos = data ?? {
@@ -921,10 +923,11 @@ export function rainbowProgress(draft: RainbowDraft): number {
     {
       readings: draft.moisture,
       feedstockName: batch.feedstockName,
-      feedstockClass: batch.feedstockClass,
+      feedstockClass: resolveRainbowFeedstockClass(batch.feedstockClass, batch.feedstockName),
       feedstockKg: batch.feedstockQuantity,
       requireGroundPour: Boolean(batch.sourceFarmId),
       groundPourPhoto: Boolean(batch.groundPourPhotoLocalUri || batch.groundPourPhotoUrl),
+      infoComplete: batch.infoCompleted,
     },
     {
       kiln_photo_local_uri: batch.kilnPhotoLocalUri,

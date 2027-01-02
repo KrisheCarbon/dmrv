@@ -140,15 +140,12 @@ export default function RainbowRunProofView({
   fill?: ReactNode;
 }) {
   if (!proof) {
-    return (
+    return fill ? (
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
-        <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
-        <p className="mt-1 text-sm text-neutral-900">
-          The field photo of the biochar surface, taken before quenching. Enter how full the kiln is under the photo.
-        </p>
-        {fill ? <div className="mt-3">{fill}</div> : null}
+        <h3 className="text-sm font-semibold text-neutral-950">Kiln fill</h3>
+        <div className="mt-3">{fill}</div>
       </section>
-    );
+    ) : null;
   }
 
   return (
@@ -205,27 +202,39 @@ export default function RainbowRunProofView({
         </div>
       </section>
 
-      <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
-        <h3 className="text-sm font-semibold text-neutral-950">Biochar level</h3>
-        <p className="mt-1 text-sm text-neutral-900">
-          Photo of the biochar surface, then the volume in liters and the kilograms from this kiln run.
-        </p>
-        <div className="mt-3 grid gap-3">
-          <ProofPhoto
-            anchor="volume-level"
-            label="Biochar level in the kiln"
-            path={proof.volume_level_photo_url ?? null}
-            capturedAt={proof.volume_level_captured_at ?? null}
-            photoLayout={photoLayout}
-          />
-          <p className="text-sm text-neutral-900">
-            Volume: {proof.biochar_volume_liters != null ? `${proof.biochar_volume_liters} L` : "Not recorded"}
-            {" · "}
-            Mass: {proof.biochar_mass_kg != null ? `${proof.biochar_mass_kg} kg` : "Not recorded"}
-          </p>
-          {fill}
-        </div>
-      </section>
+      {proof.volume_level_photo_url ||
+      proof.biochar_volume_liters != null ||
+      proof.biochar_mass_kg != null ||
+      fill ? (
+        <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
+          <h3 className="text-sm font-semibold text-neutral-950">
+            {proof.volume_level_photo_url ||
+            proof.biochar_volume_liters != null ||
+            proof.biochar_mass_kg != null
+              ? "Earlier biochar record"
+              : "Kiln fill"}
+          </h3>
+          <div className="mt-3 grid gap-3">
+            {proof.volume_level_photo_url ? (
+              <ProofPhoto
+                anchor="volume-level"
+                label="Biochar level in the kiln"
+                path={proof.volume_level_photo_url ?? null}
+                capturedAt={proof.volume_level_captured_at ?? null}
+                photoLayout={photoLayout}
+              />
+            ) : null}
+            {proof.biochar_volume_liters != null || proof.biochar_mass_kg != null ? (
+              <p className="text-sm text-neutral-900">
+                {proof.biochar_volume_liters != null ? `Volume: ${proof.biochar_volume_liters} L` : null}
+                {proof.biochar_volume_liters != null && proof.biochar_mass_kg != null ? " · " : null}
+                {proof.biochar_mass_kg != null ? `Mass: ${proof.biochar_mass_kg} kg` : null}
+              </p>
+            ) : null}
+            {fill}
+          </div>
+        </section>
+      ) : null}
 
       <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
         <h3 className="text-sm font-semibold text-neutral-950">Quenching</h3>

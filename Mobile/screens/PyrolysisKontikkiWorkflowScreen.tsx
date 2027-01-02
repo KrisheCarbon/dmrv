@@ -26,6 +26,7 @@ import {
   isRainbowSampleCollectionComplete,
   isRainbowSectionCompleted,
   isRainbowSectionUnlocked,
+  resolveRainbowFeedstockClass,
   kontikkiWorkflowProgress,
   normalizeStagePhotos,
   normalizeStageSavedAt,
@@ -202,10 +203,10 @@ function rainbowInput(
     sample_packet_photo_url?: string | null;
   },
 ): RainbowSectionInput {
-  const feedstockClass =
-    data.feedstock_class === "woody" || data.feedstock_class === "other"
-      ? data.feedstock_class
-      : null;
+  const feedstockClass = resolveRainbowFeedstockClass(
+    data.feedstock_class,
+    data.feedstock_name,
+  );
   return {
     readings,
     feedstockName: data.feedstock_name,
@@ -221,6 +222,7 @@ function rainbowInput(
       feedstockName: data.feedstock_name,
       feedstockClass,
       feedstockPhoto: data.feedstock_photo_local_uri || data.feedstock_photo_url,
+      feedstockQuantity: data.feedstock_quantity,
       kilnPhoto: data.kiln_photo_local_uri || data.kiln_photo_url,
       requireSourceFarm,
       sourceFarmId: data.source_farm_id,
@@ -289,8 +291,6 @@ function workflowStepLabel(section: string) {
       return "Moisture";
     case "layers":
       return "Layers";
-    case "volume":
-      return "Level";
     case "quench":
     case "quenching":
       return "Quenching";
@@ -502,10 +502,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         lockedFeedstockRef.current = assigned;
         setLockedFeedstock(assigned);
         if (!assigned) return;
-        const assignedClass =
-          assigned.feedstock_class === "woody" || assigned.feedstock_class === "other"
-            ? assigned.feedstock_class
-            : null;
+        const assignedClass = resolveRainbowFeedstockClass(
+          assigned.feedstock_class,
+          assigned.feedstock_name,
+        );
         setInfoDraft((prev) => {
           const nextClass = assignedClass ?? prev.feedstock_class;
           if (
@@ -528,8 +528,25 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         });
       } catch {
         if (!cancelled) {
-          setLockedFeedstock(null);
-          lockedFeedstockRef.current = null;
+          const fallbackName = infoDraftRef.current.feedstock_name;
+          const fallbackId = infoDraftRef.current.feedstock_id;
+          if (fallbackId || fallbackName?.trim()) {
+            const fallback: KilnFeedstock = {
+              production_batch_id: "",
+              batch_code: "",
+              feedstock_id: fallbackId ?? "",
+              feedstock_name: fallbackName ?? "",
+              feedstock_class: resolveRainbowFeedstockClass(
+                infoDraftRef.current.feedstock_class,
+                fallbackName,
+              ),
+            };
+            lockedFeedstockRef.current = fallback;
+            setLockedFeedstock(fallback);
+          } else {
+            setLockedFeedstock(null);
+            lockedFeedstockRef.current = null;
+          }
           setFeedstockOptions([]);
         }
       } finally {
@@ -565,7 +582,10 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
       source_field_code: payload.source_field_code ?? null,
       feedstock_class:
         kontikki.standard === "rainbow"
-          ? lockedFeedstockRef.current?.feedstock_class ?? payload.feedstock_class ?? null
+          ? resolveRainbowFeedstockClass(
+              lockedFeedstockRef.current?.feedstock_class ?? payload.feedstock_class,
+              lockedFeedstockRef.current?.feedstock_name ?? payload.feedstock_name,
+            )
           : payload.feedstock_class ?? null,
       last_layer_confirmed: Boolean(payload.last_layer_confirmed),
       flame_curtain_photo_local_uri: payload.flame_curtain_photo_local_uri ?? null,
@@ -679,7 +699,28 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     setSampleDraft(nextSampleDraft);
     setExpandedSection(route.params?.openSection ?? firstOpenSection(kontikki));
     draftLoadedFor.current = kontikki.id;
-    const lockedClass = lockedFeedstockRef.current?.feedstock_class;
+    if (
+      kontikki.standard === "rainbow" &&
+      !lockedFeedstockRef.current &&
+      (payload.feedstock_id || payload.feedstock_name?.trim())
+    ) {
+      const fallback: KilnFeedstock = {
+        production_batch_id: "",
+        batch_code: "",
+        feedstock_id: payload.feedstock_id ?? "",
+        feedstock_name: payload.feedstock_name ?? "",
+        feedstock_class: resolveRainbowFeedstockClass(
+          payload.feedstock_class,
+          payload.feedstock_name,
+        ),
+      };
+      lockedFeedstockRef.current = fallback;
+      setLockedFeedstock(fallback);
+    }
+    const lockedClass = resolveRainbowFeedstockClass(
+      lockedFeedstockRef.current?.feedstock_class,
+      lockedFeedstockRef.current?.feedstock_name ?? payload.feedstock_name,
+    );
     if (
       kontikki.standard === "rainbow" &&
       (lockedClass === "woody" || lockedClass === "other") &&
@@ -842,7 +883,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             } else if (
               section === "moisture" ||
               section === "layers" ||
-              section === "volume" ||
               section === "quench"
             ) {
               const readings = payload.moisture_readings ?? moistureDraftRef.current;
@@ -1183,7 +1223,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
 
   function saveProcessDraft(
     patch: Partial<PyrolysisKontikkiData>,
-    section: "layers" | "volume" | "quench" = "layers",
+    section: "layers" | "quench" = "layers",
   ) {
     setInfoDraft((prev) => {
       const next = { ...prev, ...patch };
@@ -1280,22 +1320,13 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     }
   }
 
-  async function handleProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
+  async function handleProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
     await reviewCapturedPhoto(kind, async (photo) => {
       if (kind === "flame") {
         saveProcessDraft({
           flame_curtain_photo_local_uri: photo.uri,
           flame_curtain_photo_metadata: photo.metadata,
         });
-      } else if (kind === "volume") {
-        saveProcessDraft(
-          {
-            volume_level_photo_local_uri: photo.uri,
-            volume_level_photo_metadata: photo.metadata,
-            volume_level_photo_url: null,
-          },
-          "volume",
-        );
       } else if (kind === "quench-start") {
         saveProcessDraft({
           quench_start_photo_local_uri: photo.uri,
@@ -1310,25 +1341,13 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
     });
   }
 
-  function handleRemoveProcessPhoto(kind: "flame" | "volume" | "quench-start" | "quench-end") {
+  function handleRemoveProcessPhoto(kind: "flame" | "quench-start" | "quench-end") {
     if (kind === "flame") {
       saveProcessDraft({
         flame_curtain_photo_local_uri: null,
         flame_curtain_photo_url: null,
         flame_curtain_photo_metadata: null,
-        volume_level_photo_local_uri: null,
-        volume_level_photo_url: null,
-        volume_level_photo_metadata: null,
       });
-    } else if (kind === "volume") {
-      saveProcessDraft(
-        {
-          volume_level_photo_local_uri: null,
-          volume_level_photo_url: null,
-          volume_level_photo_metadata: null,
-        },
-        "volume",
-      );
     } else if (kind === "quench-start") {
       saveProcessDraft({
         quench_start_photo_local_uri: null,
@@ -1903,7 +1922,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
               );
           const unlocked = true;
           const savedAt =
-            section === "layers" || section === "volume" || section === "quench"
+            section === "layers" || section === "quench"
               ? null
               : sectionSavedAt(section as PyrolysisKontikkiWorkflowSection);
           const title = isRainbow
@@ -1948,7 +1967,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                     value={infoDraft.batch_number ?? ""}
                     onChangeText={(text) => updateInfoDraft({ batch_number: text })}
                   />
-                  {isRainbow ? null : (
                   <FormInput
                     label="Feedstock quantity (kg)"
                     keyboardType="decimal-pad"
@@ -1963,7 +1981,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       })
                     }
                   />
-                  )}
                   {asksForFarmer ? (
                     <>
                       <FormPicker
@@ -2255,58 +2272,6 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
                       onRemove={() => handleRemoveProcessPhoto("flame")}
                     />
                   ) : null}
-                </View>
-              ) : null}
-
-              {section === "volume" ? (
-                <View style={styles.form}>
-                  <PyrolysisPhotoSlot
-                    label="Biochar level in the kiln"
-                    required
-                    localUri={infoDraft.volume_level_photo_local_uri}
-                    remoteUrl={infoDraft.volume_level_photo_url}
-                    metadata={infoDraft.volume_level_photo_metadata}
-                    capturing={capturingKey === "volume"}
-                    onCapture={() => handleProcessPhoto("volume")}
-                    onRemove={() => handleRemoveProcessPhoto("volume")}
-                  />
-                  <FormInput
-                    label="Biochar volume (liters) *"
-                    keyboardType="decimal-pad"
-                    value={
-                      infoDraft.biochar_volume_liters != null
-                        ? String(infoDraft.biochar_volume_liters)
-                        : ""
-                    }
-                    onChangeText={(text) => {
-                      const cleaned = text.replace(/[^0-9.]/g, "");
-                      const amount = Number(cleaned);
-                      saveProcessDraft(
-                        {
-                          biochar_volume_liters:
-                            cleaned && Number.isFinite(amount) ? amount : null,
-                        },
-                        "volume",
-                      );
-                    }}
-                  />
-                  <FormInput
-                    label="Biochar produced (kg) *"
-                    keyboardType="decimal-pad"
-                    value={
-                      infoDraft.biochar_mass_kg != null ? String(infoDraft.biochar_mass_kg) : ""
-                    }
-                    onChangeText={(text) => {
-                      const cleaned = text.replace(/[^0-9.]/g, "");
-                      const amount = Number(cleaned);
-                      saveProcessDraft(
-                        {
-                          biochar_mass_kg: cleaned && Number.isFinite(amount) ? amount : null,
-                        },
-                        "volume",
-                      );
-                    }}
-                  />
                 </View>
               ) : null}
 

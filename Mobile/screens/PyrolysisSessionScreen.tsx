@@ -29,10 +29,12 @@ import {
 import {
   PYROLYSIS_STAGE_KEYS,
   isRainbowInfoComplete,
+  isRainbowLayerPhotosComplete,
   isRainbowMoistureComplete,
   isRainbowQuenchComplete,
   isSamplePacketRecorded,
   normalizeStageSavedAt,
+  resolveRainbowFeedstockClass,
 } from "@krishecarbon/shared";
 import type { PyrolysisSession } from "../database/types";
 import type { SessionKontikkiView } from "../services/pyrolysisService";
@@ -161,17 +163,15 @@ function KontikkiCard({
                         batchNumber: row.payload.batch_number,
                         feedstockId: row.payload.feedstock_id,
                         feedstockName: row.payload.feedstock_name,
-                        feedstockClass:
-                          row.payload.feedstock_class === "woody" ||
-                          row.payload.feedstock_class === "other"
-                            ? row.payload.feedstock_class
-                            : null,
+                        feedstockClass: resolveRainbowFeedstockClass(
+                          row.payload.feedstock_class,
+                          row.payload.feedstock_name,
+                        ),
                         feedstockPhoto:
                           row.payload.feedstock_photo_local_uri || row.payload.feedstock_photo_url,
+                        feedstockQuantity: row.payload.feedstock_quantity,
                         kilnPhoto: row.payload.kiln_photo_local_uri || row.payload.kiln_photo_url,
-                        requireSourceFarm: Boolean(
-                          row.payload.source_farm_id || row.payload.source_farm_field_id,
-                        ),
+                        requireSourceFarm: Boolean(row.asksForFarmer),
                         sourceFarmId: row.payload.source_farm_id,
                         sourceFarmFieldId: row.payload.source_farm_field_id,
                       }),
@@ -194,10 +194,10 @@ function KontikkiCard({
                     done: isRainbowMoistureComplete(
                       row.payload.moisture_readings ?? [],
                       row.payload.feedstock_name,
-                      row.payload.feedstock_class === "woody" ||
-                        row.payload.feedstock_class === "other"
-                        ? row.payload.feedstock_class
-                        : null,
+                      resolveRainbowFeedstockClass(
+                        row.payload.feedstock_class,
+                        row.payload.feedstock_name,
+                      ),
                       row.payload.feedstock_quantity,
                     ),
                     started: (row.payload.moisture_readings ?? []).some(
@@ -209,35 +209,20 @@ function KontikkiCard({
                   {
                     key: "loads",
                     label: "Layers",
-                    done: Boolean(row.productionCompleted),
+                    done: isRainbowLayerPhotosComplete(row.biomassLoads ?? [], {
+                      lastLayerConfirmed: Boolean(row.payload.last_layer_confirmed),
+                      flameCurtainPhoto:
+                        row.payload.flame_curtain_photo_local_uri ||
+                        row.payload.flame_curtain_photo_url,
+                    }),
                     started: Boolean(
-                      row.productionCompleted ||
-                        (row.biomassLoads ?? []).some((load) =>
-                          hasPhoto(load.photo_local_uri, load.photo_url),
-                        ) ||
+                      (row.biomassLoads ?? []).some((load) =>
+                        hasPhoto(load.photo_local_uri, load.photo_url),
+                      ) ||
                         hasPhoto(
                           row.payload.flame_curtain_photo_local_uri,
                           row.payload.flame_curtain_photo_url,
                         ),
-                    ),
-                  },
-                  {
-                    key: "volume",
-                    label: "Level",
-                    done:
-                      hasPhoto(
-                        row.payload.volume_level_photo_local_uri,
-                        row.payload.volume_level_photo_url,
-                      ) &&
-                      Number(row.payload.biochar_volume_liters) > 0 &&
-                      Number(row.payload.biochar_mass_kg) > 0,
-                    started: Boolean(
-                      hasPhoto(
-                        row.payload.volume_level_photo_local_uri,
-                        row.payload.volume_level_photo_url,
-                      ) ||
-                        Number(row.payload.biochar_volume_liters) > 0 ||
-                        Number(row.payload.biochar_mass_kg) > 0,
                     ),
                   },
                   {

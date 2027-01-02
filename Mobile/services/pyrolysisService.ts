@@ -6,6 +6,7 @@ import {
   rainbowKontikkiWorkflowProgress,
   isRainbowInfoComplete,
   isSamplePacketRecorded,
+  resolveRainbowFeedstockClass,
   type PyrolysisBatchRecord,
   type PyrolysisKontikkiOption,
   type PyrolysisKontikkiWorkflowSection,
@@ -106,6 +107,7 @@ export type SessionKontikkiView = {
   productionCompleted?: boolean;
   yieldCompleted?: boolean;
   biomassLoads?: RainbowBiomassLoad[];
+  asksForFarmer?: boolean;
   payload: PyrolysisKontikkiData;
   submissionStatus: string;
   uploadStatus: string;
@@ -669,10 +671,14 @@ export async function getSessionKontikkis(sessionId: string): Promise<SessionKon
   );
 
   const views: SessionKontikkiView[] = [];
+  const kilnUses = await directoryKilnUses().catch(() => null);
   for (const row of rows) {
     const batch = rowToPyrolysisBatch(row);
     const payload = await assembleBatchPayload(batch.id);
-    views.push(toView(batch, payload));
+    views.push({
+      ...toView(batch, payload),
+      asksForFarmer: kilnUses?.useByKontikki.get(batch.kontikkiId) === "mobile",
+    });
   }
 
   const rainbowBatches = await listRainbowBatchesForSession(sessionId);
@@ -696,6 +702,7 @@ export async function getSessionKontikkis(sessionId: string): Promise<SessionKon
       productionCompleted: batch.productionCompleted,
       yieldCompleted: batch.yieldCompleted,
       biomassLoads: draft.biomassLoads,
+      asksForFarmer: kilnUses?.useByKontikki.get(batch.kontikkiId) === "mobile",
       payload: rainbowDraftToKontikkiData(draft),
       submissionStatus: batch.submissionStatus,
       uploadStatus: batch.uploadStatus,
@@ -1330,11 +1337,14 @@ function rainbowProofFromPayload(data: PyrolysisKontikkiData): RainbowProcessPro
   };
 }
 
-function rainbowInputFromPayload(data: PyrolysisKontikkiData): RainbowSectionInput {
-  const feedstockClass =
-    data.feedstock_class === "woody" || data.feedstock_class === "other"
-      ? data.feedstock_class
-      : null;
+function rainbowInputFromPayload(
+  data: PyrolysisKontikkiData,
+  requireSourceFarm = false,
+): RainbowSectionInput {
+  const feedstockClass = resolveRainbowFeedstockClass(
+    data.feedstock_class,
+    data.feedstock_name,
+  );
   return {
     readings: data.moisture_readings ?? [],
     feedstockName: data.feedstock_name,
@@ -1350,8 +1360,9 @@ function rainbowInputFromPayload(data: PyrolysisKontikkiData): RainbowSectionInp
       feedstockName: data.feedstock_name,
       feedstockClass,
       feedstockPhoto: data.feedstock_photo_local_uri || data.feedstock_photo_url,
+      feedstockQuantity: data.feedstock_quantity,
       kilnPhoto: data.kiln_photo_local_uri || data.kiln_photo_url,
-      requireSourceFarm: Boolean(data.source_farm_id),
+      requireSourceFarm,
       sourceFarmId: data.source_farm_id,
       sourceFarmFieldId: data.source_farm_field_id,
     }),
@@ -1377,7 +1388,7 @@ export function kontikkiSectionProgress(row: SessionKontikkiView): number {
       },
       row.biomassLoads ?? [],
       rainbowProofFromPayload(payload),
-      rainbowInputFromPayload(payload),
+      rainbowInputFromPayload(payload, Boolean(row.asksForFarmer)),
       payload,
     );
   }

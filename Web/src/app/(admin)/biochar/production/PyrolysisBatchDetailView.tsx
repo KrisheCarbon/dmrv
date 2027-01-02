@@ -247,19 +247,15 @@ export default function PyrolysisBatchDetailView({
                     ? `${workflow.feedstock_quantity} kg`
                     : "—"}
                 </DetailRow>
-                {data.protocol === "rainbow" ? (
-                  <>
-                    <DetailRow label="Biochar volume">
-                      {data.run_proof?.biochar_volume_liters != null
-                        ? `${data.run_proof.biochar_volume_liters} L`
-                        : "—"}
-                    </DetailRow>
-                    <DetailRow label="Biochar produced">
-                      {data.run_proof?.biochar_mass_kg != null
-                        ? `${data.run_proof.biochar_mass_kg} kg`
-                        : "—"}
-                    </DetailRow>
-                  </>
+                {data.protocol === "rainbow" && data.run_proof?.biochar_volume_liters != null ? (
+                  <DetailRow label="Biochar volume">
+                    {`${data.run_proof.biochar_volume_liters} L`}
+                  </DetailRow>
+                ) : null}
+                {data.protocol === "rainbow" && data.run_proof?.biochar_mass_kg != null ? (
+                  <DetailRow label="Biochar produced">
+                    {`${data.run_proof.biochar_mass_kg} kg`}
+                  </DetailRow>
                 ) : null}
                 {workflow.avg_feedstock_size_cm != null ? (
                   <DetailRow label="Avg. size">

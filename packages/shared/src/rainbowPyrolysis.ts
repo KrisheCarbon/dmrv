@@ -88,6 +88,28 @@ export function rainbowYieldBacktrack(
 export const RAINBOW_FEEDSTOCK_CLASSES = ["woody", "other"] as const;
 export type RainbowFeedstockClass = (typeof RAINBOW_FEEDSTOCK_CLASSES)[number];
 
+/** Use the saved class, or read woody vs other from the feedstock name. */
+export function resolveRainbowFeedstockClass(
+  feedstockClass?: string | null,
+  feedstockName?: string | null,
+): RainbowFeedstockClass | null {
+  if (feedstockClass === "woody" || feedstockClass === "other") return feedstockClass;
+  const name = (feedstockName ?? "").trim().toLowerCase();
+  if (!name) return null;
+  if (
+    name.includes("wood") ||
+    name.includes("woody") ||
+    name.includes("acacia") ||
+    name.includes("prosopis") ||
+    name.includes("juliflora") ||
+    name.includes("timber") ||
+    name.includes("bamboo")
+  ) {
+    return "woody";
+  }
+  return "other";
+}
+
 export type RainbowProcessProof = {
   lastLayerConfirmed: boolean;
   flameCurtainPhoto?: string | null;
@@ -105,18 +127,9 @@ export type RainbowProcessProof = {
   quenchPhotoCount?: number;
 };
 
-function positiveAmount(value?: number | null): boolean {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0;
-}
-
-/** Level is the photo, the biochar volume, and the biochar mass from this kiln run. */
-export function isRainbowVolumeRecorded(proof?: RainbowProcessProof | null): boolean {
-  return (
-    Boolean(proof?.volumeLevelPhoto) &&
-    positiveAmount(proof?.biocharVolumeLiters) &&
-    positiveAmount(proof?.biocharMassKg)
-  );
+/** Biochar level, liters, and kilograms are no longer recorded on the kiln run. */
+export function isRainbowVolumeRecorded(_proof?: RainbowProcessProof | null): boolean {
+  return true;
 }
 
 export interface RainbowQuenchPhoto {
@@ -180,7 +193,6 @@ export const RAINBOW_KONTIKKI_SECTIONS = [
   "info",
   "moisture",
   "layers",
-  "volume",
   "quench",
   "yield",
   "sample",
@@ -343,7 +355,9 @@ export function isRainbowMoistureComplete(
   const required = rainbowRequiredMoistureCount(feedstockName, feedstockKg);
   if (readings.length < required) return false;
   if (!readings.every(moistureSlotFilled)) return false;
-  const limit = rainbowMoistureMeanLimit(feedstockClass);
+  const limit = rainbowMoistureMeanLimit(
+    resolveRainbowFeedstockClass(feedstockClass, feedstockName),
+  );
   if (limit == null) return false;
   const values = readings.map((item) => Number(item.reading));
   if (values.some((value) => value > RAINBOW_MOISTURE_READING_MAX)) return false;
@@ -371,7 +385,7 @@ export function isRainbowLayerPhotosComplete(
   return Boolean(proof?.flameCurtainPhoto);
 }
 
-/** Moisture, then every layer and the flame curtain. The biochar level is its own step. */
+/** Moisture, then every layer and the flame curtain. */
 export function isRainbowLayeringComplete(
   readings: MoistureReading[],
   loads: RainbowBiomassLoad[],
@@ -400,7 +414,7 @@ export function isRainbowInfoComplete(input: {
 }): boolean {
   if (!input.batchNumber?.trim()) return false;
   if (!input.feedstockId && !input.feedstockName?.trim()) return false;
-  if (input.feedstockClass !== "woody" && input.feedstockClass !== "other") return false;
+  if (!resolveRainbowFeedstockClass(input.feedstockClass, input.feedstockName)) return false;
   if (!input.feedstockPhoto) return false;
   if (input.requireSourceFarm && (!input.sourceFarmId || !input.sourceFarmFieldId)) return false;
   return Boolean(input.kilnPhoto);
@@ -434,7 +448,6 @@ export function isRainbowProductionComplete(
   } else if (!isRainbowLayerPhotosComplete(loads, proof)) {
     return false;
   }
-  if (!isRainbowVolumeRecorded(proof)) return false;
   return isRainbowQuenchComplete(proof);
 }
 
@@ -444,7 +457,6 @@ export function rainbowWorkflowSectionLabel(
   if (section === "info") return "Batch info";
   if (section === "moisture") return "Moisture readings";
   if (section === "layers") return "Pyrolysis layers";
-  if (section === "volume") return "Biochar level";
   if (section === "quench") return "Quenching";
   if (section === "yield") return "Biochar on the ground";
   if (section === "sample") return "Sample";
@@ -455,16 +467,13 @@ export function rainbowWorkflowSectionSubtitle(
   section: RainbowKontikkiWorkflowSection,
 ): string {
   if (section === "info") {
-    return "Kiln photo, batch number, weighed biomass, and feedstock photos.";
+    return "Kiln photo, batch number, feedstock, and feedstock photo.";
   }
   if (section === "moisture") {
     return "At least 10 readings, and 1 per 100 kg, each with a meter photo.";
   }
   if (section === "layers") {
     return "Photograph at least 5 layers, then the flame curtain after the last layer.";
-  }
-  if (section === "volume") {
-    return "Photograph the biochar, then enter the volume and the kilograms.";
   }
   if (section === "quench") {
     return "Start and end photos, or one video.";
@@ -533,15 +542,12 @@ export function isRainbowSectionCompleted(
   if (section === "info") return Boolean(input?.infoComplete) || flags.infoCompleted;
   if (section === "moisture") return moistureSectionDone(input);
   if (section === "layers") return layeringSectionDone(loads, proof, input);
-  if (section === "volume") return isRainbowVolumeRecorded(proof);
   if (section === "quench") return isRainbowQuenchComplete(proof);
   if (section === "yield") {
     if (input?.requireGroundPour) return Boolean(input.groundPourPhoto);
     return (
       flags.yieldCompleted ||
-      (layeringSectionDone(loads, proof, input) &&
-        isRainbowVolumeRecorded(proof) &&
-        isRainbowQuenchComplete(proof))
+      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
     );
   }
   if (section === "sample") {
@@ -558,26 +564,19 @@ export function isRainbowSectionUnlocked(
   input?: RainbowSectionInput | null,
 ): boolean {
   if (section === "info") return true;
-  if (section === "moisture") return flags.infoCompleted;
-  if (section === "layers") return flags.infoCompleted && moistureSectionDone(input);
-  if (section === "volume") return layeringSectionDone(loads, proof, input);
-  if (section === "quench") {
-    return layeringSectionDone(loads, proof, input) && isRainbowVolumeRecorded(proof);
+  if (section === "moisture") return Boolean(input?.infoComplete) || flags.infoCompleted;
+  if (section === "layers") {
+    return (Boolean(input?.infoComplete) || flags.infoCompleted) && moistureSectionDone(input);
   }
+  if (section === "quench") return layeringSectionDone(loads, proof, input);
   if (section === "yield") {
-    return (
-      layeringSectionDone(loads, proof, input) &&
-      isRainbowVolumeRecorded(proof) &&
-      isRainbowQuenchComplete(proof)
-    );
+    return layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof);
   }
   if (section === "sample") {
     if (input?.requireGroundPour && !input.groundPourPhoto) return false;
     return (
       flags.yieldCompleted ||
-      (layeringSectionDone(loads, proof, input) &&
-        isRainbowVolumeRecorded(proof) &&
-        isRainbowQuenchComplete(proof))
+      (layeringSectionDone(loads, proof, input) && isRainbowQuenchComplete(proof))
     );
   }
   return false;
@@ -616,7 +615,14 @@ export function rainbowKontikkiWorkflowProgress(
   add(hasPhoto(data.kiln_photo_local_uri, data.kiln_photo_url));
   add(hasText(data.batch_number));
   add(Boolean(data.feedstock_id || hasText(data.feedstock_name) || hasText(input?.feedstockName)));
-  add(data.feedstock_class === "woody" || data.feedstock_class === "other" || Boolean(input?.feedstockClass));
+  add(
+    Boolean(
+      resolveRainbowFeedstockClass(
+        data.feedstock_class ?? input?.feedstockClass,
+        data.feedstock_name ?? input?.feedstockName,
+      ),
+    ),
+  );
   add(hasPhoto(data.feedstock_photo_local_uri, data.feedstock_photo_url));
   if (requireSourceFarm) {
     add(Boolean(data.source_farm_id));
@@ -637,10 +643,6 @@ export function rainbowKontikkiWorkflowProgress(
     add(isRainbowBiomassLoadComplete(loads[index] ?? { id: "", sequence: index + 1 }));
   }
   add(hasPhoto(data.flame_curtain_photo_local_uri, data.flame_curtain_photo_url) || Boolean(proof?.flameCurtainPhoto));
-
-  add(hasPhoto(data.volume_level_photo_local_uri, data.volume_level_photo_url) || Boolean(proof?.volumeLevelPhoto));
-  add(positiveAmount(data.biochar_volume_liters) || positiveAmount(proof?.biocharVolumeLiters));
-  add(positiveAmount(data.biochar_mass_kg) || positiveAmount(proof?.biocharMassKg));
 
   if (proof?.quenchVideo || data.quench_video_local_uri || data.quench_video_url) {
     add(true);
