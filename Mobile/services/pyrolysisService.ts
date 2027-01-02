@@ -6,6 +6,7 @@ import {
   rainbowKontikkiWorkflowProgress,
   isRainbowInfoComplete,
   isSamplePacketRecorded,
+  rainbowQuenchProofFromData,
   resolveRainbowFeedstockClass,
   type PyrolysisBatchRecord,
   type PyrolysisKontikkiOption,
@@ -42,7 +43,11 @@ import {
   assembleBatchPayload,
   batchToApiRecord,
 } from "./batchData";
-import { uploadPyrolysisBatchPhotos, uploadRainbowPhotos } from "../utils/pyrolysisPhotoUpload";
+import {
+  assertKilnRunPhotoFilesPresent,
+  uploadPyrolysisBatchPhotos,
+  uploadRainbowPhotos,
+} from "../utils/pyrolysisPhotoUpload";
 import {
   insertRainbowBatchLocal,
   listRainbowBatchesForSession,
@@ -70,6 +75,7 @@ import {
   ALLOW_EDIT_CLUSTER_KILN_RUNS,
   ALLOW_EDIT_SYNCED_KILN_RUNS,
   SUBMITTED_KILN_RUN_LOCKED,
+  isKilnRunLockedOnPhone,
 } from "./kilnRunLocks";
 
 const INCOMPLETE_KILN_RUN_RESCUE_KEY = "kiln_run_incomplete_rescue_v1";
@@ -85,6 +91,7 @@ export const ALLOW_KONTIKKI_REUSE = true;
 export {
   ALLOW_EDIT_CLUSTER_KILN_RUNS,
   ALLOW_EDIT_SYNCED_KILN_RUNS,
+  isKilnRunLockedOnPhone,
 } from "./kilnRunLocks";
 
 const LOCAL_SYNC_STATUS = "local";
@@ -1007,7 +1014,7 @@ export async function autoSaveKontikkiSectionLocal(
   const db = await getDb();
   const current = await assembleBatchPayload(kontikkiRowId);
   const batch = await findBatchOrThrow(kontikkiRowId);
-  if (!ALLOW_EDIT_SYNCED_KILN_RUNS && batch.submissionStatus === "submitted") {
+  if (isKilnRunLockedOnPhone(batch.submissionStatus, batch.uploadStatus)) {
     throw new Error(SUBMITTED_KILN_RUN_LOCKED);
   }
   const alreadyEntered =
@@ -1113,6 +1120,11 @@ export async function submitSelectedKontikkisLocal(
         ? `Fill every required entry on kiln run ${codes} before submitting.`
         : `Fill every required entry on kiln runs ${codes} before submitting.`,
     );
+  }
+
+  for (const row of selected) {
+    if (row.submissionStatus === "submitted") continue;
+    await assertKilnRunPhotoFilesPresent(row.payload ?? {}, row.biomassLoads ?? []);
   }
 
   const db = await getDb();
@@ -1310,11 +1322,6 @@ export async function deletePyrolysisDraftSession(sessionId: string) {
 }
 
 function rainbowProofFromPayload(data: PyrolysisKontikkiData): RainbowProcessProof {
-  const photos = (data.quench_photos ?? []).filter(
-    (photo) => photo.photo_local_uri || photo.photo_url,
-  );
-  const first = photos[0];
-  const last = photos.length >= 2 ? photos[photos.length - 1] : undefined;
   return {
     lastLayerConfirmed: Boolean(data.last_layer_confirmed),
     flameCurtainPhoto: data.flame_curtain_photo_local_uri || data.flame_curtain_photo_url,
@@ -1322,18 +1329,7 @@ function rainbowProofFromPayload(data: PyrolysisKontikkiData): RainbowProcessPro
     volumePercent: data.volume_percent ?? null,
     biocharVolumeLiters: data.biochar_volume_liters ?? null,
     biocharMassKg: data.biochar_mass_kg ?? null,
-    quenchStartPhoto:
-      first?.photo_local_uri ||
-      first?.photo_url ||
-      data.quench_start_photo_local_uri ||
-      data.quench_start_photo_url,
-    quenchEndPhoto:
-      last?.photo_local_uri ||
-      last?.photo_url ||
-      data.quench_end_photo_local_uri ||
-      data.quench_end_photo_url,
-    quenchVideo: data.quench_video_local_uri || data.quench_video_url,
-    quenchPhotoCount: photos.length,
+    ...rainbowQuenchProofFromData(data),
   };
 }
 

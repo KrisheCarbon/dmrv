@@ -64,7 +64,9 @@ import {
   ALLOW_EDIT_SYNCED_KILN_RUNS,
   autoSaveKontikkiSectionLocal,
   getSessionKontikkis,
+  isKilnRunLockedOnPhone,
   kontikkiAsksForFarmer,
+  queueKilnRunSync,
 } from "../services/pyrolysisService";
 import {
   loadBiomassFarmerFields,
@@ -794,8 +796,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   useEffect(() => {
     if (!kontikki) return;
     if (
-      kontikki.submissionStatus === "submitted" &&
-      !ALLOW_EDIT_SYNCED_KILN_RUNS
+      isKilnRunLockedOnPhone(kontikki.submissionStatus, kontikki.uploadStatus)
     ) {
       return;
     }
@@ -860,7 +861,7 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
   }, [kontikki, biomassLoads, infoDraft, moistureDraft, sampleDraft]);
 
   submittedLockRef.current =
-    kontikki?.submissionStatus === "submitted" && !ALLOW_EDIT_SYNCED_KILN_RUNS;
+    isKilnRunLockedOnPhone(kontikki?.submissionStatus, kontikki?.uploadStatus);
 
   const queueAutoSave = useCallback(
     (
@@ -919,6 +920,12 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
             );
           }
           const refreshed = await loadKontikki();
+          if (
+            refreshed?.submissionStatus === "submitted" &&
+            !isKilnRunLockedOnPhone(refreshed.submissionStatus, refreshed.uploadStatus)
+          ) {
+            await queueKilnRunSync(sessionId);
+          }
           if (refreshed) {
             if (refreshed.standard === "rainbow") {
               const flags = rainbowFlags(refreshed);
@@ -1769,9 +1776,9 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         title={kontikkiCode ?? kontikki.kontikkiCode}
         subtitle={
           kontikki.submissionStatus === "submitted"
-            ? ALLOW_EDIT_SYNCED_KILN_RUNS
-              ? "Submitted · you can still edit today"
-              : "Submitted · cannot be changed"
+            ? isKilnRunLockedOnPhone(kontikki.submissionStatus, kontikki.uploadStatus)
+              ? "Submitted · cannot be changed"
+              : "Submitted · retake any missing photo, then Retry"
             : `${progress}% complete for this kontikki`
         }
         onBack={() => navigation.goBack()}
@@ -1860,13 +1867,15 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
               })}
             />
             <Text style={styles.lockedBannerText}>
-              {ALLOW_EDIT_SYNCED_KILN_RUNS ? "Submitted · editable today" : "Submitted"}
+              {isKilnRunLockedOnPhone(kontikki.submissionStatus, kontikki.uploadStatus)
+                ? "Submitted"
+                : "Sync failed · retake missing photos"}
             </Text>
           </View>
         ) : null}
         <View
           pointerEvents={
-            kontikki.submissionStatus === "submitted" && !ALLOW_EDIT_SYNCED_KILN_RUNS
+            isKilnRunLockedOnPhone(kontikki.submissionStatus, kontikki.uploadStatus)
               ? "none"
               : "auto"
           }
@@ -2515,10 +2524,11 @@ export default function PyrolysisKontikkiWorkflowScreen({ route, navigation }) {
         </View>
       </KeyboardSafeScroll>
 
-      {kontikki.submissionStatus === "submitted" && ALLOW_EDIT_SYNCED_KILN_RUNS ? (
+      {kontikki.submissionStatus === "submitted" &&
+      !isKilnRunLockedOnPhone(kontikki.submissionStatus, kontikki.uploadStatus) ? (
         <View style={styles.footer}>
           <Text style={styles.footerHint}>
-            Edit any section. Changes save on this phone and sync.
+            This run is submitted but not synced. Retake any missing photo, then go back and tap Retry.
           </Text>
         </View>
       ) : null}

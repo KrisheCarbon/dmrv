@@ -11,12 +11,65 @@ import {
   pyrolysisPhotoFolder,
 } from "./pyrolysisStorage";
 
+function localPhotoUri(localUri: string): string {
+  if (
+    localUri.startsWith("file://") ||
+    localUri.startsWith("content://") ||
+    localUri.startsWith("http://") ||
+    localUri.startsWith("https://")
+  ) {
+    return localUri;
+  }
+  return `file://${localUri}`;
+}
+
 async function localPhotoMissing(localUri: string): Promise<boolean> {
   try {
-    const info = await FileSystem.getInfoAsync(localUri);
+    const info = await FileSystem.getInfoAsync(localPhotoUri(localUri));
     return !info.exists;
   } catch {
     return true;
+  }
+}
+
+function requiredLocalPhotos(
+  data: PyrolysisKontikkiData,
+  loads: Array<{ photo_local_uri?: string | null; photo_url?: string | null }> = [],
+): Array<{ local?: string | null; remote?: string | null }> {
+  return [
+    { local: data.kiln_photo_local_uri, remote: data.kiln_photo_url },
+    { local: data.feedstock_photo_local_uri, remote: data.feedstock_photo_url },
+    { local: data.flame_curtain_photo_local_uri, remote: data.flame_curtain_photo_url },
+    { local: data.volume_level_photo_local_uri, remote: data.volume_level_photo_url },
+    { local: data.quench_start_photo_local_uri, remote: data.quench_start_photo_url },
+    { local: data.quench_end_photo_local_uri, remote: data.quench_end_photo_url },
+    { local: data.quench_video_local_uri, remote: data.quench_video_url },
+    { local: data.ground_pour_photo_local_uri, remote: data.ground_pour_photo_url },
+    { local: data.sample_packet_photo_local_uri, remote: data.sample_packet_photo_url },
+    ...(data.moisture_readings ?? []).map((reading) => ({
+      local: reading.photo_local_uri,
+      remote: reading.photo_url,
+    })),
+    ...(data.quench_photos ?? []).map((photo) => ({
+      local: photo.photo_local_uri,
+      remote: photo.photo_url,
+    })),
+    ...loads.map((load) => ({ local: load.photo_local_uri, remote: load.photo_url })),
+  ];
+}
+
+export async function assertKilnRunPhotoFilesPresent(
+  data: PyrolysisKontikkiData,
+  loads: Array<{ photo_local_uri?: string | null; photo_url?: string | null }> = [],
+) {
+  for (const photo of requiredLocalPhotos(data, loads)) {
+    if (!photo.local || photo.remote) continue;
+    if (photo.local.startsWith("http://") || photo.local.startsWith("https://")) continue;
+    if (await localPhotoMissing(photo.local)) {
+      throw new Error(
+        "A captured photo is missing on this phone. Open the kiln run and take it again.",
+      );
+    }
   }
 }
 
@@ -36,7 +89,8 @@ async function uploadLocalPhoto(
     return existingUrl;
   }
 
-  if (await localPhotoMissing(localUri)) {
+  const storedUri = localPhotoUri(localUri);
+  if (await localPhotoMissing(storedUri)) {
     throw new Error("A captured photo is missing on this phone. Open the kiln run and take it again.");
   }
 
@@ -56,7 +110,7 @@ async function uploadLocalPhoto(
         : "image/jpeg";
 
   try {
-    await uploadStorageObject(PYROLYSIS_BUCKET, storagePath, localUri, contentType);
+    await uploadStorageObject(PYROLYSIS_BUCKET, storagePath, storedUri, contentType);
   } catch (error) {
     if (existingUrl) return existingUrl;
     const message = error instanceof Error ? error.message : "Photo upload failed.";
@@ -358,8 +412,29 @@ export async function uploadRainbowQuenchMedia(
   data: PyrolysisKontikkiData,
 ): Promise<PyrolysisKontikkiData> {
   const folder = pyrolysisPhotoFolder(serverBatchId, localBatchId);
+  const sourcePhotos =
+    (data.quench_photos ?? []).some((photo) => photo.photo_local_uri || photo.photo_url)
+      ? data.quench_photos ?? []
+      : [
+          data.quench_start_photo_local_uri || data.quench_start_photo_url
+            ? {
+                id: "quench-start",
+                photo_local_uri: data.quench_start_photo_local_uri,
+                photo_url: data.quench_start_photo_url,
+                photo_metadata: data.quench_start_photo_metadata,
+              }
+            : null,
+          data.quench_end_photo_local_uri || data.quench_end_photo_url
+            ? {
+                id: "quench-end",
+                photo_local_uri: data.quench_end_photo_local_uri,
+                photo_url: data.quench_end_photo_url,
+                photo_metadata: data.quench_end_photo_metadata,
+              }
+            : null,
+        ].filter((photo) => photo != null);
   const photos = await Promise.all(
-    (data.quench_photos ?? []).map(async (photo, index) => {
+    sourcePhotos.map(async (photo, index) => {
       if (!photo.photo_local_uri) return photo;
       const photoUrl = await uploadLocalPhoto(
         photo.photo_local_uri,

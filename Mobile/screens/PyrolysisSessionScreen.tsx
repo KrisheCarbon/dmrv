@@ -14,6 +14,7 @@ import SyncStatusBadge, { syncBadgeState, type SyncBadgeState } from "../compone
 import {
   ALLOW_EDIT_SYNCED_KILN_RUNS,
   ALLOW_INCOMPLETE_KILN_RUN_SUBMIT,
+  isKilnRunLockedOnPhone,
   getPyrolysisSession,
   getSessionKontikkis,
   isKontikkiReadyToSubmit,
@@ -32,6 +33,7 @@ import {
   isRainbowLayerPhotosComplete,
   isRainbowMoistureComplete,
   isRainbowQuenchComplete,
+  rainbowQuenchProofFromData,
   isSamplePacketRecorded,
   normalizeStageSavedAt,
   resolveRainbowFeedstockClass,
@@ -240,17 +242,7 @@ function KontikkiCard({
                   {
                     key: "quench",
                     label: "Quenching",
-                    done: isRainbowQuenchComplete({
-                      lastLayerConfirmed: Boolean(row.payload.last_layer_confirmed),
-                      quenchStartPhoto:
-                        row.payload.quench_start_photo_local_uri || row.payload.quench_start_photo_url,
-                      quenchEndPhoto:
-                        row.payload.quench_end_photo_local_uri || row.payload.quench_end_photo_url,
-                      quenchVideo: row.payload.quench_video_local_uri || row.payload.quench_video_url,
-                      quenchPhotoCount: (row.payload.quench_photos ?? []).filter(
-                        (photo) => photo.photo_local_uri || photo.photo_url,
-                      ).length,
-                    }),
+                    done: isRainbowQuenchComplete(rainbowQuenchProofFromData(row.payload)),
                     started: Boolean(
                       hasPhoto(
                         row.payload.quench_start_photo_local_uri,
@@ -529,7 +521,7 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
           "Batch submitted",
           ALLOW_EDIT_SYNCED_KILN_RUNS
             ? "This batch is saved on your device and will sync to the cloud when online. You can still edit these entries today."
-            : "This batch is saved on your device and will sync to the cloud when online. The entries can no longer be changed.",
+            : "This batch is saved on your device and will sync to the cloud when online. After it syncs, the entries can no longer be changed. If sync fails, open the kiln run, retake any missing photo, and tap Retry.",
           [{ text: "OK", onPress: () => navigation.navigate("PyrolysisDashboard") }],
         );
       } else {
@@ -537,7 +529,7 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
           "Submitted",
           ALLOW_EDIT_SYNCED_KILN_RUNS
             ? "This batch is saved on your device and will sync to the cloud when online. You can still edit these entries today."
-            : "This batch is saved on your device and will sync to the cloud when online. The entries can no longer be changed.",
+            : "This batch is saved on your device and will sync to the cloud when online. After it syncs, the entries can no longer be changed. If sync fails, open the kiln run, retake any missing photo, and tap Retry.",
         );
       }
     } catch (err) {
@@ -557,7 +549,7 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
     const batchWord = startedCount === 1 ? "kiln run" : "kiln runs";
     const message = ALLOW_EDIT_SYNCED_KILN_RUNS
       ? `Submit keeps every started ${batchWord} on record. You can still edit these entries today.`
-      : `You have started ${startedCount} ${batchWord} in this session and every required entry is filled. Submit keeps every run on record. Once submitted, the entries cannot be changed.`;
+      : `You have started ${startedCount} ${batchWord} in this session and every required entry is filled. Submit keeps every run on record. After the run syncs, the entries cannot be changed.`;
 
     Alert.alert("Submit", message, [
       { text: "Cancel", style: "cancel" },
@@ -626,7 +618,10 @@ export default function PyrolysisSessionScreen({ route, navigation }) {
             sessionSync={sessionSync}
             onPress={() => openKontikki(row)}
             onEdit={
-              ALLOW_EDIT_SYNCED_KILN_RUNS ? () => openKontikki(row) : undefined
+              ALLOW_EDIT_SYNCED_KILN_RUNS ||
+              !isKilnRunLockedOnPhone(row.submissionStatus, row.uploadStatus)
+                ? () => openKontikki(row)
+                : undefined
             }
           />
         ))}

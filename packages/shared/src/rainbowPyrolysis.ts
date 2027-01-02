@@ -167,6 +167,44 @@ export function isRainbowQuenchComplete(proof?: RainbowProcessProof | null): boo
   return Boolean(proof.quenchStartPhoto && proof.quenchEndPhoto);
 }
 
+/** Start and end photos count even when they were saved outside the quench photo list. */
+export function rainbowQuenchProofFromData(data: {
+  last_layer_confirmed?: boolean | null;
+  quench_photos?: Array<{ photo_local_uri?: string | null; photo_url?: string | null }> | null;
+  quench_start_photo_local_uri?: string | null;
+  quench_start_photo_url?: string | null;
+  quench_end_photo_local_uri?: string | null;
+  quench_end_photo_url?: string | null;
+  quench_video_local_uri?: string | null;
+  quench_video_url?: string | null;
+}): Pick<
+  RainbowProcessProof,
+  "lastLayerConfirmed" | "quenchStartPhoto" | "quenchEndPhoto" | "quenchVideo" | "quenchPhotoCount"
+> {
+  const photos = (data.quench_photos ?? []).filter(
+    (photo) => photo.photo_local_uri || photo.photo_url,
+  );
+  const start =
+    data.quench_start_photo_local_uri ||
+    data.quench_start_photo_url ||
+    photos[0]?.photo_local_uri ||
+    photos[0]?.photo_url ||
+    null;
+  const end =
+    data.quench_end_photo_local_uri ||
+    data.quench_end_photo_url ||
+    (photos.length >= 2
+      ? photos[photos.length - 1]?.photo_local_uri || photos[photos.length - 1]?.photo_url
+      : null);
+  return {
+    lastLayerConfirmed: Boolean(data.last_layer_confirmed),
+    quenchStartPhoto: start,
+    quenchEndPhoto: end,
+    quenchVideo: data.quench_video_local_uri || data.quench_video_url,
+    quenchPhotoCount: Math.max(photos.length, Number(Boolean(start)) + Number(Boolean(end))),
+  };
+}
+
 export function rainbowRequiredMoistureCount(
   feedstockName?: string | null,
   feedstockKg?: number | null,

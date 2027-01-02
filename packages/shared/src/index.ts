@@ -527,6 +527,7 @@ export {
   isRainbowBiomassLoadComplete,
   isRainbowProductionComplete,
   isRainbowQuenchComplete,
+  rainbowQuenchProofFromData,
   isRainbowSampleCollectionComplete,
   quenchDurationSeconds,
   formatQuenchDuration,

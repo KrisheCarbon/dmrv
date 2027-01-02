@@ -4,6 +4,7 @@ import {
   isRainbowMoistureComplete,
   isRainbowProductionComplete,
   isRainbowSampleCollectionComplete,
+  rainbowQuenchProofFromData,
   rainbowRequiredMoistureCount,
   resolveRainbowFeedstockClass,
   RAINBOW_MIN_LAYER_COUNT,
@@ -23,6 +24,7 @@ import { directoryKilnUses } from "./phoneDirectory";
 import {
   ALLOW_EDIT_SYNCED_KILN_RUNS,
   SUBMITTED_KILN_RUN_LOCKED,
+  isKilnRunLockedOnPhone,
 } from "./kilnRunLocks";
 import { buildInsert, buildUpdate, generateId } from "../database/sqlHelpers";
 import {
@@ -73,27 +75,41 @@ function parseQuenchPhotos(raw: string | null | undefined): PyrolysisKontikkiDat
   }
 }
 
+function quenchPhotosFromBatch(
+  batch: RainbowPyrolysisBatch | null | undefined,
+): NonNullable<PyrolysisKontikkiData["quench_photos"]> {
+  const stored = parseQuenchPhotos(batch?.quenchPhotosJson) ?? [];
+  if (stored.some((photo) => photo.photo_local_uri || photo.photo_url)) return stored;
+  return [
+    batch?.quenchStartPhotoLocalUri || batch?.quenchStartPhotoUrl
+      ? {
+          id: "quench-start",
+          photo_local_uri: batch.quenchStartPhotoLocalUri,
+          photo_url: batch.quenchStartPhotoUrl,
+          photo_metadata: parseMetadata(batch.quenchStartPhotoMetadataJson),
+        }
+      : null,
+    batch?.quenchEndPhotoLocalUri || batch?.quenchEndPhotoUrl
+      ? {
+          id: "quench-end",
+          photo_local_uri: batch.quenchEndPhotoLocalUri,
+          photo_url: batch.quenchEndPhotoUrl,
+          photo_metadata: parseMetadata(batch.quenchEndPhotoMetadataJson),
+        }
+      : null,
+  ].filter((photo) => photo != null);
+}
+
 function quenchProof(data: PyrolysisKontikkiData): Pick<
   RainbowProcessProof,
   "quenchStartPhoto" | "quenchEndPhoto" | "quenchVideo" | "quenchPhotoCount"
 > {
-  const photos = (data.quench_photos ?? []).filter(
-    (photo) => photo.photo_local_uri || photo.photo_url,
-  );
-  const first = photos[0];
-  const last = photos.length >= 2 ? photos[photos.length - 1] : undefined;
+  const proof = rainbowQuenchProofFromData(data);
   return {
-    quenchStartPhoto:
-      first?.photo_local_uri ||
-      first?.photo_url ||
-      data.quench_start_photo_local_uri ||
-      data.quench_start_photo_url,
-    quenchEndPhoto:
-      last?.photo_local_uri ||
-      last?.photo_url ||
-      (photos.length >= 2 ? undefined : data.quench_end_photo_local_uri || data.quench_end_photo_url),
-    quenchVideo: data.quench_video_local_uri || data.quench_video_url,
-    quenchPhotoCount: photos.length,
+    quenchStartPhoto: proof.quenchStartPhoto,
+    quenchEndPhoto: proof.quenchEndPhoto,
+    quenchVideo: proof.quenchVideo,
+    quenchPhotoCount: proof.quenchPhotoCount,
   };
 }
 
@@ -251,7 +267,7 @@ export async function getRainbowBatch(batchId: string): Promise<RainbowPyrolysis
 async function assertRainbowBatchEditable(batchId: string) {
   if (ALLOW_EDIT_SYNCED_KILN_RUNS) return;
   const batch = await getRainbowBatch(batchId);
-  if (batch?.submissionStatus === "submitted") {
+  if (isKilnRunLockedOnPhone(batch?.submissionStatus, batch?.uploadStatus)) {
     throw new Error(SUBMITTED_KILN_RUN_LOCKED);
   }
 }
@@ -398,7 +414,7 @@ export function rainbowDraftToKontikkiData(draft: RainbowDraft): PyrolysisKontik
     quench_end_photo_local_uri: draft.batch.quenchEndPhotoLocalUri,
     quench_end_photo_url: draft.batch.quenchEndPhotoUrl,
     quench_end_photo_metadata: parseMetadata(draft.batch.quenchEndPhotoMetadataJson),
-    quench_photos: parseQuenchPhotos(draft.batch.quenchPhotosJson),
+    quench_photos: quenchPhotosFromBatch(draft.batch),
     quench_video_local_uri: draft.batch.quenchVideoLocalUri,
     quench_video_url: draft.batch.quenchVideoUrl,
     quench_video_metadata: parseMetadata(draft.batch.quenchVideoMetadataJson),
@@ -623,8 +639,7 @@ export async function saveRainbowMoistureLocal(
 }
 
 function proofFromBatch(batch: RainbowPyrolysisBatch | null): RainbowProcessProof {
-  const photos = parseQuenchPhotos(batch?.quenchPhotosJson);
-  const filled = photos.filter((photo) => photo.photo_local_uri || photo.photo_url);
+  const photos = quenchPhotosFromBatch(batch);
   return {
     lastLayerConfirmed: Boolean(batch?.lastLayerConfirmed),
     flameCurtainPhoto: batch?.flameCurtainPhotoLocalUri || batch?.flameCurtainPhotoUrl,
@@ -632,17 +647,16 @@ function proofFromBatch(batch: RainbowPyrolysisBatch | null): RainbowProcessProo
     volumePercent: batch?.volumePercent ?? null,
     biocharVolumeLiters: batch?.biocharVolumeLiters ?? null,
     biocharMassKg: batch?.biocharMassKg ?? null,
-    quenchStartPhoto:
-      filled[0]?.photo_local_uri ||
-      filled[0]?.photo_url ||
-      batch?.quenchStartPhotoLocalUri ||
-      batch?.quenchStartPhotoUrl,
-    quenchEndPhoto:
-      (filled.length >= 2 ? filled[filled.length - 1]?.photo_local_uri || filled[filled.length - 1]?.photo_url : null) ||
-      batch?.quenchEndPhotoLocalUri ||
-      batch?.quenchEndPhotoUrl,
-    quenchVideo: batch?.quenchVideoLocalUri || batch?.quenchVideoUrl,
-    quenchPhotoCount: filled.length,
+    ...rainbowQuenchProofFromData({
+      last_layer_confirmed: batch?.lastLayerConfirmed,
+      quench_photos: photos,
+      quench_start_photo_local_uri: batch?.quenchStartPhotoLocalUri,
+      quench_start_photo_url: batch?.quenchStartPhotoUrl,
+      quench_end_photo_local_uri: batch?.quenchEndPhotoLocalUri,
+      quench_end_photo_url: batch?.quenchEndPhotoUrl,
+      quench_video_local_uri: batch?.quenchVideoLocalUri,
+      quench_video_url: batch?.quenchVideoUrl,
+    }),
   };
 }
 
@@ -698,7 +712,7 @@ export async function saveRainbowBiomassLoadsLocal(
     quench_end_photo_local_uri: batch?.quenchEndPhotoLocalUri,
     quench_end_photo_url: batch?.quenchEndPhotoUrl,
     quench_end_photo_metadata: parseMetadata(batch?.quenchEndPhotoMetadataJson),
-    quench_photos: parseQuenchPhotos(batch?.quenchPhotosJson),
+    quench_photos: quenchPhotosFromBatch(batch),
     quench_video_local_uri: batch?.quenchVideoLocalUri,
     quench_video_url: batch?.quenchVideoUrl,
     quench_video_metadata: parseMetadata(batch?.quenchVideoMetadataJson),
@@ -956,7 +970,7 @@ export function rainbowProgress(draft: RainbowDraft): number {
       quench_start_photo_url: batch.quenchStartPhotoUrl,
       quench_end_photo_local_uri: batch.quenchEndPhotoLocalUri,
       quench_end_photo_url: batch.quenchEndPhotoUrl,
-      quench_photos: parseQuenchPhotos(batch.quenchPhotosJson),
+      quench_photos: quenchPhotosFromBatch(batch),
       quench_video_local_uri: batch.quenchVideoLocalUri,
       quench_video_url: batch.quenchVideoUrl,
       ground_pour_photo_local_uri: batch.groundPourPhotoLocalUri,
@@ -1059,7 +1073,7 @@ export function toRainbowApiRecord(draft: RainbowDraft): RainbowPyrolysisBatchRe
     quench_start_photo_metadata: parseMetadata(draft.batch.quenchStartPhotoMetadataJson),
     quench_end_photo_url: draft.batch.quenchEndPhotoUrl,
     quench_end_photo_metadata: parseMetadata(draft.batch.quenchEndPhotoMetadataJson),
-    quench_photos: parseQuenchPhotos(draft.batch.quenchPhotosJson)?.map((photo) => ({
+    quench_photos: quenchPhotosFromBatch(draft.batch).map((photo) => ({
       id: photo.id,
       photo_url: photo.photo_url,
       photo_metadata: photo.photo_metadata,
